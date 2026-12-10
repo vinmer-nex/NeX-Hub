@@ -94,11 +94,7 @@ function getTargetLabel() {
 
 function safeOrigin(url) {
   try {
-    const parsed = new URL(url);
-    // У app:// собственный протокол: URL.origin для него всегда "null",
-    // поэтому origin собираем вручную — иначе разрешения теряют адрес.
-    if (parsed.protocol === 'app:') return parsed.protocol + '//' + parsed.host;
-    return parsed.origin;
+    return new URL(url).origin;
   } catch (e) {
     return '';
   }
@@ -112,480 +108,6 @@ function text(value) {
 // создавать отдельные записи в истории.
 function sameUrlWithoutHash(a, b) {
   return String(a || '').split('#')[0] === String(b || '').split('#')[0];
-}
-
-/* ============================== Масштаб ============================== */
-
-const ZOOM_MIN = -3;
-const ZOOM_MAX = 5;
-const ZOOM_STEP = 0.5;
-const ZOOM_STORAGE_LIMIT = 200;
-
-function readZoomLevels() {
-  const value = store.getState('zoomLevels');
-  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-}
-
-function savedZoomLevel(url) {
-  if (!/^https?:/i.test(String(url || ''))) return 0;
-  const origin = safeOrigin(url);
-  if (!origin) return 0;
-  const value = Number(readZoomLevels()[origin]);
-  if (!Number.isFinite(value)) return 0;
-  return clamp(value, ZOOM_MIN, ZOOM_MAX);
-}
-
-function saveZoomLevel(url, level) {
-  if (!/^https?:/i.test(String(url || ''))) return;
-  const origin = safeOrigin(url);
-  if (!origin) return;
-
-  const map = readZoomLevels();
-  map[origin] = clamp(Math.round(level * 2) / 2, ZOOM_MIN, ZOOM_MAX);
-
-  const keys = Object.keys(map);
-  if (keys.length > ZOOM_STORAGE_LIMIT) {
-    keys.slice(0, keys.length - ZOOM_STORAGE_LIMIT).forEach(function(key) {
-      delete map[key];
-    });
-  }
-  store.setState('zoomLevels', map);
-}
-
-function tabZoomLevel(tab) {
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return 0;
-  try {
-    const value = Number(tab.view.webContents.getZoomLevel());
-    return Number.isFinite(value) ? value : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-
-function applyZoomLevel(tab, level) {
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  try { tab.view.webContents.setZoomLevel(level); } catch (e) {}
-}
-
-// Применяем запомненный для сайта масштаб после перехода: Chromium хранит
-// свой уровень на host, но наша запись — источник истины между запусками.
-function syncTabZoom(tab) {
-  if (!tab) return;
-  applyZoomLevel(tab, savedZoomLevel(tab.url));
-}
-
-function changeZoom(entry, tab, op) {
-  if (!tab) return;
-  // На служебных страницах (новая вкладка, ошибки) масштабировать нечего.
-  if (!/^https?:/i.test(tab.url || '')) return;
-
-  let level = tabZoomLevel(tab);
-  if (op === 'reset') level = 0;
-  else if (op === 'in') level = clamp(level + ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
-  else if (op === 'out') level = clamp(level - ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
-  else return;
-
-  level = Math.round(level * 2) / 2;
-  applyZoomLevel(tab, level);
-  saveZoomLevel(tab.url, level);
-  sendTabState(entry, tab);
-}
-
-/* ============================ Разрешения ============================= */
-
-// Человеческие подписи для панели запроса разрешений.
-const PERMISSION_LABELS = {
-  media: 'Камера и микрофон',
-  geolocation: 'Геолокация',
-  notifications: 'Уведомления',
-  midiSysex: 'MIDI-устройства',
-  'clipboard-read': 'Чтение буфера обмена',
-  pointerLock: 'Захват указателя мыши',
-  'display-capture': 'Запись экрана',
-  fullscreen: 'Полноэкранный режим',
-  'clipboard-sanitized-write': 'Запись в буфер обмена'
-};
-
-// Без вопросов: это не раскрывает личные данные и нужно обычным сайтам.
-const AUTO_ALLOWED_PERMISSIONS = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
-// Спрашиваем у пользователя и запоминаем решение для сайта.
-const PROMPTED_PERMISSIONS = new Set(['media', 'geolocation', 'notifications', 'midiSysex', 'clipboard-read']);
-const PERMISSION_STORAGE_LIMIT = 200;
-
-let permissionsRegistered = false;
-let permissionCache = null;
-
-function isAppUrl(url) {
-  return /^app:\/\//i.test(String(url || ''));
-}
-
-function readPermissionMap() {
-  if (permissionCache) return permissionCache;
-  const value = store.getState('permissionDecisions');
-  permissionCache = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  return permissionCache;
-}
-
-function writePermissionMap(map) {
-  permissionCache = map;
-  store.setState('permissionDecisions', map);
-}
-
-function permissionDecision(origin, permission) {
-  if (!origin || !permission) return '';
-  const row = readPermissionMap()[origin];
-  return row && row[permission] ? row[permission] : '';
-}
-
-function setPermissionDecision(origin, permission, decision) {
-  if (!origin || !permission) return;
-  const map = Object.assign({}, readPermissionMap());
-  const previous = map[origin] && typeof map[origin] === 'object' ? map[origin] : {};
-  map[origin] = Object.assign({}, previous);
-  map[origin][permission] = decision;
-
-  const keys = Object.keys(map);
-  if (keys.length > PERMISSION_STORAGE_LIMIT) {
-    keys.slice(0, keys.length - PERMISSION_STORAGE_LIMIT).forEach(function(key) {
-      delete map[key];
-    });
-  }
-  writePermissionMap(map);
-}
-
-function clearOriginPermissions(origin) {
-  if (!origin) return;
-  const map = Object.assign({}, readPermissionMap());
-  if (!map[origin]) return;
-  delete map[origin];
-  writePermissionMap(map);
-}
-
-function permissionLabel(permission, details) {
-  if (permission === 'media') {
-    const types = details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
-    const audio = types.indexOf('audio') !== -1;
-    const video = types.indexOf('video') !== -1;
-    if (audio && video) return 'Камера и микрофон';
-    if (video) return 'Камера';
-    if (audio) return 'Микрофон';
-    return 'Камера и микрофон';
-  }
-  return PERMISSION_LABELS[permission] || permission;
-}
-
-function findTabByContents(contentsId) {
-  for (const entry of entries.values()) {
-    for (const tab of entry.tabs) {
-      try {
-        if (tab.view && !tab.view.webContents.isDestroyed() && tab.view.webContents.id === contentsId) {
-          return { entry: entry, tab: tab };
-        }
-      } catch (e) {}
-    }
-  }
-  return null;
-}
-
-function updatePermissionState(entry) {
-  if (!entry) return;
-  const tab = getActiveTab(entry);
-  if (tab) sendTabState(entry, tab);
-}
-
-// Запрос попадёт в очередь: одновременно показываем одну панель, остальные
-// ждут. Повторный запрос того же сайта на то же разрешение не плодит панели.
-function requestPermission(entry, tab, origin, permission, callback, details) {
-  if (!origin) {
-    callback(false);
-    return;
-  }
-
-  const known = permissionDecision(origin, permission);
-  if (known === 'allow') { callback(true); return; }
-  if (known === 'deny') { callback(false); return; }
-
-  const key = origin + '\n' + permission;
-  const queue = entry.permissionQueue || (entry.permissionQueue = []);
-  const current = entry.permissionCurrent;
-
-  if (current && current.key === key) {
-    current.callbacks.push(callback);
-    return;
-  }
-  for (let i = 0; i < queue.length; i += 1) {
-    if (queue[i].key === key) {
-      queue[i].callbacks.push(callback);
-      return;
-    }
-  }
-
-  queue.push({
-    key: key,
-    origin: origin,
-    permission: permission,
-    label: permissionLabel(permission, details),
-    mediaTypes: details && Array.isArray(details.mediaTypes) ? details.mediaTypes.slice() : [],
-    callbacks: [callback]
-  });
-
-  if (!current) nextPermissionPrompt(entry);
-}
-
-function nextPermissionPrompt(entry) {
-  if (!entry || entry.win.isDestroyed()) return;
-  if (entry.permissionCurrent) return;
-
-  const queue = entry.permissionQueue || [];
-  if (!queue.length) {
-    updatePermissionState(entry);
-    return;
-  }
-
-  const request = queue.shift();
-  entry.permissionCurrent = request;
-  showPermissionPanel(entry, request);
-}
-
-function showPermissionPanel(entry, request) {
-  if (!entry || entry.win.isDestroyed()) return;
-
-  let size = [1200, 800];
-  try { size = entry.win.getContentSize(); } catch (e) {}
-
-  const width = Math.min(400, Math.max(300, size[0] - 24));
-  const top = clamp(entry.chromeHeight || DEFAULT_CHROME_HEIGHT, MIN_CHROME_HEIGHT, size[1]);
-
-  // anchor с нулевой высотой: панель встанет сразу под панелью инструментов.
-  showPanel(entry, 'permissions', '', {
-    x: Math.max(8, Math.round((size[0] - width) / 2)),
-    y: Math.max(0, top - 20),
-    w: width,
-    h: 20
-  }, {
-    kind: 'permissions',
-    mode: 'request',
-    origin: request.origin,
-    permission: request.permission,
-    label: request.label,
-    mediaTypes: request.mediaTypes
-  });
-}
-
-function finishPermissionRequest(entry, allow, remember) {
-  if (!entry) return;
-  const request = entry.permissionCurrent;
-  if (!request) return;
-
-  entry.permissionCurrent = null;
-  if (remember) setPermissionDecision(request.origin, request.permission, allow ? 'allow' : 'deny');
-
-  request.callbacks.forEach(function(callback) {
-    try { callback(!!allow); } catch (e) {}
-  });
-
-  hidePanel(entry);
-  updatePermissionState(entry);
-
-  setTimeout(function() {
-    if (!entry.win.isDestroyed()) nextPermissionPrompt(entry);
-  }, 0);
-}
-
-// Закрытие панели без ответа считается запретом: сайт не должен получать
-// доступ к камере/микрофону только потому, что пользователь нажал Esc.
-function denyPendingPermission(entry) {
-  const request = entry.permissionCurrent;
-  if (!request) return;
-  entry.permissionCurrent = null;
-
-  request.callbacks.forEach(function(callback) {
-    try { callback(false); } catch (e) {}
-  });
-  updatePermissionState(entry);
-
-  setTimeout(function() {
-    if (!entry.win.isDestroyed()) nextPermissionPrompt(entry);
-  }, 0);
-}
-
-function registerPermissions() {
-  if (permissionsRegistered) return;
-  permissionsRegistered = true;
-
-  const ses = session.defaultSession;
-
-  ses.setPermissionRequestHandler(function(contents, permission, callback, details) {
-    let requester = (details && details.requestingUrl) || '';
-    if (!requester && contents && !contents.isDestroyed()) {
-      try { requester = contents.getURL(); } catch (e) {}
-    }
-    const origin = safeOrigin(requester);
-
-    // Внутренние страницы приложения: только безопасный минимум, чтобы не
-    // сломать копирование кода в заметках и скриптах.
-    if (isAppUrl(requester)) {
-      callback(AUTO_ALLOWED_PERMISSIONS.has(permission));
-      return;
-    }
-
-    if (!/^https?:/i.test(requester) || !origin) {
-      callback(false);
-      return;
-    }
-
-    if (AUTO_ALLOWED_PERMISSIONS.has(permission)) {
-      callback(true);
-      return;
-    }
-
-    // Незнакомые и опасные разрешения молча не выдаём.
-    if (!PROMPTED_PERMISSIONS.has(permission)) {
-      callback(permissionDecision(origin, permission) === 'allow');
-      return;
-    }
-
-    let found = null;
-    if (contents && !contents.isDestroyed()) {
-      try { found = findTabByContents(contents.id); } catch (e) {}
-    }
-    if (!found) {
-      callback(false);
-      return;
-    }
-
-    requestPermission(found.entry, found.tab, origin, permission, callback, details);
-  });
-
-  ses.setPermissionCheckHandler(function(contents, permission, requestingOrigin) {
-    let origin = '';
-    try { origin = safeOrigin(requestingOrigin || (contents && !contents.isDestroyed() ? contents.getURL() : '')); } catch (e) {}
-    if (!origin) return false;
-    // Внутренним страницам разрешаем только безопасный минимум (например,
-    // запись в буфер обмена), иначе копирование в заметках перестанет работать.
-    if (isAppUrl(origin)) return AUTO_ALLOWED_PERMISSIONS.has(permission);
-    if (AUTO_ALLOWED_PERMISSIONS.has(permission)) return true;
-    return permissionDecision(origin, permission) === 'allow';
-  });
-}
-
-/* ======================= Доверие сертификатам ======================== */
-
-function loadTrustedCerts() {
-  const list = store.getState('trustedCertOrigins');
-  if (!Array.isArray(list)) return;
-  list.forEach(function(origin) {
-    const value = text(origin);
-    if (value) trustedCertOrigins.add(value);
-  });
-}
-
-function saveTrustedCerts() {
-  store.setState('trustedCertOrigins', Array.from(trustedCertOrigins).slice(-200));
-}
-
-/* =========================== Поиск на странице ======================= */
-
-function openFindBar(entry) {
-  if (!entry || entry.win.isDestroyed()) return;
-  // Пока висит запрос доступа, поиск не должен перехватывать клавиатуру.
-  if (entry.permissionCurrent) return;
-  if (entry.panel) hidePanel(entry);
-  try { entry.win.focus(); } catch (e) {}
-  try { entry.win.webContents.focus(); } catch (e) {}
-  send(entry, 'browser:command', { type: 'openFind' });
-}
-
-function stopFindInTab(tab) {
-  if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  try { tab.view.webContents.stopFindInPage('clearSelection'); } catch (e) {}
-}
-
-function findInTab(entry, tab, query, options) {
-  if (!entry || !tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-
-  const q = String(query == null ? '' : query);
-  if (!q) {
-    stopFindInTab(tab);
-    entry.findTabId = null;
-    return;
-  }
-
-  entry.findTabId = tab.id;
-  const opts = {
-    findNext: !!(options && options.findNext),
-    forward: !(options && options.forward === false),
-    matchCase: !!(options && options.matchCase)
-  };
-
-  try {
-    tab.view.webContents.findInPage(q, opts);
-  } catch (e) {}
-}
-
-function closeFindBar(entry) {
-  if (!entry) return;
-  const tab = entry.tabs.find(function(item) { return item.id === entry.findTabId; });
-  if (tab) stopFindInTab(tab);
-  entry.findTabId = null;
-  send(entry, 'browser:find:closed');
-}
-
-/* ============================== Звук ================================= */
-
-function updateTabAudio(entry, tab) {
-  if (!entry || !tab || !tab.view || tab.view.webContents.isDestroyed()) return;
-  let audible = false;
-  try { audible = tab.view.webContents.isCurrentlyAudible(); } catch (e) {}
-  if (!!tab.audible === audible) return;
-  tab.audible = audible;
-  sendTabs(entry);
-}
-
-function setTabMuted(entry, tab, muted) {
-  if (!entry || !tab) return;
-  tab.muted = !!muted;
-  try { tab.view.webContents.setAudioMuted(tab.muted); } catch (e) {}
-  sendTabs(entry);
-  if (entry.activeId === tab.id) sendTabState(entry, tab);
-}
-
-/* ====================== Закрытые вкладки (Ctrl+Shift+T) ============== */
-
-const CLOSED_TABS_LIMIT = 20;
-
-function rememberClosedTab(entry, tab) {
-  if (!entry || !tab) return;
-  let url = '';
-  if (/^https?:\/\//i.test(tab.url || '')) url = tab.url;
-  else if (/^https?:\/\//i.test(tab.pendingUrl || '')) url = tab.pendingUrl;
-  if (!url) return;
-
-  entry.closedTabs = entry.closedTabs || [];
-  entry.closedTabs.push({ url: url, title: tab.title || '' });
-  if (entry.closedTabs.length > CLOSED_TABS_LIMIT) entry.closedTabs.shift();
-}
-
-function reopenClosedTab(entry) {
-  const stack = entry && entry.closedTabs ? entry.closedTabs : [];
-  if (!stack.length) {
-    notice(entry, 'Нет закрытых вкладок');
-    return;
-  }
-  if (entry.tabs.length >= MAX_TABS) {
-    notice(entry, 'Достигнут лимит вкладок');
-    return;
-  }
-
-  // Восстанавливаем адрес как есть: normalizeUrl пересобрал бы поиск.
-  const item = stack.pop();
-  const tab = createTab(entry, null, { activate: true });
-  if (!tab) return;
-  tab.error = null;
-  tab.certError = null;
-  tab.crashed = false;
-  tab.pendingUrl = item.url;
-  try { tab.view.webContents.loadURL(item.url); } catch (e) {}
 }
 
 function safeFileName(name) {
@@ -898,8 +420,6 @@ function tabSummary(tab) {
     favicon: tab.favicon || '',
     loading: !!tab.loading,
     crashed: !!tab.crashed,
-    audible: !!(tab.audible && !tab.muted),
-    muted: !!tab.muted,
     hasError: !!(tab.error || tab.certError || tab.crashed)
   };
 }
@@ -995,8 +515,6 @@ function sendTabState(entry, tab) {
         ? 'local'
         : 'none';
 
-  const origin = safeOrigin(url);
-
   send(entry, 'browser:state', {
     tabId: tab.id,
     url: url,
@@ -1007,8 +525,6 @@ function sendTabState(entry, tab) {
     devTools: devTools,
     targetLabel: getTargetLabel(),
     secure: secure,
-    zoomPercent: Math.round(Math.pow(1.2, tabZoomLevel(tab)) * 100),
-    mediaGranted: !!(origin && permissionDecision(origin, 'media') === 'allow'),
     bookmarked: /^https?:/i.test(url) ? store.isBookmarked(url) : false,
     favicon: tab.favicon || '',
     crashed: !!tab.crashed,
@@ -1066,10 +582,6 @@ function activateTab(entry, tabId) {
   const tab = entry.tabs.find(function(item) { return item.id === tabId; });
   if (!tab) return;
 
-  // Поиск привязан к вкладке: при переключении закрываем строку поиска,
-  // иначе подсветка останется на прошлой странице.
-  if (entry.findTabId && entry.findTabId !== tab.id) closeFindBar(entry);
-
   hideTabPreview(entry);
   entry.activeId = tab.id;
   entry.tabs.forEach(function(item) {
@@ -1125,8 +637,6 @@ function createTab(entry, url, options) {
     certError: null,
     pendingUrl: null,
     visible: false,
-    audible: false,
-    muted: false,
     bounds: null,
     thumb: '',
     thumbAt: 0,
@@ -1166,7 +676,6 @@ function closeTab(entry, tabId) {
   hideTabPreview(entry);
   hidePanel(entry);
   const tab = entry.tabs[index];
-  rememberClosedTab(entry, tab);
   entry.tabs.splice(index, 1);
   disposeTab(entry, tab);
 
@@ -1203,10 +712,7 @@ function closeTabSet(entry, ids, activateId) {
   if (!removed.length) return;
 
   entry.tabs = entry.tabs.filter(function(tab) { return !remove.has(tab.id); });
-  removed.forEach(function(tab) {
-    rememberClosedTab(entry, tab);
-    disposeTab(entry, tab);
-  });
+  removed.forEach(function(tab) { disposeTab(entry, tab); });
 
   if (!entry.tabs.length) {
     // Все вкладки закрыты пользователем — сессию можно очистить.
@@ -1295,26 +801,6 @@ function toggleBookmarkForTab(entry, tab) {
 function wireTab(entry, tab) {
   const contents = tab.view.webContents;
 
-  contents.on('audio-state-changed', function() {
-    updateTabAudio(entry, tab);
-  });
-  contents.on('media-started-playing', function() {
-    updateTabAudio(entry, tab);
-  });
-  contents.on('media-paused', function() {
-    updateTabAudio(entry, tab);
-  });
-
-  contents.on('found-in-page', function(event, result) {
-    if (!result) return;
-    send(entry, 'browser:find:result', {
-      tabId: tab.id,
-      matches: Number(result.matches) || 0,
-      activeMatchOrdinal: Number(result.activeMatchOrdinal) || 0,
-      finalUpdate: !!result.finalUpdate
-    });
-  });
-
   contents.setWindowOpenHandler(function(details) {
     const url = details.url;
 
@@ -1367,14 +853,6 @@ function wireTab(entry, tab) {
     // Адрес сменился — старый снимок больше не соответствует странице.
     tab.thumb = '';
     tab.thumbAt = 0;
-
-    // У сайта может быть сохранённый масштаб, а поиск по прошлой странице
-    // больше не актуален.
-    syncTabZoom(tab);
-    if (entry.findTabId === tab.id) {
-      entry.findTabId = null;
-      send(entry, 'browser:find:closed');
-    }
 
     let title = '';
     try { title = contents.getTitle(); } catch (e) {}
@@ -1480,16 +958,6 @@ function wireTab(entry, tab) {
     if (mouse.type === 'mouseDown' || mouse.type === 'mouseWheel') hidePanel(entry);
   });
 
-  // Ctrl + колесо мыши. Chromium сообщает о намерении изменить масштаб,
-  // а применяем его сами, чтобы уровень запоминался для сайта. Небольшой
-  // троттлинг гасит серию событий от одного прокрута колеса.
-  contents.on('zoom-changed', function(event, direction) {
-    const now = Date.now();
-    if (now - (tab.zoomWheelAt || 0) < 80) return;
-    tab.zoomWheelAt = now;
-    changeZoom(entry, tab, direction === 'in' ? 'in' : 'out');
-  });
-
   contents.on('before-input-event', function(event, input) {
     handlePageKey(entry, tab, event, input);
   });
@@ -1526,56 +994,15 @@ function retryTab(entry, tab) {
 function handlePageKey(entry, tab, event, input) {
   if (input.type !== 'keyDown') return;
 
-  if (input.key === 'Escape') {
-    if (entry.panel) {
-      event.preventDefault();
-      hidePanel(entry);
-      return;
-    }
-    // Esc закрывает строку поиска, но не отменяет обработку страницей.
-    if (entry.findTabId) closeFindBar(entry);
+  if (input.key === 'Escape' && entry.panel) {
+    event.preventDefault();
+    hidePanel(entry);
+    return;
   }
 
   const mod = input.control || input.meta;
   // input.code не зависит от раскладки — Ctrl+L/Ctrl+T работают и в русской.
   const code = input.code || '';
-
-  // Ctrl+Shift+T проверяем раньше Ctrl+T: иначе откроется пустая вкладка.
-  if (mod && input.shift && code === 'KeyT') {
-    event.preventDefault();
-    reopenClosedTab(entry);
-    return;
-  }
-
-  if (mod && code === 'KeyF') {
-    event.preventDefault();
-    openFindBar(entry);
-    return;
-  }
-
-  if (mod && (code === 'Equal' || code === 'NumpadAdd')) {
-    event.preventDefault();
-    changeZoom(entry, tab, 'in');
-    return;
-  }
-
-  if (mod && (code === 'Minus' || code === 'NumpadSubtract')) {
-    event.preventDefault();
-    changeZoom(entry, tab, 'out');
-    return;
-  }
-
-  if (mod && (code === 'Digit0' || code === 'Numpad0')) {
-    event.preventDefault();
-    changeZoom(entry, tab, 'reset');
-    return;
-  }
-
-  if (mod && code === 'KeyM') {
-    event.preventDefault();
-    setTabMuted(entry, tab, !tab.muted);
-    return;
-  }
 
   if (input.key === 'F12' || (mod && input.shift && code === 'KeyI')) {
     event.preventDefault();
@@ -1844,9 +1271,7 @@ function buildPanelData(entry, kind, query, remoteSuggestions) {
       bookmarks: store.bookmarkCount(),
       history: store.historyCount(),
       downloads: Array.from(downloads.values()).filter(function(item) { return !item.data.done; }).length,
-      trustedCerts: trustedCertOrigins.size,
       currentUrl: tab ? tab.url : '',
-      siteOrigin: tab && /^https?:/i.test(tab.url || '') ? safeOrigin(tab.url) : '',
       targetLabel: getTargetLabel()
     };
   }
@@ -1861,22 +1286,6 @@ function buildPanelData(entry, kind, query, remoteSuggestions) {
 
   if (kind === 'downloads') {
     return { kind: 'downloads', items: downloadPayload() };
-  }
-
-  if (kind === 'permissions') {
-    // Управление доступами открывается кликом по индикатору камеры/микрофона
-    // или из меню. Показываем только решения текущего сайта.
-    const tab = getActiveTab(entry);
-    const origin = tab ? safeOrigin(tab.url) : '';
-    if (!origin || !/^https?:/i.test(tab.url || '')) return null;
-    const saved = readPermissionMap()[origin];
-    return {
-      kind: 'permissions',
-      mode: 'manage',
-      origin: origin,
-      decisions: saved && typeof saved === 'object' ? Object.assign({}, saved) : {},
-      labels: PERMISSION_LABELS
-    };
   }
 
   if (kind === 'suggestions') {
@@ -2095,12 +1504,6 @@ function revealPanel(entry, token) {
 function showPanel(entry, kind, query, anchor, dataOverride) {
   if (!entry || entry.win.isDestroyed()) return { items: [] };
 
-  // Запрос разрешения важнее меню: если поверх него открывают другую панель,
-  // сначала закрываем запрос отказом (молчаливого согласия быть не должно).
-  if (entry.permissionCurrent && kind !== 'permissions') {
-    denyPendingPermission(entry);
-  }
-
   const view = entry.panelView || createPanelView(entry);
   const data = dataOverride || buildPanelData(entry, kind, query);
 
@@ -2235,11 +1638,6 @@ function hidePanel(entry) {
     entry.panel.revealTimer = null;
   }
 
-  // Запрос разрешения, закрытый без ответа (Esc, клик мимо, потеря фокуса),
-  // отклоняем: молчаливого согласия на камеру/микрофон быть не должно.
-  const deniedPermission = !!(wasOpen && entry.panel && entry.panel.kind === 'permissions' &&
-    entry.permissionCurrent);
-
   entry.panel = null;
   entry.contextActions = null;
   entry.panelToken = (entry.panelToken || 0) + 1;
@@ -2247,8 +1645,6 @@ function hidePanel(entry) {
     entry.panelView.setVisible(false);
   } catch (e) {}
   if (wasOpen) send(entry, 'browser:panel:closed');
-
-  if (deniedPermission) denyPendingPermission(entry);
 
   // Если фокус был в панели, возвращаем его странице — иначе клавиатура
   // «проваливается» в скрытый view.
@@ -2284,28 +1680,6 @@ function handlePanelAction(entry, action) {
       hidePanel(entry);
       return;
 
-    case 'permission-answer':
-      finishPermissionRequest(entry, !!action.allow, action.remember !== false);
-      return;
-
-    case 'permission-forget': {
-      const origin = text(action.origin);
-      if (origin) clearOriginPermissions(origin);
-      const tab = activeTabOf(entry);
-      if (tab && safeOrigin(tab.url) === origin) reloadTab(entry, tab);
-      hidePanel(entry);
-      notice(entry, 'Доступ для сайта закрыт');
-      return;
-    }
-
-    case 'certs-reset':
-      trustedCertOrigins.clear();
-      saveTrustedCerts();
-      notice(entry, 'Доверие к сертификатам сброшено');
-      refreshPanel(entry);
-      if (active) sendTabState(entry, active);
-      return;
-
     case 'context': {
       const actions = entry.contextActions;
       const run = actions && actions.get(String(action.id));
@@ -2327,12 +1701,6 @@ function handlePanelAction(entry, action) {
 
     case 'open-kind':
       if (action.kind) showPanel(entry, action.kind, '', panelAnchor(entry));
-      return;
-
-    case 'site-permissions':
-      if (active && /^https?:/i.test(active.url || '')) {
-        showPanel(entry, 'permissions', '', panelAnchor(entry));
-      }
       return;
 
     case 'query':
@@ -2429,23 +1797,9 @@ function showTabContextMenu(entry, tabId, anchor) {
     focusAddress(entry);
   });
 
-  add('Восстановить закрытую вкладку', {
-    hint: 'Ctrl+Shift+T',
-    enabled: !!(entry.closedTabs && entry.closedTabs.length)
-  }, function() {
-    reopenClosedTab(entry);
-  });
-
   add('Перезагрузить', { hint: 'Ctrl+R' }, function() {
     if (hasTabError(tab)) retryTab(entry, tab);
     else reloadTab(entry, tab);
-  });
-
-  add(tab.muted ? 'Включить звук вкладки' : 'Выключить звук вкладки', {
-    hint: 'Ctrl+M',
-    enabled: !!tab.url
-  }, function() {
-    setTabMuted(entry, tab, !tab.muted);
   });
 
   add('Дублировать вкладку', {}, function() { duplicateTab(entry, tab.id); });
@@ -3028,10 +2382,6 @@ function openMiniBrowser(rawUrl) {
     previewView: null,
     previewReady: null,
     previewTabId: null,
-    closedTabs: [],
-    findTabId: null,
-    permissionQueue: [],
-    permissionCurrent: null,
     sessionTimer: null,
     boundsTimer: null,
     closing: false,
@@ -3062,42 +2412,6 @@ function openMiniBrowser(rawUrl) {
     const code = input.code || '';
     const tab = getActiveTab(entry);
     if (!tab) return;
-
-    if (mod && input.shift && code === 'KeyT') {
-      event.preventDefault();
-      reopenClosedTab(entry);
-      return;
-    }
-
-    if (mod && code === 'KeyF') {
-      event.preventDefault();
-      openFindBar(entry);
-      return;
-    }
-
-    if (mod && (code === 'Equal' || code === 'NumpadAdd')) {
-      event.preventDefault();
-      changeZoom(entry, tab, 'in');
-      return;
-    }
-
-    if (mod && (code === 'Minus' || code === 'NumpadSubtract')) {
-      event.preventDefault();
-      changeZoom(entry, tab, 'out');
-      return;
-    }
-
-    if (mod && (code === 'Digit0' || code === 'Numpad0')) {
-      event.preventDefault();
-      changeZoom(entry, tab, 'reset');
-      return;
-    }
-
-    if (mod && code === 'KeyM') {
-      event.preventDefault();
-      setTabMuted(entry, tab, !tab.muted);
-      return;
-    }
 
     if (input.key === 'F12' || (mod && input.shift && code === 'KeyI')) {
       event.preventDefault();
@@ -3277,9 +2591,6 @@ function register() {
 
   registerDownloads();
 
-  loadTrustedCerts();
-  registerPermissions();
-
   ipcMain.on('browser:navigate', function(event, input) {
     withEntry(event, function(entry) {
       const tab = activeTabOf(entry);
@@ -3341,7 +2652,6 @@ function register() {
       if (!tab || !tab.certError) return;
       const origin = safeOrigin(tab.certError.url);
       if (origin) trustedCertOrigins.add(origin);
-      saveTrustedCerts();
       const url = tab.certError.url;
       tab.certError = null;
       tab.error = null;
@@ -3395,54 +2705,6 @@ function register() {
     withEntry(event, function(entry) {
       moveTab(entry, fromId, toId, !!after);
     });
-  });
-
-  ipcMain.on('browser:reopenTab', function(event) {
-    withEntry(event, function(entry) {
-      reopenClosedTab(entry);
-    });
-  });
-
-  ipcMain.on('browser:tab:setMuted', function(event, tabId, muted) {
-    withEntry(event, function(entry) {
-      const tab = tabId
-        ? entry.tabs.find(function(item) { return item.id === tabId; })
-        : activeTabOf(entry);
-      if (tab) setTabMuted(entry, tab, !!muted);
-    });
-  });
-
-  ipcMain.on('browser:zoom', function(event, op) {
-    withEntry(event, function(entry) {
-      const tab = activeTabOf(entry);
-      if (tab) changeZoom(entry, tab, String(op || ''));
-    });
-  });
-
-  ipcMain.on('browser:find', function(event, query, options) {
-    withEntry(event, function(entry) {
-      const tab = activeTabOf(entry);
-      if (tab) findInTab(entry, tab, query, options);
-    });
-  });
-
-  ipcMain.on('browser:find:stop', function(event) {
-    withEntry(event, function(entry) {
-      if (entry.findTabId) closeFindBar(entry);
-      else send(entry, 'browser:find:closed');
-      const tab = activeTabOf(entry);
-      try {
-        if (tab && !hasTabError(tab)) tab.view.webContents.focus();
-      } catch (e) {}
-    });
-  });
-
-  ipcMain.handle('browser:newtab:data', function() {
-    return {
-      top: store.topSites(8),
-      bookmarks: store.listBookmarks('').slice(0, 6),
-      engine: searchEngine().label
-    };
   });
 
   ipcMain.on('browser:chromeHeight', function(event, height) {

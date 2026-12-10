@@ -481,7 +481,7 @@ body.is-loading .mb-btn .mb-stop {
 
 .mb-newtab-inner {
   width: min(580px, 100%);
-  margin-top: -3vh;
+  margin-top: -6vh;
   text-align: center;
 }
 
@@ -489,7 +489,7 @@ body.is-loading .mb-btn .mb-stop {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 24px;
+  margin-bottom: 26px;
   font-size: 21px;
   font-weight: 600;
   letter-spacing: -.02em;
@@ -510,14 +510,62 @@ body.is-loading .mb-btn .mb-stop {
   box-shadow: 0 4px 12px var(--accent-light);
 }
 
-.mb-newtab-empty {
-  margin: 10px 0 0;
-  font-size: 12.5px;
+.mb-newtab-search {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.mb-newtab-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-light);
+}
+
+.mb-newtab-search svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
   color: var(--text-tertiary);
 }
 
-.mb-newtab-empty[hidden] {
-  display: none;
+.mb-newtab-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.mb-newtab-search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.mb-newtab-kbd {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 10.5px;
+  letter-spacing: .02em;
+}
+
+.mb-newtab-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 
 /* ========================= Страница ошибки ========================= */
@@ -1271,404 +1319,4 @@ body.mb-preview-body::before {
   color: var(--text-tertiary);
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-/* ========================= Звук вкладки ============================= */
-
-.mb-tab-audio {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  flex: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.mb-tab-audio svg {
-  width: 13px;
-  height: 13px;
-}
-
-.mb-tab-audio:hover {
-  color: var(--text);
-}
-
-.mb-tab-audio.is-muted {
-  color: var(--text-tertiary);
-}
-
-/* ========================= Масштаб страницы ========================= */
-
-.mb-zoom {
-  flex: none;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-
-.mb-zoom:hover {
-  background: var(--surface-3);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.mb-zoom[hidden] {
-  display: none;
-}
-
-/* ======================= Индикатор доступа сайта ==================== */
-
-.mb-permissions {
-  color: var(--text-secondary);
-}
-
-.mb-permissions[hidden] {
-  display: none;
-}
-
-/* ========================= Поиск на странице ======================== */
-
-.mb-findbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  height: 42px;
-  padding: 0 10px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--border);
-}
-
-.mb-findbar[hidden] {
-  display: none;
-}
-
-.mb-find-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--text-tertiary);
-}
-
-.mb-find-icon svg {
-  width: 15px;
-  height: 15px;
-}
-
-.mb-findbar input {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12.5px;
-  outline: none;
-  transition: border-color var(--transition), box-shadow var(--transition);
-}
-
-.mb-findbar input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-light);
-}
-
-.mb-find-count {
-  flex: none;
-  min-width: 44px;
-  text-align: center;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-tertiary);
-}
-
-.mb-find-count.is-empty {
-  color: var(--red);
-}
-
-.mb-find-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  border-radius: 7px;
-  color: var(--text-secondary);
-  transition: background var(--transition), color var(--transition);
-}
-
-.mb-find-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.mb-find-btn:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-/* ========================= Полоса загрузки ========================== */
-
-.mb-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .15s ease;
-}
-
-body.is-loading .mb-progress {
-  opacity: 1;
-}
-
-.mb-progress::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 35%;
-  border-radius: 2px;
-  background: var(--accent);
-  animation: mb-progress-slide 1.15s ease-in-out infinite;
-}
-
-@keyframes mb-progress-slide {
-  0% { left: -35%; }
-  100% { left: 100%; }
-}
-
-/* ==================== Частые сайты на новой вкладке ================= */
-
-.mb-newtab-tiles,
-.mb-newtab-bookmarks {
-  text-align: left;
-}
-
-.mb-newtab-bookmarks {
-  margin-top: 20px;
-}
-
-.mb-newtab-tiles[hidden],
-.mb-newtab-bookmarks[hidden] {
-  display: none;
-}
-
-.mb-newtab-section {
-  margin: 0 0 8px;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-align: center;
-  text-transform: uppercase;
-  color: var(--text-tertiary);
-}
-
-.mb-tile-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-.mb-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 7px;
-  width: 86px;
-  min-width: 0;
-  padding: 10px 6px 8px;
-  border-radius: 10px;
-  transition: background var(--transition);
-}
-
-.mb-tile:hover {
-  background: var(--surface-3);
-}
-
-.mb-tile-favicon {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  object-fit: contain;
-}
-
-.mb-tile-favicon.is-letter {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent-light);
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.mb-tile-title {
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.mb-bookmark-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-.mb-bookmark-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  padding: 5px 10px 5px 7px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-
-.mb-bookmark-chip:hover {
-  background: var(--surface-3);
-  color: var(--text);
-  border-color: var(--border-strong);
-}
-
-.mb-bookmark-favicon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  border-radius: 4px;
-  object-fit: contain;
-}
-
-.mb-bookmark-favicon.is-empty {
-  background: var(--surface-3);
-}
-
-.mb-bookmark-title {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-/* ==================== Разрешения сайта (панель) ===================== */
-
-.mbp-perm-origin {
-  padding: 2px 10px 8px;
-  font-size: 12px;
-  color: var(--text-tertiary);
-  word-break: break-all;
-}
-
-.mbp-perm-question {
-  margin: 0 10px 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-.mbp-perm-question strong {
-  font-weight: 600;
-}
-
-.mbp-perm-remember {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 4px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.mbp-perm-remember input {
-  accent-color: var(--accent);
-}
-
-.mbp-perm-actions {
-  display: flex;
-  gap: 8px;
-  padding: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.mbp-perm-btn {
-  flex: 1;
-  height: 34px;
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 500;
-  transition: filter var(--transition);
-}
-
-.mbp-perm-btn:hover {
-  filter: brightness(.95);
-}
-
-.mbp-perm-btn.is-ghost {
-  background: var(--surface-2);
-  color: var(--text);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.mbp-perm-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 10px;
-  border-radius: var(--radius-sm);
-}
-
-.mbp-perm-row:hover {
-  background: var(--surface-2);
-}
-
-.mbp-perm-label {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12.5px;
-  color: var(--text);
-}
-
-.mbp-perm-state {
-  flex: none;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: .03em;
-  text-transform: uppercase;
-}
-
-.mbp-perm-state.is-allow {
-  color: var(--green);
-}
-
-.mbp-perm-state.is-deny {
-  color: var(--red);
 }

@@ -46,17 +46,8 @@ import { applyAppearance } from './appearance.js';
   const toastEl = document.getElementById('mbToast');
   const errorEl = document.getElementById('mbError');
   const newTabPage = document.getElementById('mbNewTabPage');
-  const newTabTiles = document.getElementById('mbNewTabTiles');
-  const newTabBookmarks = document.getElementById('mbNewTabBookmarks');
-  const newTabEmpty = document.getElementById('mbNewTabEmpty');
-  const findBar = document.getElementById('mbFindBar');
-  const findInput = document.getElementById('mbFindInput');
-  const findCount = document.getElementById('mbFindCount');
-  const findPrev = document.getElementById('mbFindPrev');
-  const findNext = document.getElementById('mbFindNext');
-  const findClose = document.getElementById('mbFindClose');
-  const zoomBtn = document.getElementById('mbZoom');
-  const permissionsBtn = document.getElementById('mbPermissions');
+  const newTabForm = document.getElementById('mbNewTabForm');
+  const newTabInput = document.getElementById('mbNewTabInput');
 
   const ICONS = {
     secure: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.4"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></svg>',
@@ -68,9 +59,6 @@ import { applyAppearance } from './appearance.js';
     crash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v6"/><path d="M12 16v6"/><path d="M4.9 4.9 9 9"/><path d="M15 15l4.1 4.1"/><path d="M2 12h6"/><path d="M16 12h6"/><path d="M4.9 19.1 9 15"/><path d="M15 9l4.1-4.1"/></svg>',
     offline: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1.5l21 21"/><path d="M8.5 8.6A8.4 8.4 0 0 1 12 8c4.1 0 7.6 2.5 9 6"/><path d="M5.1 10.6A9.9 9.9 0 0 0 3 14"/><path d="M8.9 14.3a5.6 5.6 0 0 1 8.4 1.6"/><circle cx="12" cy="19" r="1.3" fill="currentColor" stroke="none"/></svg>'
   };
-
-  const ICON_AUDIBLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.2 9.6a4 4 0 0 1 0 4.8"/><path d="M18 7a7.6 7.6 0 0 1 0 10"/></svg>';
-  const ICON_MUTED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><line x1="16.5" y1="9.5" x2="21" y2="14"/><line x1="21" y1="9.5" x2="16.5" y2="14"/></svg>';
 
   const state = {
     tabs: [],
@@ -94,10 +82,7 @@ import { applyAppearance } from './appearance.js';
     suggestItems: [],
     suggestIndex: -1,
     suggestSource: 'address',
-    suggestUpdatedQuery: '',
-    zoomPercent: 100,
-    mediaGranted: false,
-    findOpen: false
+    suggestUpdatedQuery: ''
   };
 
   let lastActiveId = null;
@@ -161,8 +146,6 @@ import { applyAppearance } from './appearance.js';
   function tabIconKey(tab) {
     if (tab.crashed) return 'crash';
     if (tab.loading) return 'loading';
-    if (tab.muted) return 'muted';
-    if (tab.audible) return 'audio';
     if (tab.favicon && !failedFavicons.has(tab.favicon)) return 'favicon:' + tab.favicon;
     return 'dot';
   }
@@ -179,11 +162,6 @@ import { applyAppearance } from './appearance.js';
     } else if (key === 'loading') {
       node = document.createElement('span');
       node.className = 'mb-tab-spinner';
-    } else if (key === 'muted' || key === 'audio') {
-      node = document.createElement('span');
-      node.className = 'mb-tab-audio' + (key === 'muted' ? ' is-muted' : '');
-      node.innerHTML = key === 'muted' ? ICON_MUTED : ICON_AUDIBLE;
-      node.title = key === 'muted' ? 'Включить звук вкладки' : 'Выключить звук вкладки (Ctrl+M)';
     } else if (key.indexOf('favicon:') === 0) {
       node = document.createElement('img');
       node.className = 'mb-tab-favicon';
@@ -202,7 +180,7 @@ import { applyAppearance } from './appearance.js';
       node.className = 'mb-tab-dot';
     }
 
-    const current = el.querySelector('.mb-tab-favicon, .mb-tab-dot, .mb-tab-spinner, .mb-tab-audio');
+    const current = el.querySelector('.mb-tab-favicon, .mb-tab-dot, .mb-tab-spinner');
     if (current) el.replaceChild(node, current);
     else el.insertBefore(node, el.firstChild);
   }
@@ -324,15 +302,6 @@ import { applyAppearance } from './appearance.js';
     if (e.target.closest('.mb-tab-close')) {
       e.stopPropagation();
       if (api) api.closeTab(tabEl.dataset.id);
-      return;
-    }
-    // Клик по динамику переключает звук, не активируя вкладку.
-    if (e.target.closest('.mb-tab-audio')) {
-      e.stopPropagation();
-      if (api) {
-        const tab = state.tabs.find(function(item) { return item.id === tabEl.dataset.id; });
-        api.tabMuted(tabEl.dataset.id, !(tab && tab.muted));
-      }
       return;
     }
     if (api) api.activateTab(tabEl.dataset.id);
@@ -565,20 +534,6 @@ import { applyAppearance } from './appearance.js';
     bookmarkBtn.title = state.bookmarked ? 'Убрать из закладок (Ctrl+D)' : 'Добавить в закладки (Ctrl+D)';
   }
 
-  function renderZoom() {
-    const percent = Number(state.zoomPercent) || 100;
-    zoomBtn.hidden = percent === 100;
-    zoomBtn.textContent = percent + '%';
-    zoomBtn.title = 'Масштаб ' + percent + '% — сбросить (Ctrl+0)';
-  }
-
-  function renderPermissions() {
-    permissionsBtn.hidden = !state.mediaGranted;
-    permissionsBtn.title = state.mediaGranted
-      ? 'Сайту разрешён доступ к камере и микрофону — изменить'
-      : 'Доступ сайта';
-  }
-
   function renderLoading() {
     document.body.classList.toggle('is-loading', !!state.loading);
     backBtn.disabled = !state.canGoBack;
@@ -700,113 +655,11 @@ import { applyAppearance } from './appearance.js';
       !state.error && !state.certError && !state.crashed;
   }
 
-  let newTabData = null;
-  let newTabDataAt = 0;
-  let newTabRequest = null;
-
-  function tileItemHTML(item) {
-    const title = item.title || item.host || item.url || '';
-    const letter = String(item.host || title || '?').replace(/^www\./i, '').charAt(0).toUpperCase() || '?';
-    const icon = item.favicon
-      ? '<img class="mb-tile-favicon" src="' + escapeHTML(item.favicon) + '" alt="" data-letter="' + escapeHTML(letter) + '">'
-      : '<span class="mb-tile-favicon is-letter">' + escapeHTML(letter) + '</span>';
-    return '' +
-      '<button class="mb-tile" type="button" data-url="' + escapeHTML(item.url || '') + '" title="' + escapeHTML(title) + '">' +
-        icon +
-        '<span class="mb-tile-title">' + escapeHTML(title) + '</span>' +
-      '</button>';
-  }
-
-  function bookmarkChipHTML(item) {
-    const title = item.title || hostOf(item.url);
-    return '' +
-      '<button class="mb-bookmark-chip" type="button" data-url="' + escapeHTML(item.url || '') + '" title="' + escapeHTML(item.url || '') + '">' +
-        (item.favicon ? '<img class="mb-bookmark-favicon" src="' + escapeHTML(item.favicon) + '" alt="">' : '<span class="mb-bookmark-favicon is-empty"></span>') +
-        '<span class="mb-bookmark-title">' + escapeHTML(title) + '</span>' +
-      '</button>';
-  }
-
-  function wireTileFavicons(container) {
-    container.querySelectorAll('img.mb-tile-favicon, img.mb-bookmark-favicon').forEach(function(img) {
-      img.addEventListener('error', function() {
-        const span = document.createElement('span');
-        if (img.classList.contains('mb-bookmark-favicon')) {
-          span.className = 'mb-bookmark-favicon is-empty';
-        } else {
-          span.className = 'mb-tile-favicon is-letter';
-          span.textContent = img.dataset.letter || '?';
-        }
-        img.replaceWith(span);
-      });
-    });
-  }
-
-  function renderNewTabData() {
-    if (!newTabTiles || !newTabBookmarks) return;
-
-    const top = newTabData && Array.isArray(newTabData.top) ? newTabData.top : [];
-    const marks = newTabData && Array.isArray(newTabData.bookmarks) ? newTabData.bookmarks : [];
-
-    newTabTiles.hidden = !top.length;
-    newTabTiles.innerHTML = top.length
-      ? '<div class="mb-newtab-section">Недавно посещённые</div><div class="mb-tile-grid">' +
-          top.map(tileItemHTML).join('') + '</div>'
-      : '';
-
-    newTabBookmarks.hidden = !marks.length;
-    newTabBookmarks.innerHTML = marks.length
-      ? '<div class="mb-newtab-section">Закладки</div><div class="mb-bookmark-row">' +
-          marks.map(bookmarkChipHTML).join('') + '</div>'
-      : '';
-
-    if (newTabEmpty) newTabEmpty.hidden = !!(top.length || marks.length);
-
-    wireTileFavicons(newTabTiles);
-    wireTileFavicons(newTabBookmarks);
-  }
-
-  function loadNewTabData(force) {
-    if (!api || typeof api.newTabData !== 'function') return;
-    if (newTabRequest) return;
-    if (!force && newTabData && Date.now() - newTabDataAt < 30000) {
-      renderNewTabData();
-      return;
-    }
-
-    newTabRequest = api.newTabData().then(function(data) {
-      newTabRequest = null;
-      newTabData = data || null;
-      newTabDataAt = Date.now();
-      renderNewTabData();
-    }).catch(function() {
-      newTabRequest = null;
-    });
-  }
-
-  let newTabShown = false;
-
   function renderNewTabPage() {
     const blank = isBlankState();
-    const wasShown = newTabShown;
-    newTabShown = blank;
     newTabPage.hidden = !blank;
-    if (!blank) return;
-    // При входе на пустую вкладку обновляем историю, а пока она открыта —
-    // обходимся кэшем, чтобы не дёргать main-процесс на каждое обновление.
-    loadNewTabData(!wasShown);
+    if (!blank) newTabInput.value = '';
   }
-
-  function navigateFromNewTab(e) {
-    const button = e.target.closest('[data-url]');
-    if (!button || !api) return;
-    const url = button.dataset.url;
-    if (!url) return;
-    newTabPage.hidden = true;
-    api.navigate(url);
-  }
-
-  if (newTabTiles) newTabTiles.addEventListener('click', navigateFromNewTab);
-  if (newTabBookmarks) newTabBookmarks.addEventListener('click', navigateFromNewTab);
 
   function isAddressActive() {
     return document.activeElement === addr && document.hasFocus();
@@ -837,14 +690,14 @@ import { applyAppearance } from './appearance.js';
       state.favicon = active ? active.favicon || '' : '';
       state.error = null;
       state.certError = null;
-      state.zoomPercent = 100;
-      state.mediaGranted = false;
       if (!isAddressActive()) addr.value = displayUrl(state.url);
+      // Новая пустая вкладка всегда открывается с чистым полем поиска.
+      if (isBlankState() && document.activeElement !== newTabInput) {
+        newTabInput.value = '';
+      }
       renderLoading();
       renderSecurity();
       renderBookmark();
-      renderZoom();
-      renderPermissions();
       renderError();
       renderNewTabPage();
     }
@@ -865,8 +718,6 @@ import { applyAppearance } from './appearance.js';
     if (typeof next.devTools === 'boolean') state.devTools = next.devTools;
     if (typeof next.targetLabel === 'string' && next.targetLabel) state.targetLabel = next.targetLabel;
     if (typeof next.secure === 'string') state.secure = next.secure;
-    if (Number.isFinite(Number(next.zoomPercent))) state.zoomPercent = Number(next.zoomPercent);
-    state.mediaGranted = !!next.mediaGranted;
     if (typeof next.bookmarked === 'boolean') state.bookmarked = next.bookmarked;
     if (typeof next.favicon === 'string') state.favicon = next.favicon;
     state.crashed = !!next.crashed;
@@ -880,8 +731,6 @@ import { applyAppearance } from './appearance.js';
     renderLoading();
     renderSecurity();
     renderBookmark();
-    renderZoom();
-    renderPermissions();
     renderError();
     renderNewTabPage();
     renderDownloads();
@@ -891,10 +740,11 @@ import { applyAppearance } from './appearance.js';
 
   /* ============================ Предложения =========================== */
 
-  // Адресная строка работает как единый омнибокс: локальные подсказки,
-  // подсказки поисковика, стрелки и Enter.
+  // Оба поля поиска (адресная строка и стартовая страница) работают
+  // одинаково: локальные подсказки, подсказки поисковика, стрелки и Enter.
   const omniboxes = {
-    address: { input: addr, form: form }
+    address: { input: addr, form: form },
+    newtab: { input: newTabInput, form: newTabForm }
   };
 
   function closePanel() {
@@ -921,6 +771,12 @@ import { applyAppearance } from './appearance.js';
     const value = box.input.value.trim();
     if (!value) return;
 
+    if (source === 'newtab') {
+      box.input.value = '';
+      // Сразу прячем стартовую страницу, не дожидаясь ответа main-процесса.
+      newTabPage.hidden = true;
+    }
+
     state.suggestItems = [];
     state.suggestIndex = -1;
     if (api) api.navigate(value);
@@ -937,6 +793,9 @@ import { applyAppearance } from './appearance.js';
     closePanel();
     const box = omniboxes[source] || omniboxes[state.suggestSource];
     if (box) {
+      // Стартовая страница после перехода скрыта — строка поиска не должна
+      // оставаться заполненной при следующем открытии новой вкладки.
+      if (source === 'newtab') box.input.value = '';
       box.input.blur();
     }
   }
@@ -1043,6 +902,7 @@ import { applyAppearance } from './appearance.js';
   }
 
   bindOmnibox('address');
+  bindOmnibox('newtab');
 
   document.addEventListener('mousedown', function(e) {
     if (!state.panelOpen) return;
@@ -1052,114 +912,20 @@ import { applyAppearance } from './appearance.js';
     if (e.target.closest('.mb-tab')) return;
     if (e.target.closest('[data-panel-trigger]')) return;
 
-    const inOmnibox = e.target.closest('.mb-address');
+    const inOmnibox = e.target.closest('.mb-address') || e.target.closest('.mb-newtab-search');
     // Поля поиска не закрывают свои же подсказки, но чужое меню — закрывают.
     if (inOmnibox && state.panelKind === 'suggestions') return;
 
     closePanel();
   });
 
-  /* ============================ Поиск на странице ====================== */
-
-  let findTimer = null;
-
-  function hideFindBar() {
-    state.findOpen = false;
-    findBar.hidden = true;
-    findInput.value = '';
-    findCount.textContent = '0/0';
-    findCount.classList.remove('is-empty');
-  }
-
-  function openFindBar() {
-    state.findOpen = true;
-    findBar.hidden = false;
-    findCount.classList.remove('is-empty');
-    findInput.focus();
-    if (typeof findInput.select === 'function') findInput.select();
-    scheduleChromeHeight();
-    // Строка поиска уже могла быть открыта с прошлым запросом — повторяем его.
-    if (findInput.value) runFind(true, false);
-  }
-
-  function closeFindBar() {
-    if (!state.findOpen) return;
-    hideFindBar();
-    if (api) api.stopFind();
-    scheduleChromeHeight();
-  }
-
-  function runFind(forward, findNext) {
-    if (!api || typeof api.find !== 'function') return;
-    const query = findInput.value;
-    if (!query) {
-      if (typeof api.stopFind === 'function') api.stopFind();
-      findCount.textContent = '0/0';
-      findCount.classList.remove('is-empty');
-      return;
-    }
-    api.find(query, { forward: forward !== false, findNext: !!findNext });
-  }
-
-  function stepFind(direction) {
-    runFind(direction > 0, true);
-  }
-
-  function applyFindResult(payload) {
-    if (!payload || payload.tabId !== state.activeId) return;
-    if (!state.findOpen) return;
-    const matches = Number(payload.matches) || 0;
-    const active = Number(payload.activeMatchOrdinal) || 0;
-    findCount.textContent = matches ? active + '/' + matches : '0/0';
-    findCount.classList.toggle('is-empty', !matches && !!findInput.value.trim());
-  }
-
-  findInput.addEventListener('input', function() {
-    clearTimeout(findTimer);
-    if (!findInput.value) {
-      runFind(true, false);
-      return;
-    }
-    findTimer = setTimeout(function() {
-      runFind(true, false);
-    }, 110);
-  });
-
-  findPrev.addEventListener('click', function() { stepFind(-1); });
-  findNext.addEventListener('click', function() { stepFind(1); });
-  findClose.addEventListener('click', function() { closeFindBar(); });
-
   document.addEventListener('keydown', function(e) {
-    const mod = e.ctrlKey || e.metaKey;
-    // code не зависит от раскладки: Ctrl+F работает и в русской.
-    if (mod && !e.shiftKey && (e.code === 'KeyF' || String(e.key).toLowerCase() === 'f')) {
-      e.preventDefault();
-      openFindBar();
-      return;
-    }
-
-    if (state.findOpen && document.activeElement === findInput) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeFindBar();
-        return;
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        stepFind(e.shiftKey ? -1 : 1);
-        return;
-      }
-    }
-
     if (e.key !== 'Escape') return;
     if (state.panelOpen) {
       e.preventDefault();
       closePanel();
-    } else if (state.findOpen) {
-      e.preventDefault();
-      closeFindBar();
     } else if (state.loading && document.activeElement !== addr &&
-               document.activeElement !== findInput) {
+               document.activeElement !== newTabInput) {
       if (api) api.stop();
     }
   });
@@ -1205,14 +971,6 @@ import { applyAppearance } from './appearance.js';
       renderBookmark();
       showToast(state.bookmarked ? 'Добавлено в закладки' : 'Удалено из закладок');
     }
-  });
-
-  zoomBtn.addEventListener('click', function() {
-    if (api && typeof api.zoom === 'function') api.zoom('reset');
-  });
-
-  permissionsBtn.addEventListener('click', function() {
-    togglePanel('permissions', permissionsBtn);
   });
 
   function togglePanel(kind, trigger) {
@@ -1286,8 +1044,6 @@ import { applyAppearance } from './appearance.js';
           if (typeof addr.select === 'function') addr.select();
         } else if (type === 'syncAddress') {
           addr.value = displayUrl(state.url);
-        } else if (type === 'openFind') {
-          openFindBar();
         }
       });
     }
@@ -1326,16 +1082,11 @@ import { applyAppearance } from './appearance.js';
         if (payload && payload.text) showToast(payload.text);
       });
     }
-
-    if (typeof api.onFindResult === 'function') api.onFindResult(applyFindResult);
-    if (typeof api.onFindClosed === 'function') api.onFindClosed(hideFindBar);
   }
 
   renderLoading();
   renderSecurity();
   renderBookmark();
-  renderZoom();
-  renderPermissions();
   renderDownloads();
   renderError();
 })();

@@ -186,11 +186,6 @@ import { applyAppearance } from './appearance.js';
           '<button class="mbp-row" type="button" data-action="open-kind" data-kind="downloads">' +
             '<span class="mbp-row-label">Загрузки</span><span class="mbp-count">' + (data.downloads || 0) + '</span>' +
           '</button>' +
-          (data.siteOrigin
-            ? '<button class="mbp-row" type="button" data-action="site-permissions">' +
-                '<span class="mbp-row-label">Доступы сайта</span>' +
-              '</button>'
-            : '') +
         '</div>' +
         '<div class="mbp-section">' +
           '<label class="mbp-label" for="mbpEngine">Поиск в адресной строке</label>' +
@@ -208,62 +203,6 @@ import { applyAppearance } from './appearance.js';
           '<button class="mbp-row is-danger" type="button" data-action="clear-history" data-confirm="0">' +
             '<span class="mbp-row-label">Очистить историю</span>' +
           '</button>' +
-          (data.trustedCerts
-            ? '<button class="mbp-row is-danger" type="button" data-action="certs-reset" data-confirm="0">' +
-                '<span class="mbp-row-label">Доверие к сертификатам</span>' +
-                '<span class="mbp-count">' + data.trustedCerts + '</span>' +
-              '</button>'
-            : '') +
-        '</div>' +
-      '</div>';
-  }
-
-  function permissionsHTML(data) {
-    if (data.mode === 'manage') {
-      const decisions = data.decisions || {};
-      const labels = data.labels || {};
-      let rows = '';
-      Object.keys(decisions).forEach(function(permission) {
-        const decision = decisions[permission];
-        rows += '' +
-          '<div class="mbp-perm-row">' +
-            '<span class="mbp-perm-label">' + escapeHTML(labels[permission] || permission) + '</span>' +
-            '<span class="mbp-perm-state ' + (decision === 'allow' ? 'is-allow' : 'is-deny') + '">' +
-              (decision === 'allow' ? 'Разрешено' : 'Запрещено') +
-            '</span>' +
-          '</div>';
-      });
-      if (!rows) rows = '<div class="mbp-empty">Пока нет сохранённых доступов</div>';
-
-      return '' +
-        '<div class="mbp">' +
-          headerHTML('Доступ сайта', false, '', false) +
-          '<div class="mbp-section">' +
-            '<div class="mbp-perm-origin">' + escapeHTML(data.origin || '') + '</div>' +
-            rows +
-          '</div>' +
-          '<div class="mbp-section">' +
-            '<button class="mbp-row is-danger" type="button" data-action="permission-forget" data-origin="' + escapeHTML(data.origin || '') + '">' +
-              '<span class="mbp-row-label">Сбросить доступ для сайта</span>' +
-            '</button>' +
-          '</div>' +
-        '</div>';
-    }
-
-    const label = data.label || 'Доступ';
-    return '' +
-      '<div class="mbp">' +
-        headerHTML('Запрос разрешения', false, '', false) +
-        '<div class="mbp-section">' +
-          '<div class="mbp-perm-origin">' + escapeHTML(data.origin || '') + '</div>' +
-          '<p class="mbp-perm-question">Сайт запрашивает: <strong>' + escapeHTML(label) + '</strong></p>' +
-          '<label class="mbp-perm-remember">' +
-            '<input type="checkbox" data-role="remember" checked> Запомнить для этого сайта' +
-          '</label>' +
-        '</div>' +
-        '<div class="mbp-perm-actions">' +
-          '<button class="mbp-perm-btn is-ghost" type="button" data-action="permission-answer" data-allow="0">Блокировать</button>' +
-          '<button class="mbp-perm-btn" type="button" data-action="permission-answer" data-allow="1">Разрешить</button>' +
         '</div>' +
       '</div>';
   }
@@ -440,8 +379,6 @@ import { applyAppearance } from './appearance.js';
       html = '<div class="mbp mbp-suggestions">' + items.map(suggestionHTML).join('') + '</div>';
     } else if (kind === 'context') {
       html = contextHTML(state.data);
-    } else if (kind === 'permissions') {
-      html = permissionsHTML(state.data);
     }
 
     const activeRole = document.activeElement && document.activeElement.getAttribute
@@ -515,11 +452,6 @@ import { applyAppearance } from './appearance.js';
       return;
     }
 
-    if (action === 'site-permissions') {
-      api.action({ type: 'site-permissions' });
-      return;
-    }
-
     if (action === 'navigate') {
       api.action({ type: 'navigate', url: actionEl.dataset.url });
       return;
@@ -559,33 +491,6 @@ import { applyAppearance } from './appearance.js';
         return;
       }
       api.action({ type: 'history-clear' });
-      return;
-    }
-
-    if (action === 'certs-reset') {
-      if (actionEl.dataset.confirm !== '1') {
-        actionEl.dataset.confirm = '1';
-        actionEl.classList.add('is-armed');
-        const label = actionEl.querySelector('.mbp-row-label');
-        if (label) label.textContent = 'Сбросить доверие к сертификатам?';
-        return;
-      }
-      api.action({ type: 'certs-reset' });
-      return;
-    }
-
-    if (action === 'permission-answer') {
-      const rememberEl = root.querySelector('[data-role="remember"]');
-      api.action({
-        type: 'permission-answer',
-        allow: actionEl.dataset.allow === '1',
-        remember: !rememberEl || !!rememberEl.checked
-      });
-      return;
-    }
-
-    if (action === 'permission-forget') {
-      api.action({ type: 'permission-forget', origin: actionEl.dataset.origin });
       return;
     }
 

@@ -25,21 +25,9 @@ contextBridge.exposeInMainWorld('nexhubBrowser', {
   closeTab: (id) => ipcRenderer.send('browser:closeTab', id),
   activateTab: (id) => ipcRenderer.send('browser:activateTab', id),
   moveTab: (fromId, toId, after) => ipcRenderer.send('browser:moveTab', fromId, toId, !!after),
-  reopenTab: () => ipcRenderer.send('browser:reopenTab'),
-  tabMuted: (id, muted) => ipcRenderer.send('browser:tab:setMuted', id, !!muted),
   chromeHeight: (height) => ipcRenderer.send('browser:chromeHeight', height),
   tabContextMenu: (id, anchor) => ipcRenderer.send('browser:tab:context', id, anchor || null),
   tabPreview: (payload) => ipcRenderer.send('browser:tab:preview', payload || {}),
-
-  // Масштаб и поиск по странице
-  zoom: (op) => ipcRenderer.send('browser:zoom', op),
-  find: (query, options) => ipcRenderer.send('browser:find', query, options || {}),
-  stopFind: () => ipcRenderer.send('browser:find:stop'),
-  onFindResult: (callback) => subscribe('browser:find:result', callback),
-  onFindClosed: (callback) => subscribe('browser:find:closed', callback),
-
-  // Стартовая страница
-  newTabData: () => ipcRenderer.invoke('browser:newtab:data'),
 
   // Выпадающая панель
   openPanel: (kind, query, anchor) => ipcRenderer.invoke('browser:panel:open', kind, query, anchor),

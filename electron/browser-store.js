@@ -268,39 +268,6 @@ function searchBookmarks(query, limit) {
   }, []);
 }
 
-/* ============================== Частые сайты ========================== */
-
-// Сайты для стартовой страницы: недавно посещённые, не больше одного адреса
-// на host, чтобы восемь плиток не занял один и тот же сайт с разными путями.
-function topSites(limit) {
-  const max = Math.min(Math.max(Number(limit) || 8, 1), 24);
-  return safeCall(function() {
-    const rows = db.prepare(
-      'SELECT url, title, favicon, visits FROM browser_history ' +
-      'ORDER BY last_visit DESC, visits DESC LIMIT ?'
-    ).all(Math.min(Math.max(max * 25, 100), 400));
-
-    const items = [];
-    const hosts = new Set();
-
-    rows.forEach(function(row) {
-      let host = '';
-      try { host = new URL(row.url).host; } catch (e) { return; }
-      if (!host || hosts.has(host)) return;
-      hosts.add(host);
-      items.push({
-        url: row.url,
-        title: row.title || host,
-        favicon: row.favicon || '',
-        host: host,
-        visits: row.visits
-      });
-    });
-
-    return items.slice(0, max);
-  }, []);
-}
-
 /* ============================== Обслуживание =========================== */
 
 reloadBookmarkCache();
@@ -328,7 +295,6 @@ module.exports = {
   historyCount,
   listBookmarks,
   searchBookmarks,
-  topSites,
   isBookmarked,
   toggleBookmark,
   removeBookmark,
