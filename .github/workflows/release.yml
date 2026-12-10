@@ -46,3 +46,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # electron-builder иногда создаёт два релиза на один тег (blockmap и
+      # остальные файлы отдельно). Здесь оставляем один и подставляем описание.
+      - name: Keep a single release and attach notes
+        if: always()
+        run: node scripts/cleanup-release.js
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
