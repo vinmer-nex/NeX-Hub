@@ -4,7 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>NeX Hub</title>
+  <script>
+    // Тему применяем до загрузки CSS и скриптов, чтобы экран загрузки
+    // не мигал белым при тёмной теме.
+    (function () {
+      try {
+        var mode = localStorage.getItem('themeMode');
+        var legacy = localStorage.getItem('theme');
+        var dark;
+        if (mode === 'dark') dark = true;
+        else if (mode === 'light') dark = false;
+        else if (mode === 'system') {
+          dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } else {
+          dark = legacy === 'dark';
+        }
+        if (dark) document.documentElement.classList.add('dark-theme');
+        document.documentElement.style.backgroundColor = dark ? '#0b0b0c' : '#f2f0ea';
+      } catch (e) { /* localStorage может быть недоступен */ }
+    })();
+  </script>
   <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/unslop.css">
 </head>
 <body>
   <div id="app">

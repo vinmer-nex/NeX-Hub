@@ -22,6 +22,13 @@ db.pragma('temp_store = MEMORY');
 db.pragma('mmap_size = 268435456');
 db.pragma('journal_size_limit = 67108864');
 
+// Регистронезависимый поиск для кириллицы. Штатный LIKE в SQLite
+// приводит регистр только для ASCII, поэтому используем свою функцию.
+db.function('contains_ci', function(haystack, needle) {
+  if (haystack == null || needle == null) return 0;
+  return String(haystack).toLowerCase().indexOf(String(needle).toLowerCase()) !== -1 ? 1 : 0;
+});
+
 // Глобальный кеш подготовленных выражений (переиспользуем prepared statements)
 const _origPrepare = db.prepare.bind(db);
 const _stmtCache = new Map();
@@ -37,7 +44,12 @@ db.prepare = (sql) => {
   return s;
 };
 
-// Создаём таблицы
+// Актуальная версия схемы. Каждый шаг MIGRATIONS ниже увеличивает её на 1:
+// шаг выполняется только если user_version меньше его номера.
+const SCHEMA_VERSION = 2;
+
+// Базовые таблицы/индексы/триггеры создаём идемпотентно при каждом старте:
+// так новые таблицы и индексы появляются и у старых баз без отдельной миграции.
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,6 +76,8 @@ db.exec(`
     start_date TEXT,
     estimated_hours REAL,
     folder_path TEXT DEFAULT '',
+    archived_at DATETIME DEFAULT NULL,
+    archived_from TEXT DEFAULT NULL,
     mindmap_positions TEXT DEFAULT NULL,
     mindmap_graph TEXT DEFAULT NULL,
     mindmap_files TEXT DEFAULT NULL,
@@ -71,6 +85,28 @@ db.exec(`
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS folders (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    color TEXT DEFAULT '#0071e3',
+    position INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS folder_projects (
+    folder_id TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    position INTEGER DEFAULT 0,
+    pinned INTEGER DEFAULT 0,
+    favorite INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (folder_id, project_id),
+    FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE,
+    FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
   );
 
   CREATE TABLE IF NOT EXISTS notes (
@@ -221,6 +257,9 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id);
   CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
+  CREATE INDEX IF NOT EXISTS idx_folders_user ON folders(user_id);
+  CREATE INDEX IF NOT EXISTS idx_folder_projects_folder ON folder_projects(folder_id);
+  CREATE INDEX IF NOT EXISTS idx_folder_projects_project ON folder_projects(project_id);
   CREATE INDEX IF NOT EXISTS idx_notes_project ON notes(project_id);
   CREATE INDEX IF NOT EXISTS idx_checklist_project ON checklist_items(project_id);
   CREATE INDEX IF NOT EXISTS idx_checklist_categories_project ON checklist_categories(project_id);
@@ -243,6 +282,33 @@ db.exec(`
     key TEXT PRIMARY KEY,
     value TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS browser_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL UNIQUE,
+    title TEXT DEFAULT '',
+    favicon TEXT DEFAULT '',
+    visits INTEGER DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    last_visit DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS browser_bookmarks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL UNIQUE,
+    title TEXT DEFAULT '',
+    favicon TEXT DEFAULT '',
+    position INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE TABLE IF NOT EXISTS browser_state (
+    key TEXT PRIMARY KEY,
+    value TEXT
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_browser_history_last ON browser_history(last_visit DESC);
+  CREATE INDEX IF NOT EXISTS idx_browser_bookmarks_position ON browser_bookmarks(position);
 
   CREATE TABLE IF NOT EXISTS entity_links (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -296,96 +362,97 @@ db.exec(`
   END;
 `);
 
-// Если база уже существует без mindmap_positions — добавляем колонку
-try {
-  db.exec(`ALTER TABLE projects ADD COLUMN mindmap_positions TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
+// ==================== МИГРАЦИИ ====================
+// Каждый шаг — отдельная транзакция. user_version увеличивается только после
+// успешного шага, поэтому упавшая миграция не «фиксирует» полусырую схему.
+
+function tableColumns(table) {
+  // db.pragma не кеширует выражение, поэтому список колонок всегда актуален
+  // даже сразу после ALTER TABLE в том же шаге миграции.
+  return db.pragma('table_info(' + table + ')').map(function(c) { return c.name; });
 }
 
-// Если база уже существует без mindmap_graph — добавляем колонку
-try {
-  db.exec(`ALTER TABLE projects ADD COLUMN mindmap_graph TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
+function addColumnIfMissing(table, name, ddl) {
+  if (tableColumns(table).indexOf(name) !== -1) return false;
+  db.exec('ALTER TABLE ' + table + ' ADD COLUMN ' + name + ' ' + ddl);
+  return true;
 }
 
-// Если база уже существует без mindmap_files — добавляем колонку
-try {
-  db.exec(`ALTER TABLE projects ADD COLUMN mindmap_files TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
+const MIGRATIONS = [
+  {
+    version: 1,
+    up: function() {
+      // Базовая схема уже создана выше через CREATE TABLE IF NOT EXISTS.
+    }
+  },
+  {
+    version: 2,
+    up: function() {
+      // Mind Map
+      addColumnIfMissing('projects', 'mindmap_positions', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('projects', 'mindmap_graph', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('projects', 'mindmap_files', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('projects', 'mindmap_headings', 'TEXT DEFAULT NULL');
 
-// Если база уже существует без mindmap_headings — добавляем колонку
-try {
-  db.exec(`ALTER TABLE projects ADD COLUMN mindmap_headings TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
+      // Закрепление и архив
+      addColumnIfMissing('projects', 'pinned', 'INTEGER DEFAULT 0');
+      addColumnIfMissing('projects', 'archived_at', 'DATETIME DEFAULT NULL');
+      addColumnIfMissing('projects', 'archived_from', 'TEXT DEFAULT NULL');
 
-// Если у проектов ещё нет закрепления — добавляем колонку
-try {
-  db.exec(`ALTER TABLE projects ADD COLUMN pinned INTEGER DEFAULT 0`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
+      // Для проектов, которые были в архиве до появления archived_at,
+      // подставляем дату создания — чтобы сортировка в архиве работала.
+      db.exec("UPDATE projects SET archived_at = created_at WHERE status = 'archive' AND archived_at IS NULL");
 
-// Если у вех ещё нет created_at — добавляем и заполняем текущим временем
-try {
-  const msCols = db.prepare('PRAGMA table_info(milestones)').all().map(c => c.name);
-  if (!msCols.includes('created_at')) {
-    db.exec('ALTER TABLE milestones ADD COLUMN created_at DATETIME');
-    db.exec("UPDATE milestones SET created_at = datetime('now') WHERE created_at IS NULL");
+      // Вехи: дата создания
+      if (addColumnIfMissing('milestones', 'created_at', 'DATETIME')) {
+        db.exec("UPDATE milestones SET created_at = datetime('now') WHERE created_at IS NULL");
+      }
+
+      // Заметки
+      addColumnIfMissing('notes', 'attachments', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('notes', 'pinned', 'INTEGER DEFAULT 0');
+      addColumnIfMissing('notes', 'tags', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('notes', 'links', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('notes', 'updated_at', 'DATETIME DEFAULT NULL');
+
+      // Чеклист: вложения и папки
+      addColumnIfMissing('checklist_items', 'attachments', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('checklist_items', 'category_id', 'INTEGER DEFAULT NULL');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_checklist_category ON checklist_items(category_id)');
+
+      // Пользователи
+      addColumnIfMissing('users', 'recovery_hash', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('users', 'avatar', 'TEXT DEFAULT NULL');
+
+      // Папки: собственные закрепления и избранное
+      addColumnIfMissing('folder_projects', 'pinned', 'INTEGER DEFAULT 0');
+      addColumnIfMissing('folder_projects', 'favorite', 'INTEGER DEFAULT 0');
+
+      // Версии: вложения и прикреплённые заметки/задачи чеклиста
+      addColumnIfMissing('versions', 'attachments', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('versions', 'note_ids', 'TEXT DEFAULT NULL');
+      addColumnIfMissing('versions', 'checklist_ids', 'TEXT DEFAULT NULL');
+    }
   }
-} catch (e) {
-  // Колонка уже существует — игнорируем
+];
+
+function runMigrations() {
+  if (MIGRATIONS[MIGRATIONS.length - 1].version !== SCHEMA_VERSION) {
+    throw new Error('SCHEMA_VERSION не совпадает с последней миграцией');
+  }
+
+  const current = db.pragma('user_version', { simple: true }) || 0;
+  for (const migration of MIGRATIONS) {
+    if (migration.version <= current) continue;
+    db.transaction(function() {
+      migration.up();
+      db.pragma('user_version = ' + migration.version);
+    })();
+  }
 }
 
-// Если у заметок ещё нет attachments — добавляем колонку
-try {
-  db.exec(`ALTER TABLE notes ADD COLUMN attachments TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
+runMigrations();
 
-// Если у заметок ещё нет закрепления/тегов/связей/updated_at — добавляем
-try { db.exec(`ALTER TABLE notes ADD COLUMN pinned INTEGER DEFAULT 0`); } catch (e) {}
-try { db.exec(`ALTER TABLE notes ADD COLUMN tags TEXT DEFAULT NULL`); } catch (e) {}
-try { db.exec(`ALTER TABLE notes ADD COLUMN links TEXT DEFAULT NULL`); } catch (e) {}
-try { db.exec(`ALTER TABLE notes ADD COLUMN updated_at DATETIME DEFAULT NULL`); } catch (e) {}
-
-// Если у задач чеклиста ещё нет attachments — добавляем колонку
-try {
-  db.exec(`ALTER TABLE checklist_items ADD COLUMN attachments TEXT DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
-
-// Если у задач чеклиста ещё нет категории — добавляем колонку
-try {
-  db.exec(`ALTER TABLE checklist_items ADD COLUMN category_id INTEGER DEFAULT NULL`);
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
-
-try {
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_checklist_category ON checklist_items(category_id)`);
-} catch (e) {
-  // Индекс уже существует — игнорируем
-}
-
-// Если у пользователей ещё нет кода восстановления — добавляем колонку
-try {
-  db.exec("ALTER TABLE users ADD COLUMN recovery_hash TEXT DEFAULT NULL");
-} catch (e) {
-  // Колонка уже существует — игнорируем
-}
-
-// Вложения и прикреплённые заметки/задачи чеклиста для версий — обратная совместимость
-try { db.exec("ALTER TABLE versions ADD COLUMN attachments TEXT DEFAULT NULL"); } catch (e) {}
-try { db.exec("ALTER TABLE versions ADD COLUMN note_ids TEXT DEFAULT NULL"); } catch (e) {}
-try { db.exec("ALTER TABLE versions ADD COLUMN checklist_ids TEXT DEFAULT NULL"); } catch (e) {}
 
 // ==================== МИГРАЦИЯ СВЯЗЕЙ ====================
 // Переносим старые JSON-поля в единую таблицу entity_links один раз.

@@ -14,12 +14,39 @@ var previewEl = null;
 var previewTimer = null;
 var showRootLinks = localStorage.getItem('mm_root_links') !== '0';
 
+// Очередь сохранений Mind Map. Данные пишутся в проект сразу (чтобы перерисовка
+// вкладки не взяла устаревшие координаты), а запросы уходят строго по очереди.
+var mindmapSaveChain = Promise.resolve();
+
+function persistMindMapField(proj, patch) {
+  if (!proj || !proj.id) return mindmapSaveChain;
+  for (var key in patch) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) proj[key] = patch[key];
+  }
+  var request;
+  try {
+    request = api.updateProject(proj.id, patch);
+  } catch (e) {
+    request = Promise.reject(e);
+  }
+  var done = request.then(function() {}, function(err) {
+    console.warn('Mind map save failed:', err && err.message ? err.message : err);
+  });
+  mindmapSaveChain = mindmapSaveChain.then(function() { return done; });
+  return done;
+}
+
+// Дождаться всех незавершённых сохранений (используется перед перечитыванием проекта)
+export function flushMindMapSaves() {
+  return mindmapSaveChain;
+}
+
 function destroyMindMap() {
   if (currentCleanup) {
     try { currentCleanup(); } catch (e) {}
     currentCleanup = null;
   }
-  hideMindMapMenu();
+  hideMindMapMenu(true);
   hideNodePreview();
 }
 
@@ -191,7 +218,7 @@ function findGroupAt(data, x, y) {
 
 function setNodeParent(data, nodeId, headingId) {
   var node = findNode(data.nodes, nodeId);
-  if (!node || isHeading(node)) return;
+  if (!node || isHeading(node) || node.isRoot) return;
   // Убираем из прежней группы
   for (var i = 0; i < data.headings.length; i++) {
     var kids = data.headings[i].children || [];
@@ -345,7 +372,7 @@ function renderMmSelectionBar(data) {
 }
 
 function openMmGroupMenu(anchor, data) {
-  hideMindMapMenu();
+  hideMindMapMenu(true);
   var menu = document.createElement('div');
   menu.className = 'context-menu';
   var groups = data.headings || [];
@@ -514,11 +541,17 @@ function showNodePreview(nodeEl, data) {
   previewEl = el;
 }
 
-function hideMindMapMenu() {
-  if (mindMapMenuEl) {
-    mindMapMenuEl.remove();
-    mindMapMenuEl = null;
+function hideMindMapMenu(immediate) {
+  var el = mindMapMenuEl;
+  mindMapMenuEl = null;
+  if (!el) return;
+  if (immediate === true) {
+    el.remove();
+    return;
   }
+  if (el.classList.contains('closing')) return;
+  el.classList.add('closing');
+  setTimeout(function() { el.remove(); }, 140);
 }
 
 function addMenuItem(menu, label, icon, action, danger) {
@@ -598,6 +631,7 @@ function mountMenu(e, menu, maxHeight) {
   var y = Math.min(e.clientY, window.innerHeight - (maxHeight || 220));
   menu.style.top = y + 'px';
   menu.style.left = x + 'px';
+  document.querySelectorAll('.context-menu.closing').forEach(function(el) { el.remove(); });
   document.body.appendChild(menu);
   mindMapMenuEl = menu;
   setTimeout(function() {
@@ -609,7 +643,7 @@ function mountMenu(e, menu, maxHeight) {
 }
 
 function showMindMapMenu(e, proj) {
-  hideMindMapMenu();
+  hideMindMapMenu(true);
   hideNodePreview();
   var menu = document.createElement('div');
   menu.className = 'context-menu';
@@ -625,7 +659,7 @@ function showMindMapMenu(e, proj) {
 }
 
 function showEdgeMenu(e, idx) {
-  hideMindMapMenu();
+  hideMindMapMenu(true);
   hideNodePreview();
   var data = window._mindmapData;
   if (!data) return;
@@ -649,7 +683,7 @@ function showEdgeMenu(e, idx) {
 }
 
 function showNodeMenu(e, nodeId) {
-  hideMindMapMenu();
+  hideMindMapMenu(true);
   hideNodePreview();
   var data = window._mindmapData;
   if (!data) return;
@@ -684,6 +718,13 @@ function showNodeMenu(e, nodeId) {
 
   if (node.parent) {
     addMenuItem(menu, 'Убрать из группы', 'x', function() { setNodeParent(data, nodeId, null); updateGroupFrames(data); });
+  }
+
+  if (node.type === 'file' || node.type === 'fsfile') {
+    var sepFile = document.createElement('div');
+    sepFile.className = 'context-menu-separator';
+    menu.appendChild(sepFile);
+    addMenuItem(menu, 'Убрать с карты', 'x', function() { removeFileFromMap(node); });
   }
 
   // Добавление в существующую группу / создание новой
@@ -750,6 +791,46 @@ var ENTITY_DELETE = {
 
 var ENTITY_LABELS = { note: 'заметку', checklist: 'задачу', milestone: 'веху', version: 'версию', file: 'файл' };
 
+function removeFileFromMap(node) {
+  var data = window._mindmapData;
+  if (!data || !data.proj || !node) return;
+
+  var list = parseMindmapFiles(data.proj.mindmap_files);
+  if (node.type === 'file') {
+    list = list.filter(function(e) { return !(e.kind === 'upload' && e.id === parseInt(node.entityId, 10)); });
+  } else if (node.type === 'fsfile') {
+    list = list.filter(function(e) { return !(e.kind === 'path' && e.path === node.fsPath); });
+  } else {
+    return;
+  }
+
+  hideNodePreview();
+  var raw = JSON.stringify(list);
+  data.proj.mindmap_files = raw;
+  persistMindMapField(data.proj, { mindmap_files: raw });
+
+  // Сразу убираем узел с полотна, не дожидаясь ответа сервера
+  if (data.headings) {
+    data.headings.forEach(function(h) {
+      if (h.children) h.children = h.children.filter(function(cid) { return cid !== node.id; });
+    });
+    saveMindMapHeadings();
+  }
+  data.edges = (data.edges || []).filter(function(ed) {
+    return ed.from !== node.id && ed.to !== node.id;
+  });
+  saveMindMapGraph();
+
+  var el = document.getElementById('mm_' + node.id);
+  if (el) el.remove();
+  data.nodes = (data.nodes || []).filter(function(n) { return n.id !== node.id; });
+  saveMindMapPositions();
+  updateGroupFrames(data);
+  updateSvgLines(data);
+
+  showToast('Файл убран с карты');
+}
+
 async function deleteNode(node) {
   var data = window._mindmapData;
   if (!data || !data.proj || node.isRoot) return;
@@ -790,14 +871,20 @@ function findNode(nodes, id) {
   return null;
 }
 
+// Стабильный «сдвиг» по id — одинаковая раскладка при каждом рендере
+function stableJitter(id, spread) {
+  var h = 0;
+  for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  var range = spread * 2 + 1;
+  return (Math.abs(h) % range) - spread;
+}
+
 function saveMindMapHeadings() {
   var data = window._mindmapData;
   if (!data || !data.proj) return;
-  try {
-    api.updateProject(data.proj.id, {
-      mindmap_headings: JSON.stringify(data.headings || [])
-    }).catch(function() {});
-  } catch (e) {}
+  persistMindMapField(data.proj, {
+    mindmap_headings: JSON.stringify(data.headings || [])
+  });
 }
 
 function headingPreview(data, meta) {
@@ -1053,7 +1140,10 @@ export function renderMindMap(containerId, proj) {
   var nodes = [];
 
   // Корневой узел всегда по центру
-  var rootPos = savedPositions['root'] || { x: centerX, y: centerY };
+  var rootPos = savedPositions['root'];
+  if (!rootPos || typeof rootPos.x !== 'number' || typeof rootPos.y !== 'number' || !isFinite(rootPos.x) || !isFinite(rootPos.y)) {
+    rootPos = { x: centerX, y: centerY };
+  }
   nodes.push({
     id: 'root',
     label: proj.name || 'Проект',
@@ -1209,16 +1299,19 @@ export function renderMindMap(containerId, proj) {
     var child = childNodes[i];
     var savedPos = savedPositions[child.id];
     
-    if (savedPos) {
+    if (savedPos && typeof savedPos.x === 'number' && typeof savedPos.y === 'number' &&
+        isFinite(savedPos.x) && isFinite(savedPos.y)) {
       child.x = savedPos.x;
       child.y = savedPos.y;
     } else {
       var angle = (i / Math.max(1, totalChildren)) * Math.PI * 2 - Math.PI / 2;
       var radius = typeRadius[child.type] || 200;
-      var randomOffset = (Math.random() - 0.5) * 30;
-      
-      child.x = centerX + Math.cos(angle) * (radius + randomOffset);
-      child.y = centerY + Math.sin(angle) * (radius + randomOffset);
+      // Детерминированный сдвиг: раскладка не «прыгает» между рендерами
+      var jitter = stableJitter(child.id, 15);
+
+      // Новые блоки ставим вокруг сохранённого корня, а не вокруг центра контейнера
+      child.x = rootPos.x + Math.cos(angle) * (radius + jitter);
+      child.y = rootPos.y + Math.sin(angle) * (radius + jitter);
     }
     
     child.isRoot = false;
@@ -1231,10 +1324,12 @@ export function renderMindMap(containerId, proj) {
 
   for (var hi = 0; hi < headings.length; hi++) {
     (function(h, hIndex) {
-      h.children = (h.children || []).filter(function(cid) { return nodeIdSet[cid]; });
+      // Чистим данные старых версий: root не может быть ребёнком группы
+      h.children = (h.children || []).filter(function(cid) { return cid !== 'root' && nodeIdSet[cid]; });
       var hp = savedPositions[h.id];
-      var hx = hp ? hp.x : (centerX + (hIndex - (headings.length - 1) / 2) * 240);
-      var hy = hp ? hp.y : (centerY - 300);
+      var hpOk = hp && typeof hp.x === 'number' && typeof hp.y === 'number' && isFinite(hp.x) && isFinite(hp.y);
+      var hx = hpOk ? hp.x : (rootPos.x + (hIndex - (headings.length - 1) / 2) * 240);
+      var hy = hpOk ? hp.y : (rootPos.y - 300);
       nodes.push({
         id: h.id,
         label: h.label,
@@ -1297,7 +1392,7 @@ export function renderMindMap(containerId, proj) {
   var svgHeight = largeSize;
 
   var html = '';
-  html += '<div class="mindmap-container" id="' + containerId + '" style="width:100%;height:500px;position:relative;cursor:grab;background:var(--mindmap-bg);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden">';
+  html += '<div class="mindmap-container" id="mindmapCanvas" style="width:100%;height:100%;position:relative;cursor:grab;background:var(--mindmap-bg);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden">';
   html += '<svg id="mindmapSvg" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;overflow:visible;transform:' + initTransform + '">' + svgLines + '</svg>';
   html += '<div id="mindmapNodesLayer" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;transform:' + initTransform + '">';
 
@@ -1346,6 +1441,24 @@ export function renderMindMap(containerId, proj) {
     var nodesLayer = document.getElementById('mindmapNodesLayer');
     var data = window._mindmapData;
     if (!containerEl || !svgEl || !nodesLayer || !data) return;
+
+    // Контейнер уже в DOM — центрируем по его реальным размерам
+    // (при первом рендере HTML ещё не вставлен и размеры были неизвестны)
+    var realWidth = containerEl.clientWidth;
+    var realHeight = containerEl.clientHeight;
+    if (realWidth && realHeight) {
+      var massX = 0, massY = 0;
+      for (var mi = 0; mi < data.nodes.length; mi++) {
+        massX += data.nodes[mi].x;
+        massY += data.nodes[mi].y;
+      }
+      massX = massX / Math.max(1, data.nodes.length);
+      massY = massY / Math.max(1, data.nodes.length);
+      data.offsetX = realWidth / 2 - massX;
+      data.offsetY = realHeight / 2 - massY;
+      data.centerX = realWidth / 2;
+      data.centerY = realHeight / 2;
+    }
 
     // Применяем начальный transform (центрирование)
     updateTransform(svgEl, nodesLayer, data);
@@ -1643,7 +1756,7 @@ export function renderMindMap(containerId, proj) {
         data.savedPositions[node.id] = { x: node.x, y: node.y };
 
         // Обновляем членство при перемещении обычного блока
-        if (data.dirty && !isHeading(node) && !data.selectMode) {
+        if (data.dirty && !isHeading(node) && !node.isRoot && !data.selectMode) {
           var grp = findGroupAt(data, node.x, node.y);
           var target = grp ? grp.id : null;
           if (node.parent !== target) setNodeParent(data, node.id, target);
@@ -1861,25 +1974,24 @@ function edgePathD(a, b, ed) {
 function saveMindMapPositions() {
   var data = window._mindmapData;
   if (!data || !data.proj) return;
-  
+
   var positions = {};
   for (var i = 0; i < data.nodes.length; i++) {
-    positions[data.nodes[i].id] = { x: data.nodes[i].x, y: data.nodes[i].y };
+    var n = data.nodes[i];
+    if (!isFinite(n.x) || !isFinite(n.y)) continue;
+    positions[n.id] = { x: n.x, y: n.y };
   }
-  
-  try {
-    api.updateProject(data.proj.id, {
-      mindmap_positions: JSON.stringify(positions)
-    }).catch(function() {});
-  } catch (e) {}
+  data.savedPositions = positions;
+
+  persistMindMapField(data.proj, {
+    mindmap_positions: JSON.stringify(positions)
+  });
 }
 
 function saveMindMapGraph() {
   var data = window._mindmapData;
   if (!data || !data.proj) return;
-  try {
-    api.updateProject(data.proj.id, {
-      mindmap_graph: JSON.stringify(data.edges || [])
-    }).catch(function() {});
-  } catch (e) {}
+  persistMindMapField(data.proj, {
+    mindmap_graph: JSON.stringify(data.edges || [])
+  });
 }

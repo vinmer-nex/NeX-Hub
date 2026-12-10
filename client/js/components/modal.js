@@ -4,11 +4,13 @@ import { svgIcon, showToast } from '../utils/dom.js';
 
 export function openModal(title, bodyHTML, onSave, opts) {
   opts = opts || {};
-  const existing = document.querySelector('.modal-overlay');
-  if (existing) existing.remove();
+  if (!opts.nested) {
+    const existing = document.querySelector('.modal-overlay');
+    if (existing) existing.remove();
+  }
 
   const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
+  overlay.className = 'modal-overlay' + (opts.nested ? ' modal-overlay-nested' : '');
   overlay.innerHTML = `
     <div class="modal${opts.size === 'lg' ? ' modal-lg' : ''}">
       <div class="modal-header">
@@ -24,7 +26,11 @@ export function openModal(title, bodyHTML, onSave, opts) {
   `;
   document.body.appendChild(overlay);
 
-  const close = () => overlay.remove();
+  let escHandler = null;
+  const close = () => {
+    overlay.remove();
+    if (escHandler) document.removeEventListener('keydown', escHandler);
+  };
 
   // Все кнопки с классом modal-close-x
   overlay.querySelectorAll('.modal-close-x').forEach(btn => {
@@ -39,12 +45,12 @@ export function openModal(title, bodyHTML, onSave, opts) {
     if (e.target === overlay && downOnOverlay) close();
   });
 
-  // Escape
-  const escHandler = (e) => {
-    if (e.key === 'Escape') {
-      close();
-      document.removeEventListener('keydown', escHandler);
-    }
+  // Escape — закрывает только верхнюю модалку (важно для вложенных окон)
+  escHandler = (e) => {
+    if (e.key !== 'Escape') return;
+    const overlays = document.querySelectorAll('.modal-overlay');
+    if (overlays[overlays.length - 1] !== overlay) return;
+    close();
   };
   document.addEventListener('keydown', escHandler);
 
@@ -292,7 +298,7 @@ export function openCreateProjectModal(onSuccess) {
     }
 
     try {
-      await api.createProject({
+      const created = await api.createProject({
         name,
         description: el.querySelector('#prDesc').value.trim(),
         priority: el.querySelector('#prPriority').value,
@@ -307,7 +313,7 @@ export function openCreateProjectModal(onSuccess) {
       });
 
       showToast('Проект создан');
-      if (onSuccess) await onSuccess();
+      if (onSuccess) await onSuccess(created && created.project);
       return true;
     } catch (err) {
       showToast(err.message, true);

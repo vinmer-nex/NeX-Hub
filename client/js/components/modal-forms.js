@@ -22,9 +22,9 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
     </div>
     <div class="form-group">
       <span class="form-label">Текст</span>
-      <textarea class="form-textarea" id="noteText" maxlength="5000" 
-                style="min-height:140px" placeholder="Текст заметки…">${escapeHTML(editNote?.text || '')}</textarea>
-      <div class="form-hint">Выделите текст и нажмите Ctrl+K, чтобы вставить ссылку. Форматирование: ПКМ по выделению.</div>
+      <div class="form-textarea note-editor${editNote?.text ? '' : ' is-empty'}" id="noteText" contenteditable="true"
+           role="textbox" aria-multiline="true" aria-label="Текст заметки" data-placeholder="Текст заметки…">${noteMarkdownToHTML(editNote?.text || '')}</div>
+      <div class="form-hint">Выделите текст и нажмите ПКМ для форматирования — оно применится сразу. Ctrl+K — вставить ссылку.</div>
     </div>
     <div class="form-group">
       <span class="form-label">Теги</span>
@@ -46,10 +46,14 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
 
   const overlay = openModal(title, body, async (ov) => {
     const titleVal = ov.querySelector('#noteTitle').value.trim();
-    const textVal = ov.querySelector('#noteText').value.trim();
+    const textVal = noteEditorMarkdown(ov.querySelector('#noteText')).trim();
 
     if (!titleVal && !textVal) {
       showToast('Заполните заголовок или текст', true);
+      return false;
+    }
+    if (textVal.length > 5000) {
+      showToast('Текст заметки слишком длинный (максимум 5000 символов)', true);
       return false;
     }
 
@@ -83,63 +87,270 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
   bindAttachments(overlay, project, (editNote && editNote.attachments) || [], 'noteAtt');
   bindTagEditor(overlay, (editNote && editNote.tags) || []);
   bindRefsPicker(overlay, 'noteRefs');
-  bindNoteFormatMenu(overlay);
+  bindNoteEditor(overlay);
 }
 
-// ============= ПКМ-меню форматирования выделенного текста =============
+// ============= Живое форматирование заметки (WYSIWYG поверх Markdown) =============
+// В редакторе пользователь видит сразу оформленный текст, а в базе по-прежнему
+// хранится Markdown — поэтому карточки заметок, поиск и экспорт работают как раньше.
 const NOTE_FORMAT_ITEMS = [
-  { label: 'Жирный', icon: 'bold', wrap: ['**', '**'] },
-  { label: 'Курсив', icon: 'italic', wrap: ['*', '*'] },
-  { label: 'Код', icon: 'code', wrap: ['`', '`'] },
-  { label: 'Зачёркнутый', icon: 'strike', wrap: ['~~', '~~'] },
-  { label: 'Ссылка', icon: 'link', link: true },
-  { label: 'Заголовок', icon: 'heading', heading: true }
+  { label: 'Жирный', icon: 'bold', cmd: 'bold', state: 'bold' },
+  { label: 'Курсив', icon: 'italic', cmd: 'italic', state: 'italic' },
+  { label: 'Код', icon: 'code', code: true, state: 'code' },
+  { label: 'Зачёркнутый', icon: 'strike', cmd: 'strikeThrough', state: 'strike' },
+  { label: 'Ссылка', icon: 'link', link: true, state: 'link' },
+  { label: 'Заголовок', icon: 'heading', heading: true, state: 'heading' }
 ];
 
-function bindNoteFormatMenu(overlay) {
-  const ta = overlay.querySelector('#noteText');
-  if (!ta) return;
+// Не даём автозамене срабатывать на одиночные символы вроде "2 * 3 * 4":
+// содержимое должно начинаться и заканчиваться непробельным символом.
+const NOTE_AUTOFORMAT = [
+  { re: /\*\*([^\s*](?:[^*]*[^\s*])?)\*\*$/, tag: 'strong' },
+  { re: /~~([^\s~](?:[^~]*[^\s~])?)~~$/, tag: 'del' },
+  { re: /`([^`\n]+)`$/, tag: 'code' },
+  { re: /\*([^\s*](?:[^*]*[^\s*])?)\*$/, tag: 'em' }
+];
+
+// Markdown -> HTML для редактора
+function noteMarkdownToHTML(text) {
+  const src = String(text || '');
+  if (!src.trim()) return '';
+  return src.split(/\r?\n/).map(line => {
+    const heading = line.match(/^##\s+(.*)$/);
+    const content = heading ? heading[1] : line;
+    const inline = noteInlineMarkdownToHTML(content);
+    if (heading) return '<h2>' + (inline || '<br>') + '</h2>';
+    return '<div>' + (inline || '<br>') + '</div>';
+  }).join('');
+}
+
+function noteInlineMarkdownToHTML(text) {
+  let h = escapeHTML(text);
+  const stash = [];
+  const keep = (html) => { stash.push(html); return '\u0000' + (stash.length - 1) + '\u0000'; };
+
+  h = h.replace(/`([^`]+)`/g, (m, code) => keep('<code>' + code + '</code>'));
+  h = h.replace(/\[([^\]]+)\]\(([^\s()]+)\)/g, (m, label, url) => {
+    if (!/^(https?:\/\/|mailto:)/i.test(url)) return m;
+    const safe = url.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return keep('<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + label + '</a>');
+  });
+  h = h.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  h = h.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+
+  return h.replace(/\u0000(\d+)\u0000/g, (m, i) => {
+    const html = stash[Number(i)];
+    return html == null ? '' : html;
+  });
+}
+
+// HTML редактора -> Markdown для сохранения
+function noteEditorMarkdown(root) {
+  if (!root) return '';
+  const lines = [];
+  let buffer = '';
+
+  const flush = () => { lines.push(buffer); buffer = ''; };
+
+  Array.from(root.childNodes).forEach(node => {
+    if (node.nodeType === 3) {
+      buffer += node.nodeValue.replace(/\u00a0/g, ' ');
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const tag = node.tagName;
+
+    if (tag === 'BR') { flush(); return; }
+
+    if (tag === 'DIV' || tag === 'P' || tag === 'LI' || tag === 'BLOCKQUOTE') {
+      if (buffer) flush();
+      const line = noteInlineToMarkdown(node).replace(/^\n+/, '').replace(/\n+$/, '');
+      lines.push(line);
+      return;
+    }
+
+    if (/^H[1-6]$/.test(tag)) {
+      if (buffer) flush();
+      lines.push('## ' + noteInlineToMarkdown(node).replace(/\s+$/, ''));
+      return;
+    }
+
+    buffer += noteInlineWrap(node, noteInlineToMarkdown(node));
+  });
+  if (buffer) flush();
+
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.join('\n');
+}
+
+function noteInlineWrap(el, inner) {
+  if (!inner) return '';
+  const tag = el.tagName.toLowerCase();
+  if (tag === 'strong' || tag === 'b') return '**' + inner + '**';
+  if (tag === 'em' || tag === 'i') return '*' + inner + '*';
+  if (tag === 'del' || tag === 's' || tag === 'strike') return '~~' + inner + '~~';
+  if (tag === 'code') return '`' + inner + '`';
+  if (tag === 'a') {
+    const href = el.getAttribute('href') || '';
+    return href ? '[' + inner + '](' + href + ')' : inner;
+  }
+  return inner;
+}
+
+function noteInlineToMarkdown(node) {
+  let out = '';
+  Array.from(node.childNodes).forEach(child => {
+    if (child.nodeType === 3) {
+      out += child.nodeValue.replace(/\u00a0/g, ' ');
+      return;
+    }
+    if (child.nodeType !== 1) return;
+
+    const tag = child.tagName.toLowerCase();
+    if (tag === 'br') { out += '\n'; return; }
+
+    const inner = noteInlineToMarkdown(child);
+    if (!inner) return;
+    out += noteInlineWrap(child, inner);
+  });
+  return out;
+}
+
+function bindNoteEditor(overlay) {
+  const editor = overlay.querySelector('#noteText');
+  if (!editor) return;
   overlay._formatMenu = null;
-  ta.addEventListener('contextmenu', (e) => {
-    if (ta.selectionStart === ta.selectionEnd) return; // нет выделения — системное меню
+
+  // Семантические теги (<b>, <i>, <strike>) вместо инлайн-стилей — их проще
+  // и надёжнее превращать обратно в Markdown при сохранении.
+  try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* */ }
+
+  const syncEmpty = () => {
+    editor.classList.toggle('is-empty', !noteEditorMarkdown(editor).trim());
+  };
+  syncEmpty();
+
+  // Вставка только простым текстом, чтобы не притащить чужую разметку.
+  editor.addEventListener('paste', (e) => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, text);
+    handleNoteAutoformat(editor);
+    syncEmpty();
+  });
+
+  editor.addEventListener('input', (e) => {
+    if (e.inputType === 'insertText' && e.data && !e.isComposing) {
+      handleNoteAutoformat(editor);
+    }
+    syncEmpty();
+  });
+
+  editor.addEventListener('contextmenu', (e) => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !editor.contains(sel.anchorNode)) return;
     e.preventDefault();
     e.stopPropagation();
-    showNoteFormatMenu(e.clientX, e.clientY, ta, overlay);
+    showNoteFormatMenu(e.clientX, e.clientY, editor, overlay);
   });
+
   // Ctrl/Cmd+K — вставить ссылку (можно и без выделения)
-  ta.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+  editor.addEventListener('keydown', (e) => {
+    // e.code не зависит от раскладки, поэтому Ctrl+K работает и с русской
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key === 'k' || e.key === 'K' || e.key === 'л' || e.key === 'Л')) {
       e.preventDefault();
-      openNoteLinkPopover(ta);
+      openNoteLinkPopover(editor);
     }
   });
 }
 
-function showNoteFormatMenu(x, y, ta, overlay) {
+// Превращает только что введённую markdown-разметку (**текст**, ~~текст~~, `код`, *текст*)
+// в оформление прямо во время набора: символы исчезают, текст форматируется.
+function handleNoteAutoformat(editor) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || !sel.isCollapsed) return;
+
+  const node = sel.anchorNode;
+  if (!node || node.nodeType !== 3 || !editor.contains(node) || !node.parentNode) return;
+
+  const offset = sel.anchorOffset;
+  const value = node.nodeValue || '';
+  const before = value.slice(0, offset);
+  const rest = value.slice(offset);
+
+  for (const pattern of NOTE_AUTOFORMAT) {
+    const match = before.match(pattern.re);
+    if (!match) continue;
+
+    const raw = match[0];
+    const content = match[1];
+    if (!content || !content.trim()) return;
+
+    const start = before.length - raw.length;
+    // Одиночная звёздочка внутри набираемого **жирного** не должна
+    // преждевременно превращать текст в курсив.
+    if (pattern.tag === 'em' && before[start - 1] === '*') continue;
+
+    const el = document.createElement(pattern.tag);
+    el.textContent = content;
+
+    node.nodeValue = before.slice(0, start);
+    const parent = node.parentNode;
+    parent.insertBefore(el, node.nextSibling);
+    if (rest) parent.insertBefore(document.createTextNode(rest), el.nextSibling);
+
+    const range = document.createRange();
+    range.setStartAfter(el);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return;
+  }
+}
+
+function showNoteFormatMenu(x, y, editor, overlay) {
   if (overlay._formatMenu) { overlay._formatMenu.remove(); overlay._formatMenu = null; }
 
   const menu = document.createElement('div');
   menu.className = 'context-menu note-format-menu';
 
+  // Смотрим, что уже применено к выделению, — эти пункты подсвечиваем.
+  const state = noteSelectionInfo(editor);
+
   NOTE_FORMAT_ITEMS.forEach(item => {
+    const active = !!(item.state && state[item.state]);
     const el = document.createElement('div');
-    el.className = 'context-menu-item';
-    el.innerHTML = `${svgIcon(item.icon, 'sm')} ${item.label}`;
+    el.className = 'context-menu-item' + (active ? ' is-active' : '');
+    el.innerHTML = `${svgIcon(item.icon, 'sm')} ${item.label}${active ? '<span class="nfm-check">✓</span>' : ''}`;
+    el.title = active ? 'Повторное нажатие снимет форматирование' : '';
     el.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       closeMenu();
-      applyNoteFormat(ta, item);
+      applyNoteFormat(editor, item);
     });
     menu.appendChild(el);
   });
 
   document.body.appendChild(menu);
   const rect = menu.getBoundingClientRect();
-  const px = Math.min(x, window.innerWidth - rect.width - 8);
-  const py = Math.min(y, window.innerHeight - rect.height - 8);
-  menu.style.left = Math.max(8, px) + 'px';
-  menu.style.top = Math.max(8, py) + 'px';
+  const margin = 8;
+  const gap = 2;
+
+  // Ставим меню рядом с курсором и при нехватке места раскрываем его
+  // вверх/влево, а не сдвигаем под курсор: иначе первый же клик может попасть
+  // не в тот пункт (например, в «Заголовок» вместо «Жирного»).
+  let left = x + gap;
+  let top = y + gap;
+  if (left + rect.width + margin > window.innerWidth) left = x - rect.width - gap;
+  if (top + rect.height + margin > window.innerHeight) top = y - rect.height - gap;
+
+  left = Math.max(margin, Math.min(left, window.innerWidth - rect.width - margin));
+  top = Math.max(margin, Math.min(top, window.innerHeight - rect.height - margin));
+
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
 
   overlay._formatMenu = menu;
 
@@ -153,36 +364,173 @@ function showNoteFormatMenu(x, y, ta, overlay) {
   }, 0);
 }
 
-function applyNoteFormat(ta, item) {
+function applyNoteFormat(editor, item) {
   if (item.link) {
-    openNoteLinkPopover(ta);
+    openNoteLinkPopover(editor);
     return;
   }
 
-  const s = ta.selectionStart, e = ta.selectionEnd;
-  const val = ta.value;
+  editor.focus();
 
   if (item.heading) {
-    const lineStart = val.lastIndexOf('\n', s - 1) + 1;
-    let block = val.slice(lineStart, e);
-    block = block.split('\n').map(l => /^##\s+/.test(l) ? l.replace(/^##\s+/, '') : '## ' + l).join('\n');
-    ta.value = val.slice(0, lineStart) + block + val.slice(e);
-    ta.focus();
-    ta.setSelectionRange(lineStart, lineStart + block.length);
-  } else {
-    const [o, c] = item.wrap;
-    const sel = val.slice(s, e);
-    if (val.slice(s - o.length, s) === o && val.slice(e, e + c.length) === c) {
-      ta.value = val.slice(0, s - o.length) + sel + val.slice(e + c.length);
-      ta.focus();
-      ta.setSelectionRange(s - o.length, s - o.length + sel.length);
-    } else {
-      ta.value = val.slice(0, s) + o + sel + c + val.slice(e);
-      ta.focus();
-      ta.setSelectionRange(s + o.length, s + o.length + sel.length);
-    }
+    const block = noteSelectionBlock(editor);
+    const isHeading = !!block && /^H[1-6]$/.test(block.tagName);
+    document.execCommand('formatBlock', false, isHeading ? 'div' : 'h2');
+  } else if (item.code) {
+    toggleInlineCode(editor);
+  } else if (item.state === 'bold') {
+    // В заголовке текст уже жирный — не позволяем execCommand снять
+    // жирность заголовка и сделать строку «обычной».
+    const info = noteSelectionInfo(editor);
+    if (!info.heading) document.execCommand('bold', false, null);
+  } else if (item.cmd) {
+    document.execCommand(item.cmd, false, null);
   }
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
+
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function noteSelectionBlock(editor) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  let node = sel.anchorNode;
+  if (!node) return null;
+  if (node.nodeType === 3) node = node.parentElement;
+  if (!node || !editor.contains(node)) return null;
+  const block = node.closest('div, p, h1, h2, h3, h4, h5, h6, li, blockquote');
+  return block && editor.contains(block) ? block : null;
+}
+
+// Какие форматы уже применены к текущему выделению. Нужно, чтобы меню
+// подсвечивало активные пункты, а повторный клик снимал оформление.
+function noteSelectionInfo(editor) {
+  const info = { bold: false, italic: false, strike: false, code: false, heading: false, link: null };
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return info;
+
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return info;
+
+  try {
+    info.italic = document.queryCommandState('italic');
+    info.strike = document.queryCommandState('strikeThrough');
+  } catch (e) { /* queryCommandState может быть недоступен */ }
+
+  const startEl = noteElementAt(range.startContainer, editor);
+  const endEl = noteElementAt(range.endContainer, editor);
+
+  const startCode = startEl ? startEl.closest('code') : null;
+  if (startCode && editor.contains(startCode)) {
+    // Код считаем применённым, только если всё выделение внутри него.
+    info.code = !endEl ? true : startCode.contains(endEl);
+  }
+
+  const headingBlock = startEl ? startEl.closest('h1, h2, h3, h4, h5, h6') : null;
+  info.heading = !!(headingBlock && editor.contains(headingBlock));
+
+  // Заголовок и так жирный, поэтому «Жирный» в нём не считаем отдельным
+  // форматом — иначе в меню подсвечивались бы два пункта сразу.
+  info.bold = info.heading ? false : noteInlineBoldAt(startEl, editor);
+
+  info.link = noteLinkForSelection(editor);
+  return info;
+}
+
+// Явное жирное выделение: <b>, <strong> или инлайновый font-weight.
+// Жирность самого заголовка сюда не попадает.
+function noteInlineBoldAt(el, editor) {
+  let node = el;
+  while (node && node !== editor) {
+    const tag = node.tagName ? node.tagName.toLowerCase() : '';
+    if (tag === 'b' || tag === 'strong') return true;
+    const weight = node.style ? node.style.fontWeight : '';
+    if (weight && (weight === 'bold' || weight === 'bolder' || parseInt(weight, 10) >= 600)) return true;
+    node = node.parentElement;
+  }
+  return false;
+}
+
+function noteElementAt(node, editor) {
+  if (!node) return null;
+  const el = node.nodeType === 3 ? node.parentElement : node;
+  return el && editor.contains(el) ? el : null;
+}
+
+// Ссылка, к которой относится выделение: каретка внутри ссылки, выделение
+// внутри неё или выделение, целиком покрывающее ссылку.
+function noteLinkForSelection(editor) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+
+  const range = sel.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return null;
+
+  const startEl = noteElementAt(range.startContainer, editor);
+  const endEl = noteElementAt(range.endContainer, editor);
+  const startLink = startEl ? startEl.closest('a[href]') : null;
+
+  if (startLink && editor.contains(startLink)) {
+    if (range.collapsed) return startLink;
+    if (!endEl || startLink.contains(endEl)) return startLink;
+  }
+
+  // Выделение целиком накрывает ссылку — берём её, чтобы можно было изменить.
+  // Только если выделен именно текст ссылки: иначе пользователь, скорее всего,
+  // хочет сделать ссылкой весь выделенный фрагмент.
+  const selectedText = range.toString().trim();
+  let found = null;
+  editor.querySelectorAll('a[href]').forEach(link => {
+    if (found) return;
+    if ((link.textContent || '').trim() !== selectedText) return;
+    try {
+      if (!range.intersectsNode(link)) return;
+      const linkRange = document.createRange();
+      linkRange.selectNode(link);
+      if (range.compareBoundaryPoints(Range.START_TO_START, linkRange) <= 0 &&
+          range.compareBoundaryPoints(Range.END_TO_END, linkRange) >= 0) {
+        found = link;
+      }
+    } catch (e) { /* узел мог исчезнуть */ }
+  });
+  return found;
+}
+
+function toggleInlineCode(editor) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) return;
+
+  const startNode = range.startContainer.nodeType === 3
+    ? range.startContainer.parentElement
+    : range.startContainer;
+  const existing = startNode ? startNode.closest('code') : null;
+
+  if (existing && editor.contains(existing)) {
+    const text = document.createTextNode(existing.textContent || '');
+    existing.replaceWith(text);
+    const caret = document.createRange();
+    caret.selectNodeContents(text);
+    sel.removeAllRanges();
+    sel.addRange(caret);
+    return;
+  }
+
+  const code = document.createElement('code');
+  try {
+    range.surroundContents(code);
+  } catch (e) {
+    const text = range.toString();
+    range.deleteContents();
+    code.textContent = text;
+    range.insertNode(code);
+  }
+
+  const caret = document.createRange();
+  caret.selectNodeContents(code);
+  sel.removeAllRanges();
+  sel.addRange(caret);
 }
 
 // Нормализует адрес ссылки: добавляет https:// и отбрасывает небезопасные схемы
@@ -202,33 +550,50 @@ function normalizeNoteLink(raw) {
 }
 
 // Небольшая панель вставки ссылки (не модалка, чтобы не перекрывать форму заметки)
-function openNoteLinkPopover(ta) {
+function openNoteLinkPopover(editor) {
   const old = document.querySelector('.note-link-popover');
   if (old) old.remove();
 
-  const s = ta.selectionStart, e = ta.selectionEnd;
-  const selected = ta.value.slice(s, e).trim();
+  // Если выделение уже является ссылкой, панель открывается с её адресом
+  // и текстом — так можно поправить ссылку, а не создать новую поверх.
+  const existingLink = noteLinkForSelection(editor);
+
+  // Запоминаем выделение в редакторе: фокус уйдёт в поле ввода ссылки.
+  const sel = window.getSelection();
+  let savedRange = null;
+  if (sel && sel.rangeCount && sel.anchorNode && editor.contains(sel.anchorNode)) {
+    savedRange = sel.getRangeAt(0).cloneRange();
+  }
+  const selected = existingLink
+    ? (existingLink.textContent || '').trim()
+    : (savedRange ? savedRange.toString().trim() : '');
   const selectedIsUrl = !!selected && /^(https?:\/\/|www\.)/i.test(selected);
+  const existingHref = existingLink ? (existingLink.getAttribute('href') || '') : '';
 
   const pop = document.createElement('div');
   pop.className = 'note-link-popover';
   pop.innerHTML = `
-    <div class="nlp-head">${svgIcon('link', 'sm')}<span>Ссылка</span><span class="nlp-hint">Ctrl+K</span></div>
+    <div class="nlp-head">${svgIcon('link', 'sm')}<span>${existingLink ? 'Изменить ссылку' : 'Ссылка'}</span><span class="nlp-hint">Ctrl+K</span></div>
     <input class="form-input nlp-url" type="text" spellcheck="false" placeholder="https://example.com">
     <input class="form-input nlp-text" type="text" maxlength="200" placeholder="Текст ссылки (необязательно)">
     <div class="nlp-actions">
+      <button type="button" class="btn btn-secondary btn-xs nlp-remove"${existingLink ? '' : ' style="display:none"'}>Убрать ссылку</button>
       <button type="button" class="btn btn-secondary btn-xs nlp-cancel">Отмена</button>
-      <button type="button" class="btn btn-primary btn-xs nlp-insert">Вставить</button>
+      <button type="button" class="btn btn-primary btn-xs nlp-insert">${existingLink ? 'Сохранить' : 'Вставить'}</button>
     </div>
   `;
   document.body.appendChild(pop);
 
   const urlInput = pop.querySelector('.nlp-url');
   const textInput = pop.querySelector('.nlp-text');
-  urlInput.value = selectedIsUrl ? selected : '';
-  if (!selectedIsUrl && selected) textInput.value = selected;
+  urlInput.value = existingHref || (selectedIsUrl ? selected : '');
+  if (existingLink) {
+    textInput.value = selected;
+  } else if (!selectedIsUrl && selected) {
+    textInput.value = selected;
+  }
 
-  const r = ta.getBoundingClientRect();
+  const r = editor.getBoundingClientRect();
   const pr = pop.getBoundingClientRect();
   pop.style.left = Math.max(10, Math.min(r.left + 16, window.innerWidth - pr.width - 10)) + 'px';
   pop.style.top = Math.max(10, Math.min(r.top + 34, window.innerHeight - pr.height - 10)) + 'px';
@@ -243,6 +608,15 @@ function openNoteLinkPopover(ta) {
     if (ev.key === 'Escape') { ev.stopPropagation(); close(); }
   };
 
+  const placeCaretAfter = (node) => {
+    const caret = document.createRange();
+    caret.setStartAfter(node);
+    caret.collapse(true);
+    const current = window.getSelection();
+    current.removeAllRanges();
+    current.addRange(caret);
+  };
+
   const insert = () => {
     const url = normalizeNoteLink(urlInput.value);
     if (!url) {
@@ -251,16 +625,51 @@ function openNoteLinkPopover(ta) {
       return;
     }
     const rawLabel = textInput.value.trim() || selected || url;
-    const label = rawLabel
-      .replace(/\s*\n\s*/g, ' ')
-      .replace(/\\/g, '\\\\')
-      .replace(/\]/g, '\\]');
-    const md = '[' + label + '](' + url + ')';
-    const val = ta.value;
-    ta.value = val.slice(0, s) + md + val.slice(e);
-    ta.focus();
-    ta.setSelectionRange(s + 1, s + 1 + label.length);
-    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    const label = rawLabel.replace(/\s*\n\s*/g, ' ').trim() || url;
+
+    editor.focus();
+
+    // Ссылка уже есть — меняем её адрес и текст на месте.
+    if (existingLink && existingLink.isConnected) {
+      existingLink.setAttribute('href', url);
+      existingLink.setAttribute('target', '_blank');
+      existingLink.setAttribute('rel', 'noopener noreferrer');
+      existingLink.textContent = label;
+      placeCaretAfter(existingLink);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      close();
+      return;
+    }
+
+    let range = savedRange;
+    if (!range || !editor.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = (!range.collapsed && selected) ? selected : label;
+
+    if (!range.collapsed) range.deleteContents();
+    range.insertNode(link);
+
+    placeCaretAfter(link);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    close();
+  };
+
+  // Снять ссылку, оставив текст обычным.
+  const removeLink = () => {
+    if (!existingLink || !existingLink.isConnected) { close(); return; }
+    const text = document.createTextNode(existingLink.textContent || '');
+    existingLink.replaceWith(text);
+    editor.focus();
+    placeCaretAfter(text);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
     close();
   };
 
@@ -270,12 +679,17 @@ function openNoteLinkPopover(ta) {
     });
   });
   pop.querySelector('.nlp-insert').addEventListener('click', insert);
+  pop.querySelector('.nlp-remove').addEventListener('click', removeLink);
   pop.querySelector('.nlp-cancel').addEventListener('click', close);
 
   setTimeout(() => {
     document.addEventListener('mousedown', onDoc, true);
     document.addEventListener('keydown', onKey, true);
     (urlInput.value ? textInput : urlInput).focus();
+    if (existingLink) {
+      urlInput.focus();
+      urlInput.select();
+    }
   }, 0);
 }
 
@@ -342,13 +756,13 @@ export async function openAddChecklistModal(projectId, onSuccess, editItem = nul
   const body = `
     <div class="form-group">
       <span class="form-label">Задача</span>
-      <input class="form-input" id="chkText" maxlength="200" 
+      <input class="form-input" id="chkText"
              placeholder="Что нужно сделать?" value="${escapeHTML(editItem?.text || '')}">
     </div>
     <div class="form-group">
-      <span class="form-label">Категория</span>
+      <span class="form-label">Папка</span>
       <select class="form-select" id="chkCategory">
-        <option value="">Без категории</option>
+        <option value="">Без папки</option>
         ${categoriesHTML}
       </select>
     </div>
@@ -679,7 +1093,7 @@ function fmtDay(s) {
 
 export function openCalendarEventModal(opts) {
   opts = opts || {};
-  const projects = (store.projects || []).filter(p => !p.deleted_at);
+  const projects = (store.projects || []).filter(p => !p.deleted_at && p.status !== 'archive');
   const dateKey = opts.dateKey || new Date().toISOString().slice(0, 10);
   const types = [['milestone', 'Веха'], ['deadline', 'Дедлайн']];
   const projOptions = projects.map(p => `<option value="${p.id}">${escapeHTML(p.name)}</option>`).join('');

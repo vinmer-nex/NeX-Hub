@@ -1,5 +1,5 @@
 import auth from '../auth.js';
-import { showToast, escapeHTML } from '../utils/dom.js';
+import { showToast, escapeHTML, userAvatar } from '../utils/dom.js';
 
 let mode = 'list';
 let selected = null;
@@ -72,11 +72,10 @@ function listBody() {
   let rows = '';
   accounts.forEach(function(a) {
     const name = a.username || '';
-    const initial = (name || '?').charAt(0).toUpperCase();
     const date = formatCreated(a.created_at);
     rows += `
       <button type="button" class="account-row" data-id="${escapeHTML(String(a.id))}" style="display:flex;align-items:center;gap:12px;width:100%;padding:12px;margin-bottom:8px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;text-align:left">
-        <span style="width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#82b1ff,#665fff);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;flex:0 0 auto">${escapeHTML(initial)}</span>
+        ${userAvatar(a, { style: 'width:40px;height:40px;font-size:15px' })}
         <span style="flex:1;min-width:0">
           <span style="display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(name)}</span>
           <span style="display:block;font-size:12px;color:var(--text-secondary)">${escapeHTML(date)}</span>
@@ -110,7 +109,7 @@ function passwordBody() {
         <a href="#" id="linkForgot" style="color:var(--accent);cursor:pointer">Забыли пароль?</a>
       </p>
       <p style="text-align:center;margin-top:8px;font-size:13px">
-        <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">← Назад</a>
+        <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">Назад</a>
       </p>
     </form>
   `;
@@ -119,7 +118,7 @@ function passwordBody() {
 function createBody() {
   const back = accounts.length > 0
     ? `<p style="text-align:center;margin-top:8px;font-size:13px">
-         <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">← Назад</a>
+         <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">Назад</a>
        </p>`
     : '';
 
@@ -178,7 +177,7 @@ function resetBody() {
         Сбросить пароль
       </button>
       <p style="text-align:center;margin-top:8px;font-size:13px">
-        <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">← Назад</a>
+        <a href="#" id="linkBack" style="color:var(--text-secondary);cursor:pointer">Назад</a>
       </p>
     </form>
   `;

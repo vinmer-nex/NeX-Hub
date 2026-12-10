@@ -4,6 +4,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const db = require('./db');
 const shells = require('./lib/shells');
+const browsers = require('./lib/browsers');
 const runner = require('./scripts/runner');
 
 let currentUserId = null;
@@ -43,6 +44,88 @@ function err(code, msg) {
   const e = new Error(msg);
   e.code = code;
   return e;
+}
+
+/* ============================= Аватар ============================= */
+
+const AVATAR_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp']);
+const AVATAR_MAX_BYTES = 8 * 1024 * 1024;
+
+function avatarFilePath(avatar) {
+  if (!avatar || typeof avatar !== 'string') return null;
+  const marker = '/uploads/avatars/';
+  if (avatar.indexOf(marker) !== 0) return null;
+  const name = avatar.slice(marker.length);
+  if (!name || name.includes('/') || name.includes('\\') || name.includes('..')) return null;
+  return path.join(process.env.UPLOADS_PATH || './uploads', 'avatars', name);
+}
+
+function deleteAvatarFile(avatar) {
+  const full = avatarFilePath(avatar);
+  if (!full) return;
+  try {
+    if (fs.existsSync(full)) fs.unlinkSync(full);
+  } catch (e) {
+    // файл мог быть уже удалён
+  }
+}
+
+function discardUploadedFiles(files) {
+  (Array.isArray(files) ? files : []).forEach(file => {
+    const full = file && file.path;
+    if (!full) return;
+    try {
+      if (fs.existsSync(full)) fs.unlinkSync(full);
+    } catch (e) {
+      // файл мог быть уже удалён
+    }
+  });
+}
+
+function setAvatar({ files } = {}) {
+  const current = requireCurrentUser();
+  const list = (Array.isArray(files) ? files : []).filter(Boolean);
+  const file = list[0];
+
+  if (!file || !file.filename) {
+    discardUploadedFiles(list);
+    throw err('VALIDATION', 'Файл не загружен');
+  }
+  if (list.length > 1) discardUploadedFiles(list.slice(1));
+
+  const ext = path.extname(String(file.originalname || file.filename || '')).slice(1).toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase();
+  const size = Number(file.size) || 0;
+
+  if (!AVATAR_EXTS.has(ext) || (mime && !mime.startsWith('image/'))) {
+    discardUploadedFiles([file]);
+    throw err('VALIDATION', 'Поддерживаются изображения PNG, JPG, WebP, GIF и BMP');
+  }
+  if (size > AVATAR_MAX_BYTES) {
+    discardUploadedFiles([file]);
+    throw err('VALIDATION', 'Аватар слишком большой (максимум 8 МБ)');
+  }
+
+  const previous = current.avatar;
+  const avatar = '/uploads/avatars/' + file.filename;
+  db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, current.id);
+  deleteAvatarFile(previous);
+
+  const user = db.prepare(
+    'SELECT id, username, avatar, email, created_at FROM users WHERE id = ?'
+  ).get(current.id);
+  return { user };
+}
+
+function removeAvatar() {
+  const current = requireCurrentUser();
+  db.prepare('UPDATE users SET avatar = NULL WHERE id = ?').run(current.id);
+  deleteAvatarFile(current.avatar);
+
+  const user = db.prepare(
+    'SELECT id, username, avatar, email, created_at FROM users WHERE id = ?'
+  ).get(current.id);
+  return { user };
 }
 
 function generateRecoveryCode() {
@@ -211,6 +294,7 @@ function deleteAccount({ password } = {}) {
   if (!valid) throw err('AUTH', 'Неверный пароль');
 
   db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
+  deleteAvatarFile(row.avatar);
   currentUserId = null;
   setSetting('remember_user_id', null);
   return { ok: true };
@@ -227,6 +311,7 @@ function deleteAccountById({ id, password } = {}) {
   if (!valid) throw err('AUTH', 'Неверный пароль');
 
   db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
+  deleteAvatarFile(row.avatar);
   if (currentUserId === row.id) {
     currentUserId = null;
     setSetting('remember_user_id', null);
@@ -308,6 +393,35 @@ function updateTerminalSettings({ shell } = {}) {
   }
   setSetting('script_shell', id);
   return getTerminalSettings(false);
+}
+
+// ===== Ссылки и мини-браузер =====
+
+function getLinkTarget() {
+  const stored = getSetting('link_open_target') || 'internal';
+  return stored;
+}
+
+function getBrowserSettings(refresh) {
+  requireCurrentUser();
+  const list = browsers.detectBrowsers(!!refresh);
+  const target = getLinkTarget();
+  const missing = target !== 'internal' && target !== 'system' && !browsers.isAvailable(target);
+  return {
+    target: target,
+    browsers: list,
+    missing: missing
+  };
+}
+
+function updateBrowserSettings({ target } = {}) {
+  requireCurrentUser();
+  const id = String(target || 'internal');
+  if (id !== 'internal' && id !== 'system' && !browsers.isAvailable(id)) {
+    throw err('VALIDATION', 'Этот браузер не найден на компьютере');
+  }
+  setSetting('link_open_target', id);
+  return getBrowserSettings(false);
 }
 
 function updateSecurity({ autoLockMinutes, protectDangerous } = {}) {
@@ -433,6 +547,9 @@ module.exports = {
   regenerateRecovery,
   deleteAccount,
   deleteAccountById,
+  setAvatar,
+  removeAvatar,
+  discardUploadedFiles,
   normalizeCode,
   getSecurity,
   setPin,
@@ -443,6 +560,9 @@ module.exports = {
   getDefaultShellId,
   getTerminalSettings,
   updateTerminalSettings,
+  getLinkTarget,
+  getBrowserSettings,
+  updateBrowserSettings,
   getStats,
   resetData,
   setRemember,

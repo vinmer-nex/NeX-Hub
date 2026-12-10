@@ -2,6 +2,7 @@ import store from '../store.js';
 import CONFIG from '../config.js';
 import api from '../api.js';
 import { svgIcon, escapeHTML, showToast, formatDate, projectAvatar } from '../utils/dom.js';
+import { highlightText } from '../utils/format.js';
 
 // ===== Локальное состояние доски (живёт, пока открыта вкладка) =====
 var kb = {
@@ -16,6 +17,7 @@ var kb = {
 };
 
 var STALE_DAYS = 14;
+var BOARD_STATUSES = ['active', 'paused', 'done'];
 
 export async function renderKanban() {
   await Promise.all([loadBoard(), loadActivity()]);
@@ -81,7 +83,7 @@ function parseTs(ts) {
 }
 
 function allProjects() {
-  return store.projects.filter(function (p) { return !p.deleted_at; });
+  return store.projects.filter(function (p) { return !p.deleted_at && p.status !== 'archive'; });
 }
 
 function getFiltered() {
@@ -191,7 +193,7 @@ function overviewHTML() {
   var list = allProjects();
   var total = list.length || 1;
 
-  var counts = CONFIG.STATUSES.map(function (st) {
+  var counts = BOARD_STATUSES.map(function (st) {
     return { st: st, n: list.filter(function (p) { return (p.status || 'active') === st; }).length };
   });
 
@@ -285,8 +287,8 @@ function cardHTML(p, opts) {
       <div class="kb-card-top">
         <div class="kb-logo" style="background:${p.color || 'var(--accent)'}">${logo}</div>
         <div class="kb-card-main">
-          <div class="kb-card-title">${escapeHTML(p.name || 'Без названия')}</div>
-          ${p.description ? '<div class="kb-card-desc">' + escapeHTML(p.description) + '</div>' : ''}
+          <div class="kb-card-title">${highlightText(p.name || 'Без названия', kb.query)}</div>
+          ${p.description ? '<div class="kb-card-desc">' + highlightText(p.description, kb.query) + '</div>' : ''}
         </div>
         <button class="kb-star${p.favorite ? ' on' : ''}" data-fav="${p.id}" title="В избранное">
           ${svgIcon(p.favorite ? 'star-filled' : 'star', 'sm')}
@@ -334,7 +336,7 @@ function boardHTML() {
   var list = getFiltered();
 
   if (kb.group === 'status') {
-    return '<div class="kanban-board">' + CONFIG.STATUSES.map(function (st) {
+    return '<div class="kanban-board">' + BOARD_STATUSES.map(function (st) {
       return columnHTML(st, list.filter(function (p) { return (p.status || 'active') === st; }));
     }).join('') + '</div>';
   }
@@ -353,7 +355,7 @@ function boardHTML() {
     (p.tags || []).forEach(function (t) { tags[t] = true; });
   });
   var tagList = Object.keys(tags).sort();
-  if (!tagList.length) return '<div class="kanban-board">' + CONFIG.STATUSES.map(function (st) { return columnHTML(st, []); }).join('') + '</div>';
+  if (!tagList.length) return '<div class="kanban-board">' + BOARD_STATUSES.map(function (st) { return columnHTML(st, []); }).join('') + '</div>';
 
   return tagList.map(function (t) {
     return laneHTML('#' + t, 'var(--purple)', list.filter(function (p) { return (p.tags || []).indexOf(t) !== -1; }));
@@ -490,7 +492,7 @@ function bindBoardEvents() {
     });
     card.addEventListener('dragend', function () {
       card.classList.remove('dragging');
-      removePlaceholder();
+      clearDropTargets();
     });
     card.addEventListener('click', async function (e) {
       if (e.target.closest('.kb-star')) return;
@@ -534,6 +536,10 @@ function bindBoardEvents() {
     zone.addEventListener('dragover', function (e) {
       e.preventDefault();
       var col = zone.closest('.kanban-column');
+      // Активной может быть только одна колонка — снимаем подсветку с остальных.
+      document.querySelectorAll('#kbBoard .kanban-column.drop-zone-active').forEach(function (other) {
+        if (other !== col) other.classList.remove('drop-zone-active');
+      });
       if (col) col.classList.add('drop-zone-active');
       movePlaceholder(zone, e.clientY);
     });
@@ -545,9 +551,7 @@ function bindBoardEvents() {
     });
     zone.addEventListener('drop', function (e) {
       e.preventDefault();
-      var col = zone.closest('.kanban-column');
-      if (col) col.classList.remove('drop-zone-active');
-      removePlaceholder();
+      clearDropTargets();
       var id = e.dataTransfer.getData('text/plain');
       if (id) moveProject(id, zone.dataset.drop);
     });
@@ -766,6 +770,11 @@ async function openPeek(id) {
 function movePlaceholder(zone, y) {
   var ph = zone.querySelector('.kb-placeholder');
   if (!ph) {
+    // Плейсхолдер должен существовать только в колонке под курсором:
+    // убираем оставшиеся от предыдущих колонок, иначе они «мигают» во всех.
+    document.querySelectorAll('#kbBoard .kb-placeholder').forEach(function (old) {
+      if (!zone.contains(old)) old.remove();
+    });
     ph = document.createElement('div');
     ph.className = 'kb-placeholder';
   }
@@ -777,6 +786,13 @@ function movePlaceholder(zone, y) {
   }
   if (after) zone.insertBefore(ph, after);
   else zone.appendChild(ph);
+}
+
+function clearDropTargets() {
+  document.querySelectorAll('#kbBoard .kanban-column.drop-zone-active').forEach(function (col) {
+    col.classList.remove('drop-zone-active');
+  });
+  removePlaceholder();
 }
 
 function removePlaceholder() {

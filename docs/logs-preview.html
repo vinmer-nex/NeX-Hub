@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeX Hub — вкладка «Лог» (предпросмотр)</title>
+<style>
+  /* ===== Design tokens (как в приложении) ===== */
+  :root {
+    --bg: #eef0f3;
+    --bg-secondary: #e4e7ec;
+    --card-bg: #ffffff;
+    --surface: #ffffff;
+    --surface-2: #f7f8fa;
+    --surface-3: #eef0f4;
+
+    --text: #131720;
+    --text-secondary: #5b6472;
+    --text-tertiary: #8b93a1;
+
+    --accent: #2f6df6;
+    --accent-hover: #1f57d6;
+    --accent-light: #eaf0ff;
+
+    --red: #db3b34;
+    --red-light: #fceae9;
+    --green: #1a9e57;
+    --green-light: #e6f5ed;
+    --orange: #c9770a;
+    --orange-light: #fbf0dd;
+    --yellow: #d99a00;
+    --yellow-light: #fdf3d6;
+    --purple: #7a45d6;
+    --purple-light: #f0eafa;
+    --teal: #0a8fa0;
+    --teal-light: #e0f6f9;
+    --pink: #d6336c;
+    --pink-light: #fde9f0;
+
+    --border: #e0e3e8;
+    --border-strong: #cfd3da;
+
+    --shadow-xs: 0 1px 2px rgba(16, 24, 40, .06);
+    --shadow-sm: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+    --shadow: 0 4px 12px rgba(16, 24, 40, .08);
+
+    --radius-xs: 6px;
+    --radius-sm: 8px;
+    --radius: 9px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+
+    --transition: .14s cubic-bezier(.25, .1, .25, 1);
+    --transition-slow: .25s cubic-bezier(.25, .1, .25, 1);
+    --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+
+  body.dark-theme {
+    --bg: #0e1014;
+    --bg-secondary: #12151b;
+    --card-bg: #161a21;
+    --surface: #161a21;
+    --surface-2: #1b2028;
+    --surface-3: #222833;
+
+    --text: #e8ebf0;
+    --text-secondary: #9aa3b2;
+    --text-tertiary: #6b7484;
+
+    --accent: #4b84ff;
+    --accent-hover: #6f9bff;
+    --accent-light: rgba(75, 132, 255, .14);
+
+    --red: #ff6b63;
+    --red-light: rgba(255, 107, 99, .14);
+    --green: #3ed07f;
+    --green-light: rgba(62, 208, 127, .14);
+    --orange: #e0a33a;
+    --orange-light: rgba(224, 163, 58, .14);
+    --yellow: #f0c040;
+    --yellow-light: rgba(240, 192, 64, .16);
+    --purple: #a97cf0;
+    --purple-light: rgba(169, 124, 240, .14);
+    --teal: #2ec7d9;
+    --teal-light: rgba(46, 199, 217, .14);
+    --pink: #ff6ba1;
+    --pink-light: rgba(255, 107, 161, .14);
+
+    --border: #262d38;
+    --border-strong: #333c49;
+
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, .45);
+    --shadow: 0 4px 12px rgba(0, 0, 0, .45);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+  input { font-family: inherit; }
+  a { color: inherit; text-decoration: none; }
+  svg { display: block; }
+
+  body {
+    font-family: var(--font-family);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.45;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    letter-spacing: -.005em;
+    transition: background var(--transition-slow), color var(--transition-slow);
+  }
+
+  .icon-svg { width: 18px; height: 18px; flex-shrink: 0; display: inline-block; vertical-align: middle; }
+  .icon-svg.sm { width: 15px; height: 15px; }
+  .icon-svg.lg { width: 22px; height: 22px; }
+
+  /* ===== Preview top bar ===== */
+  .preview-bar {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 18px;
+    background: color-mix(in srgb, var(--surface) 86%, transparent);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+  }
+  body.dark-theme .preview-bar { color-scheme: dark; }
+  .preview-bar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .preview-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 20px;
+    background: var(--accent-light);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    flex: none;
+  }
+  .preview-tag::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .preview-title { font-size: 13px; font-weight: 650; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .preview-hint { font-size: 12px; color: var(--text-tertiary); }
+  .preview-actions { display: flex; gap: 8px; flex: none; }
+
+  /* ===== App shell ===== */
+  .app-shell { display: flex; min-height: calc(100vh - 42px); }
+
+  .sidebar {
+    width: 244px;
+    flex: none;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 42px;
+    height: calc(100vh - 42px);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 16px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    background: #0a0a0c;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    font-weight: 800;
+    font-size: 15px;
+  }
+  .brand-name { font-size: 15px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; }
+  .brand-sub { font-size: 10px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--text-tertiary); }
+  .sidebar-nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+  .nav-label { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-tertiary); padding: 12px 10px 6px; }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background var(--transition), color var(--transition);
+  }
+  .nav-item:hover { background: var(--surface-3); color: var(--text); }
+  .nav-item.active { background: var(--accent-light); color: var(--accent); font-weight: 650; }
+  .nav-item .count {
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 700;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--surface-3);
+    color: var(--text-tertiary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .nav-item.active .count { background: var(--accent); color: #fff; }
+  .sidebar-foot {
+    margin-top: auto;
+    padding: 12px 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .user-avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #82b1ff, #665fff);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .user-name { font-size: 12.5px; font-weight: 650; }
+  .user-role { font-size: 10.5px; color: var(--text-tertiary); }
+
+  .container {
+    flex: 1;
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 22px 26px 46px;
+    min-width: 0;
+  }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    border: 1px solid transparent;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    white-space: nowrap;
+    user-select: none;
+    transition: background var(--transition), border-color var(--transition), color var(--transition), transform var(--transition);
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: .5; pointer-events: none; }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: var(--shadow-xs); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
+  .btn-secondary:hover { background: var(--surface-3); border-color: var(--border-strong); }
+  .btn-tertiary { background: transparent; color: var(--text-secondary); }
+  .btn-tertiary:hover { background: var(--surface-3); color: var(--text); }
+  .btn-sm { height: 32px; padding: 0 11px; font-size: 12.5px; border-radius: var(--radius-sm); }
+  .btn-xs { height: 26px; padding: 0 8px; font-size: 11.5px; border-radius: var(--radius-xs); gap: 4px; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2.5px 8px;
+    border-radius: 20px;
+    background: var(--surface-3);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .badge .icon-svg { width: 12px; height: 12px; }
+  .badge-default { background: var(--surface-3); color: var(--text-secondary); }
+  .badge-accent { background: var(--accent-light); color: var(--accent); }
+  .badge-success { background: var(--green-light); color: var(--green); }
+  .priority-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    padding: 2px 7px;
+    border-radius: 5px;
+    text-transform: uppercase;
+    background: var(--orange-light);
+    color: var(--orange);
+  }
+
+  /* ===== Project header ===== */
+  .detail-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 14px;
+    transition: color var(--transition);
+  }
+  .detail-back:hover { color: var(--accent); }
+
+  .detail-header {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    padding: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .detail-logo {
+    width: 60px;
+    height: 60px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(135deg, #82b1ff, #665fff);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    font-size: 24px;
+    font-weight: 750;
+    box-shadow: var(--shadow-xs);
+  }
+  .detail-info { min-width: 0; flex: 1; }
+  .detail-info h1 { font-size: 20px; font-weight: 740; letter-spacing: -.03em; line-height: 1.25; }
+  .detail-desc { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
+  .detail-meta-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+
+  /* ===== Tabs ===== */
+  .detail-tabs {
+    position: relative;
+    display: flex;
+    gap: 2px;
+    margin: 18px 0 16px;
+    overflow-x: auto;
+    box-shadow: inset 0 -1px 0 var(--border);
+  }
+  .detail-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 13px 11px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: color var(--transition);
+  }
+  .detail-tab:hover { color: var(--text); }
+  .detail-tab.active { color: var(--accent); }
+  .detail-tab-indicator {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--accent);
+    pointer-events: none;
+    transition: transform .24s cubic-bezier(.4, 0, .2, 1), width .24s cubic-bezier(.4, 0, .2, 1);
+  }
+
+  /* ===== Log panel ===== */
+  .notes-section {
+    padding: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .section-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .section-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    background: var(--surface-3);
+    border-radius: 20px;
+    padding: 1px 8px;
+    margin-left: 2px;
+  }
+
+  .notes-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .notes-search-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+  }
+  .notes-search-wrap > .icon-svg {
+    position: absolute;
+    left: 10px;
+    color: var(--text-tertiary);
+    pointer-events: none;
+  }
+  .notes-search {
+    width: 100%;
+    height: 40px;
+    padding: 0 56px 0 32px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+  }
+  .notes-search:focus {
+    border-color: var(--accent);
+    background: var(--surface);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  .notes-search::placeholder { color: var(--text-tertiary); }
+  .notes-search-wrap kbd {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-tertiary);
+    background: var(--surface-3);
+    border-radius: 5px;
+    padding: 2px 5px;
+    pointer-events: none;
+  }
+  .btn-refresh .icon-svg { transition: transform .5s ease; }
+  .btn-refresh.is-loading .icon-svg { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Фильтры */
+  .log-filters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    margin: 0 0 6px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .log-filters::-webkit-scrollbar { display: none; }
+  .log-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 29px;
+    padding: 0 11px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background var(--transition), border-color var(--transition), color var(--transition);
+  }
+  .log-chip:hover { background: var(--surface-2); color: var(--text); }
+  .log-chip .count {
+    font-size: 10px;
+    font-weight: 700;
+    min-width: 17px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    background: var(--surface-3);
+    color: var(--text-tertiary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .log-chip.active {
+    background: var(--accent-light);
+    border-color: transparent;
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .log-chip.active .count { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+
+  /* Timeline */
+  .activity-timeline { position: relative; padding: 4px 0 2px; }
+  .activity-timeline::before {
+    content: '';
+    position: absolute;
+    left: 21px;
+    top: 12px;
+    bottom: 10px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--border);
+  }
+  .activity-timeline:has(.log-empty)::before { display: none; }
+  .tl-day {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 16px 0 5px;
+    padding-left: 40px;
+  }
+  .tl-day:first-child { margin-top: 6px; }
+  .tl-day-label {
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    background: var(--surface);
+    padding-right: 2px;
+    flex: none;
+  }
+  .tl-day-line { flex: 1; height: 1px; background: var(--border); }
+  .tl-day-count {
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--text-tertiary);
+    background: var(--surface-3);
+    border-radius: 10px;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+
+  .tl-item {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 9px 12px 9px 6px;
+    border-radius: 10px;
+    transition: background var(--transition);
+    animation: itemIn .22s ease both;
+  }
+  @keyframes itemIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .tl-item:hover { background: var(--surface-2); }
+  .tl-badge {
+    position: relative;
+    z-index: 1;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-shadow: 0 0 0 4px var(--surface);
+  }
+  .tl-item:hover .tl-badge { box-shadow: 0 0 0 4px var(--surface-2); }
+  .tl-badge .icon-svg { width: 15px; height: 15px; }
+
+  .evt-project { background: var(--accent-light); color: var(--accent); }
+  .evt-note { background: var(--purple-light); color: var(--purple); }
+  .evt-task { background: var(--green-light); color: var(--green); }
+  .evt-file { background: var(--orange-light); color: var(--orange); }
+  .evt-script { background: var(--teal-light); color: var(--teal); }
+  .evt-comment { background: var(--pink-light); color: var(--pink); }
+  .evt-danger { background: var(--red-light); color: var(--red); }
+
+  .tl-body { flex: 1; min-width: 0; padding-top: 1px; }
+  .tl-detail {
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--text);
+    word-break: break-word;
+  }
+  .tl-detail b { font-weight: 650; }
+  .search-highlight {
+    background: var(--yellow-light);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 1px;
+  }
+  .tl-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    flex-wrap: wrap;
+  }
+  .tl-type { font-weight: 600; }
+  .evt-color-project { color: var(--accent); }
+  .evt-color-note { color: var(--purple); }
+  .evt-color-task { color: var(--green); }
+  .evt-color-file { color: var(--orange); }
+  .evt-color-script { color: var(--teal); }
+  .evt-color-comment { color: var(--pink); }
+  .evt-color-danger { color: var(--red); }
+  .tl-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--border-strong); flex: none; }
+  .tl-time {
+    flex: none;
+    min-width: 40px;
+    padding-top: 3px;
+    text-align: right;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Автоподгрузка */
+  .activity-sentinel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 46px;
+    color: var(--text-tertiary);
+    font-size: 12px;
+  }
+  .activity-sentinel[hidden] { display: none; }
+  .activity-spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    animation: logspin .7s linear infinite;
+  }
+  @keyframes logspin { to { transform: rotate(360deg); } }
+
+  /* Empty */
+  .log-empty {
+    text-align: center;
+    padding: 40px 14px 34px;
+    color: var(--text-secondary);
+  }
+  .log-empty-ico {
+    width: 54px;
+    height: 54px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: var(--surface-3);
+    color: var(--text-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .log-empty p { font-size: 13.5px; font-weight: 650; color: var(--text); margin-bottom: 2px; }
+  .log-empty span { font-size: 12px; color: var(--text-tertiary); }
+  .log-empty .btn { margin-top: 14px; }
+
+  /* Toast */
+  .toast-root {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+  }
+  .toast {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--text);
+    color: var(--surface);
+    font-size: 12.5px;
+    font-weight: 600;
+    box-shadow: var(--shadow);
+    animation: toastIn .22s ease both;
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 960px) {
+    .sidebar { display: none; }
+    .preview-hint { display: none; }
+  }
+  @media (max-width: 720px) {
+    .container { padding: 16px 14px 34px; }
+    .detail-header { padding: 14px; gap: 12px; }
+    .detail-logo { width: 48px; height: 48px; font-size: 19px; }
+    .detail-info h1 { font-size: 18px; }
+    .notes-section { padding: 14px; }
+    .section-header { align-items: flex-start; }
+    .tl-time { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SVG sprite (иконки приложения) -->
+<svg id="svg-icons" xmlns="http://www.w3.org/2000/svg" style="display:none;position:absolute;width:0;height:0">
+  <symbol id="icon-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+  <symbol id="icon-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="icon-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></symbol>
+  <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></symbol>
+  <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></symbol>
+  <symbol id="icon-note" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></symbol>
+  <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></symbol>
+  <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></symbol>
+  <symbol id="icon-flag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></symbol>
+  <symbol id="icon-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+  <symbol id="icon-message-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="icon-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/></symbol>
+  <symbol id="icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 8 12 3 17 8"/><line x1="12" y1="3" x2="12" y2="15"/></symbol>
+  <symbol id="icon-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="icon-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="icon-stop" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></symbol>
+  <symbol id="icon-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/><line x1="10" y1="12" x2="14" y2="12"/></symbol>
+  <symbol id="icon-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></symbol>
+  <symbol id="icon-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></symbol>
+  <symbol id="icon-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="icon-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="18" rx="1"/><rect x="14" y="3" width="7" height="18" rx="1"/></symbol>
+  <symbol id="icon-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></symbol>
+  <symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+  <symbol id="icon-log-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></symbol>
+  <symbol id="icon-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></symbol>
+  <symbol id="icon-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="17" x2="12" y2="22"/><path d="M9 3h6l-1 8 3 3H7l3-3z"/></symbol>
+  <symbol id="icon-mindmap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><line x1="12" y1="9" x2="12" y2="3"/><line x1="12" y1="15" x2="12" y2="21"/><line x1="9" y1="12" x2="3" y2="12"/><line x1="15" y1="12" x2="21" y2="12"/><line x1="9.88" y1="9.88" x2="4.93" y2="4.93"/><line x1="14.12" y1="9.88" x2="19.07" y2="4.93"/></symbol>
+  <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></symbol>
+  <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></symbol>
+</svg>
+
+<!-- Верхняя панель предпросмотра -->
+<div class="preview-bar">
+  <div class="preview-bar-left">
+    <span class="preview-tag">Предпросмотр</span>
+    <span class="preview-title">Вкладка «Лог» — новый дизайн</span>
+    <span class="preview-hint">поиск, фильтры и автоподгрузка при листании работают</span>
+  </div>
+  <div class="preview-actions">
+    <button class="btn btn-sm btn-secondary" id="themeBtn">
+      <svg class="icon-svg sm"><use href="#icon-moon"/></svg>
+      <span id="themeLabel">Тёмная тема</span>
+    </button>
+  </div>
+</div>
+
+<div class="app-shell">
+  <!-- Сайдбар (для реалистичности) -->
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-icon">N</span>
+      <div>
+        <div class="brand-name">NeX Hub</div>
+        <div class="brand-sub">Project Manager</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-home"/></svg><span>Дашборд</span></a>
+      <a class="nav-item active" href="#"><svg class="icon-svg"><use href="#icon-columns"/></svg><span>Проекты</span><span class="count">12</span></a>
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-columns"/></svg><span>Канбан</span></a>
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-calendar"/></svg><span>Календарь</span></a>
+      <div class="nav-label">Проект</div>
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-folder"/></svg><span>Файлы</span></a>
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-terminal"/></svg><span>Скрипты</span></a>
+      <a class="nav-item" href="#"><svg class="icon-svg"><use href="#icon-settings"/></svg><span>Настройки</span></a>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="user-avatar">A</span>
+      <div style="min-width:0">
+        <div class="user-name">admin</div>
+        <div class="user-role">Локальный профиль</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Контент проекта -->
+  <main class="container">
+    <a class="detail-back" href="#">
+      <svg class="icon-svg sm"><use href="#icon-chevron-left"/></svg>
+      Все проекты
+    </a>
+
+    <div class="detail-header">
+      <div class="detail-logo">N</div>
+      <div class="detail-info">
+        <h1>NeX Hub — Redesign 2026</h1>
+        <div class="detail-desc">Новая дизайн-система, лог активности и доработка интерфейса</div>
+        <div class="detail-meta-row">
+          <span class="badge badge-default">В работе</span>
+          <span class="priority-badge">P2</span>
+          <span class="badge badge-success">Активен</span>
+          <span class="badge badge-accent">
+            <svg class="icon-svg sm"><use href="#icon-star"/></svg>
+            Избранное
+          </span>
+          <span class="badge badge-default">Старт: 3 нояб.</span>
+        </div>
+        <div class="detail-actions">
+          <button class="btn btn-sm btn-secondary">
+            <svg class="icon-svg sm"><use href="#icon-edit"/></svg>
+            Редактировать
+          </button>
+          <button class="btn btn-sm btn-secondary">
+            <svg class="icon-svg sm"><use href="#icon-pin"/></svg>
+            Закрепить
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="detail-tabs" id="tabs">
+      <span class="detail-tab-indicator" id="tabIndicator" aria-hidden="true"></span>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-note"/></svg> Заметки</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-check"/></svg> Чеклист</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-flag"/></svg> Вехи</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-git-branch"/></svg> Версии</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-image"/></svg> Фото</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-message-square"/></svg> Комм.</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-mindmap"/></svg> Mind Map</button>
+      <button class="detail-tab active"><svg class="icon-svg sm"><use href="#icon-activity"/></svg> Лог</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-folder"/></svg> Файлы</button>
+      <button class="detail-tab"><svg class="icon-svg sm"><use href="#icon-terminal"/></svg> Скрипты</button>
+    </div>
+
+    <!-- ===== НОВЫЙ ЛОГ ===== -->
+    <section class="notes-section">
+      <div class="section-header">
+        <span class="section-title">
+          <svg class="icon-svg"><use href="#icon-activity"/></svg>
+          Лог активности
+          <span class="section-count" id="totalLabel">21</span>
+        </span>
+        <button class="btn btn-sm btn-secondary btn-refresh" id="refreshBtn" title="Обновить лог">
+          <svg class="icon-svg sm"><use href="#icon-refresh"/></svg>
+          Обновить
+        </button>
+      </div>
+
+      <div class="notes-toolbar">
+        <div class="notes-search-wrap">
+          <svg class="icon-svg sm"><use href="#icon-search"/></svg>
+          <input class="notes-search" type="text" id="searchInput" placeholder="Поиск по логу…" autocomplete="off" spellcheck="false">
+          <kbd>Ctrl K</kbd>
+        </div>
+      </div>
+
+      <div class="log-filters" id="filters"></div>
+
+      <div class="activity-timeline" id="logList"></div>
+      <div class="activity-sentinel" id="logSentinel" hidden></div>
+    </section>
+  </main>
+</div>
+
+<div class="toast-root" id="toastRoot"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ===== Метаданные событий =====
+  const TYPE_META = {
+    created:          { cat: 'project', icon: 'plus',           label: 'Проект создан',        tone: 'project' },
+    edited:           { cat: 'project', icon: 'edit',           label: 'Проект изменён',       tone: 'project' },
+    folder_set:       { cat: 'project', icon: 'folder',         label: 'Папка проекта',        tone: 'project' },
+    version_add:      { cat: 'project', icon: 'git-branch',     label: 'Новая версия',         tone: 'project' },
+    archived:         { cat: 'project', icon: 'archive',        label: 'В архиве',             tone: 'project' },
+    unarchived:       { cat: 'project', icon: 'undo',           label: 'Из архива',            tone: 'project' },
+    restored:         { cat: 'project', icon: 'undo',           label: 'Восстановлен',         tone: 'project' },
+    trashed:          { cat: 'project', icon: 'trash',          label: 'В корзину',            tone: 'danger'  },
+    deleted_permanent:{ cat: 'project', icon: 'trash',          label: 'Удалён навсегда',      tone: 'danger'  },
+    import:           { cat: 'project', icon: 'database',       label: 'Импорт данных',        tone: 'project' },
+
+    note_add:         { cat: 'notes',   icon: 'note',           label: 'Заметка добавлена',    tone: 'note' },
+    note_edit:        { cat: 'notes',   icon: 'edit',           label: 'Заметка изменена',     tone: 'note' },
+    note_delete:      { cat: 'notes',   icon: 'trash',          label: 'Заметка удалена',      tone: 'danger' },
+
+    checklist_add:    { cat: 'tasks',   icon: 'plus',           label: 'Задача добавлена',     tone: 'task' },
+    checklist_toggle: { cat: 'tasks',   icon: 'check',          label: 'Задача обновлена',     tone: 'task' },
+    milestone_add:    { cat: 'tasks',   icon: 'flag',           label: 'Новая веха',           tone: 'task' },
+
+    files_add:        { cat: 'files',   icon: 'upload',         label: 'Файлы добавлены',      tone: 'file' },
+    file_delete:      { cat: 'files',   icon: 'trash',          label: 'Файл удалён',          tone: 'danger' },
+    photos_add:       { cat: 'files',   icon: 'image',          label: 'Фото добавлены',       tone: 'file' },
+    photo_delete:     { cat: 'files',   icon: 'trash',          label: 'Фото удалено',         tone: 'danger' },
+
+    script_add:       { cat: 'scripts', icon: 'terminal',       label: 'Скрипт добавлен',      tone: 'script' },
+    script_edit:      { cat: 'scripts', icon: 'edit',           label: 'Скрипт изменён',       tone: 'script' },
+    script_delete:    { cat: 'scripts', icon: 'trash',          label: 'Скрипт удалён',        tone: 'danger' },
+    script_run:       { cat: 'scripts', icon: 'play',           label: 'Скрипт запущен',       tone: 'script' },
+    script_stop:      { cat: 'scripts', icon: 'stop',           label: 'Скрипт остановлен',    tone: 'script' },
+    script_autostart: { cat: 'scripts', icon: 'terminal',       label: 'Автозапуск скрипта',   tone: 'script' },
+
+    comment_add:      { cat: 'comments', icon: 'message-square', label: 'Комментарий',          tone: 'comment' },
+    comment_edit:     { cat: 'comments', icon: 'edit',           label: 'Комментарий изменён',  tone: 'comment' },
+    comment_delete:   { cat: 'comments', icon: 'trash',          label: 'Комментарий удалён',   tone: 'danger' }
+  };
+
+  const CATEGORIES = [
+    { id: 'all',      label: 'Все' },
+    { id: 'project',  label: 'Проект' },
+    { id: 'notes',    label: 'Заметки' },
+    { id: 'tasks',    label: 'Задачи' },
+    { id: 'files',    label: 'Файлы' },
+    { id: 'scripts',  label: 'Скрипты' },
+    { id: 'comments', label: 'Комментарии' }
+  ];
+
+  // ===== Демо-данные =====
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  function at(dayOffset, h, m) {
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate() - dayOffset, h, m, 0, 0);
+  }
+  function minsAgo(m) { return new Date(now.getTime() - m * 60000); }
+
+  let uid = 100;
+  function ev(type, detail, date) {
+    return { id: ++uid, type: type, detail: detail, ts: date };
+  }
+
+  const events = [
+    // Сегодня
+    ev('script_run',       'Скрипт: npm run dev',                        minsAgo(6)),
+    ev('note_edit',        'Заметка: Дизайн главной страницы',           minsAgo(24)),
+    ev('comment_add',      'Комментарий: Обновил макет, посмотри',       minsAgo(58)),
+    ev('checklist_toggle', 'Задача: Проверить адаптивность',             minsAgo(112)),
+    ev('version_add',      'Версия 1.4.0',                               minsAgo(175)),
+    ev('files_add',        'Добавлено 3 файлов',                         minsAgo(250)),
+
+    // Вчера
+    ev('note_add',         'Заметка: План на неделю',                    at(1, 19, 42)),
+    ev('photo_delete',     'Фото удалено',                               at(1, 18, 10)),
+    ev('script_stop',      'Скрипт: docker compose',                     at(1, 16, 5)),
+    ev('milestone_add',    'Веха: Релиз беты',                           at(1, 12, 30)),
+    ev('comment_edit',     'Комментарий изменён',                        at(1, 9, 15)),
+
+    // 2 дня назад
+    ev('checklist_add',    'Задача: Настроить экспорт в PDF',            at(2, 20, 18)),
+    ev('folder_set',       'Выбрана папка: C:\\Projects\\NeX Hub',       at(2, 17, 2)),
+    ev('script_edit',      'Скрипт: compose',                            at(2, 13, 46)),
+    ev('files_add',        'Добавлено 2 файлов',                         at(2, 10, 27)),
+
+    // 4 дня назад
+    ev('note_add',         'Заметка: Идеи для логов активности',         at(4, 18, 55)),
+    ev('created',          'Проект создан',                              at(4, 15, 12)),
+    ev('note_delete',      'Заметка удалена',                            at(4, 11, 40)),
+
+    // 6 дней назад
+    ev('script_run',       'Скрипт: npm run build',                      at(6, 21, 3)),
+    ev('trashed',          'Проект в корзине',                           at(6, 14, 22)),
+    ev('restored',         'Восстановлен из корзины',                    at(6, 14, 19))
+  ].sort(function (a, b) { return b.ts - a.ts; });
+
+  // ===== Состояние =====
+  const PAGE_SIZE = 8;
+  const state = {
+    filter: 'all',
+    query: '',
+    shown: 10,
+    refreshedOnce: false,
+    renderedCount: 0,
+    lastDayKey: null,
+    filteredTotal: 0,
+    loadingMore: false
+  };
+
+  const $ = function (sel) { return document.querySelector(sel); };
+  const listEl = $('#logList');
+  const filtersEl = $('#filters');
+  const sentinelEl = $('#logSentinel');
+  const totalLabel = $('#totalLabel');
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  // Подсветка совпадений поиска (как в «Заметках» и «Чеклисте»).
+  function highlightEsc(s) {
+    const safe = esc(s);
+    const q = String(state.query || '').trim();
+    if (!q) return safe;
+    const words = q.split(/\s+/).filter(Boolean)
+      .map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+    if (!words.length) return safe;
+    return safe.replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<span class="search-highlight">$1</span>');
+  }
+  function icon(name, cls) {
+    return '<svg class="icon-svg ' + (cls || '') + '"><use href="#icon-' + name + '"/></svg>';
+  }
+
+  function plural(n, one, few, many) {
+    const n10 = n % 10;
+    const n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
+    return many;
+  }
+
+  function dayKey(d) {
+    return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  }
+  function dayLabel(d) {
+    const diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    if (diff === 0) return 'Сегодня';
+    if (diff === 1) return 'Вчера';
+    const opts = { day: 'numeric', month: 'long' };
+    if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('ru', opts);
+  }
+  function relTime(d) {
+    const diff = now - d;
+    if (diff < 60000) return 'только что';
+    if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
+    const dayDiff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    if (dayDiff === 0) return Math.floor(diff / 3600000) + ' ч назад';
+    if (dayDiff === 1) return 'вчера';
+    return dayDiff + ' ' + plural(dayDiff, 'день', 'дня', 'дней') + ' назад';
+  }
+  function clock(d) {
+    return d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function metaFor(item) {
+    return TYPE_META[item.type] || { cat: 'project', icon: 'activity', label: 'Событие', tone: 'project' };
+  }
+
+  function filteredItems() {
+    const q = state.query.trim().toLowerCase();
+    return events.filter(function (item) {
+      const meta = metaFor(item);
+      if (state.filter !== 'all' && meta.cat !== state.filter) return false;
+      if (!q) return true;
+      return (item.detail + ' ' + meta.label).toLowerCase().indexOf(q) !== -1;
+    });
+  }
+
+  function renderFilters(counts) {
+    filtersEl.innerHTML = CATEGORIES.map(function (cat) {
+      const count = cat.id === 'all' ? events.length : (counts[cat.id] || 0);
+      return '<button class="log-chip' + (state.filter === cat.id ? ' active' : '') + '" data-cat="' + cat.id + '">' +
+        esc(cat.label) +
+        '<span class="count">' + count + '</span>' +
+      '</button>';
+    }).join('');
+
+    filtersEl.querySelectorAll('.log-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        if (state.filter === chip.dataset.cat) return;
+        state.filter = chip.dataset.cat;
+        state.shown = PAGE_SIZE;
+        render();
+      });
+    });
+  }
+
+  // Собирает HTML для порции событий. Заголовок дня добавляется только
+  // при смене даты, поэтому при подгрузке он не дублируется.
+  function groupsHTML(items, startKey) {
+    let html = '';
+    let lastKey = startKey || null;
+    let i = 0;
+    while (i < items.length) {
+      const item = items[i];
+      const key = dayKey(item.ts);
+      if (key !== lastKey) {
+        lastKey = key;
+        let count = 0;
+        while (i + count < items.length && dayKey(items[i + count].ts) === key) count++;
+        html += '<div class="tl-day">' +
+          '<span class="tl-day-label">' + esc(dayLabel(item.ts)) + '</span>' +
+          '<span class="tl-day-line"></span>' +
+          '<span class="tl-day-count">' + count + '</span>' +
+        '</div>';
+      }
+      const meta = metaFor(item);
+      const tone = 'evt-' + meta.tone;
+      html += '<div class="tl-item" data-id="' + item.id + '">' +
+        '<span class="tl-badge ' + tone + '">' + icon(meta.icon) + '</span>' +
+        '<div class="tl-body">' +
+          '<div class="tl-detail">' + highlightEsc(item.detail) + '</div>' +
+          '<div class="tl-meta">' +
+            '<span class="tl-type evt-color-' + meta.tone + '">' + esc(meta.label) + '</span>' +
+            '<span class="tl-sep"></span>' +
+            '<span>' + esc(relTime(item.ts)) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<time class="tl-time" title="' + esc(item.ts.toLocaleString('ru')) + '">' + clock(item.ts) + '</time>' +
+      '</div>';
+      i++;
+    }
+    return { html: html, lastKey: lastKey };
+  }
+
+  function updateSentinel() {
+    const done = state.renderedCount >= state.filteredTotal;
+    if (done) {
+      sentinelEl.hidden = true;
+      sentinelEl.innerHTML = '';
+      return;
+    }
+    sentinelEl.hidden = false;
+    sentinelEl.innerHTML = state.loadingMore
+      ? '<span class="activity-spinner"></span><span>Загружаем…</span>'
+      : '';
+  }
+
+  function render() {
+    const counts = {};
+    events.forEach(function (item) {
+      const cat = metaFor(item).cat;
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+
+    const items = filteredItems();
+    const visible = items.slice(0, state.shown);
+
+    // Заголовок и счётчики
+    totalLabel.textContent = String(events.length);
+
+    // Лента с группировкой по дням
+    let html = groupsHTML(visible, null).html;
+
+    if (!visible.length) {
+      html = '<div class="log-empty">' +
+        '<span class="log-empty-ico">' + icon('search', 'lg') + '</span>' +
+        '<p>Ничего не найдено</p>' +
+        '<span>Попробуйте изменить запрос или сбросить фильтр</span>' +
+        '<div><button class="btn btn-sm btn-secondary" id="resetFilters">' + icon('refresh', 'sm') + ' Сбросить фильтры</button></div>' +
+      '</div>';
+    }
+
+    listEl.innerHTML = html;
+
+    state.renderedCount = visible.length;
+    state.lastDayKey = visible.length ? dayKey(visible[visible.length - 1].ts) : null;
+    state.filteredTotal = items.length;
+    state.loadingMore = false;
+
+    const resetBtn = $('#resetFilters');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        state.filter = 'all';
+        state.query = '';
+        state.shown = PAGE_SIZE;
+        $('#searchInput').value = '';
+        render();
+      });
+    }
+
+    renderFilters(counts);
+    updateSentinel();
+    setTimeout(maybeAutoLoad, 60);
+  }
+
+  // Догружает следующую порцию в конец ленты, не перерисовывая старое.
+  function appendNextPage() {
+    const items = filteredItems();
+    const from = state.renderedCount;
+    const to = Math.min(state.shown, items.length);
+    if (from >= to) return;
+
+    const chunk = items.slice(from, to);
+    let continuingStartDay = 0;
+    if (state.lastDayKey) {
+      while (continuingStartDay < chunk.length && dayKey(chunk[continuingStartDay].ts) === state.lastDayKey) {
+        continuingStartDay++;
+      }
+    }
+    const countEls = listEl.querySelectorAll('.tl-day-count');
+    const lastCountEl = countEls.length ? countEls[countEls.length - 1] : null;
+
+    const rendered = groupsHTML(chunk, state.lastDayKey);
+    listEl.insertAdjacentHTML('beforeend', rendered.html);
+
+    if (continuingStartDay > 0 && lastCountEl) {
+      const current = parseInt(lastCountEl.textContent, 10) || 0;
+      lastCountEl.textContent = String(current + continuingStartDay);
+    }
+
+    state.renderedCount = to;
+    state.lastDayKey = rendered.lastKey;
+    state.filteredTotal = items.length;
+  }
+
+  function loadNextPage() {
+    if (state.loadingMore || state.renderedCount >= state.filteredTotal) return;
+    state.loadingMore = true;
+    updateSentinel();
+
+    setTimeout(function () {
+      state.shown = Math.min(state.shown + PAGE_SIZE, filteredItems().length);
+      appendNextPage();
+      state.loadingMore = false;
+      updateSentinel();
+      maybeAutoLoad();
+    }, 320);
+  }
+
+  // Автоподгрузка: срабатывает, когда дно ленты приближается к экрану.
+  function maybeAutoLoad() {
+    if (state.loadingMore) return;
+    if (state.renderedCount >= state.filteredTotal) return;
+    const rect = sentinelEl.getBoundingClientRect();
+    if (rect.top <= window.innerHeight + 420) loadNextPage();
+  }
+
+  window.addEventListener('scroll', maybeAutoLoad, { passive: true });
+  window.addEventListener('resize', maybeAutoLoad);
+
+  // ===== Поиск =====
+  const searchInput = $('#searchInput');
+  let searchTimer = null;
+  searchInput.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    const value = searchInput.value;
+    searchTimer = setTimeout(function () {
+      state.query = value;
+      state.shown = PAGE_SIZE;
+      render();
+    }, 120);
+  });
+
+  // Ctrl/Cmd + K — фокус на поиске (e.code не зависит от раскладки)
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || (!e.code && e.key.toLowerCase() === 'k'))) {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+    if (e.key === 'Escape' && document.activeElement === searchInput) {
+      searchInput.value = '';
+      state.query = '';
+      state.shown = PAGE_SIZE;
+      render();
+      searchInput.blur();
+    }
+  });
+
+  // ===== Обновление =====
+  const refreshBtn = $('#refreshBtn');
+  refreshBtn.addEventListener('click', function () {
+    if (refreshBtn.classList.contains('is-loading')) return;
+    refreshBtn.classList.add('is-loading');
+    refreshBtn.disabled = true;
+
+    setTimeout(function () {
+      if (!state.refreshedOnce) {
+        state.refreshedOnce = true;
+        events.unshift(ev('script_run', 'Скрипт: npm run build', new Date()));
+        events.sort(function (a, b) { return b.ts - a.ts; });
+        // Важно: показываем новое событие сверху, но не прячем уже загруженные старые
+        state.shown += 1;
+        toast(icon('check', 'sm') + ' Новое событие добавлено');
+      } else {
+        toast(icon('check', 'sm') + ' Лог обновлён — новых событий нет');
+      }
+      refreshBtn.classList.remove('is-loading');
+      refreshBtn.disabled = false;
+      render();
+    }, 650);
+  });
+
+  // ===== Тосты =====
+  const toastRoot = $('#toastRoot');
+  function toast(html) {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.innerHTML = html;
+    toastRoot.appendChild(el);
+    setTimeout(function () {
+      el.style.transition = 'opacity .25s ease, transform .25s ease';
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(6px)';
+      setTimeout(function () { el.remove(); }, 260);
+    }, 2200);
+  }
+
+  // ===== Тема =====
+  const themeBtn = $('#themeBtn');
+  const themeLabel = $('#themeLabel');
+  themeBtn.addEventListener('click', function () {
+    const dark = document.body.classList.toggle('dark-theme');
+    themeLabel.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
+    themeBtn.querySelector('use').setAttribute('href', dark ? '#icon-sun' : '#icon-moon');
+  });
+
+  // ===== Индикатор вкладки =====
+  function placeIndicator() {
+    const active = document.querySelector('.detail-tab.active');
+    const indicator = $('#tabIndicator');
+    if (!active || !indicator) return;
+    indicator.style.width = active.offsetWidth + 'px';
+    indicator.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  }
+  window.addEventListener('resize', placeIndicator);
+  window.addEventListener('load', placeIndicator);
+  placeIndicator();
+  setTimeout(placeIndicator, 60);
+
+  // ===== Старт =====
+  render();
+})();
+</script>
+</body>
+</html>

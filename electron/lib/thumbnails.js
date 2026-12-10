@@ -6,12 +6,11 @@ const THUMB_WIDTH = 320;
 const THUMB_QUALITY = 78;
 
 const SUPPORTED_EXTS = new Set(['png', 'jpg', 'jpeg', 'webp', 'bmp']);
-const UNSUPPORTED_EXTS = new Set(['gif', 'svg', 'avif', 'ico', 'tiff', 'tif']);
 
 function thumbName(filename) {
   if (!filename || typeof filename !== 'string') return null;
   const ext = path.extname(filename).slice(1).toLowerCase();
-  if (!SUPPORTED_EXTS.has(ext) || UNSUPPORTED_EXTS.has(ext)) return null;
+  if (!SUPPORTED_EXTS.has(ext)) return null;
   return 'thumb_' + filename + '.jpg';
 }
 

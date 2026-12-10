@@ -1,4 +1,5 @@
 import api from '../api.js';
+import { openModal } from './modal.js';
 import { svgIcon, escapeHTML, formatFileSize, showToast } from '../utils/dom.js';
 
 // Реестр вложений: { kind:'upload', id, name } | { kind:'path', path, name }
@@ -66,7 +67,6 @@ export function attachmentsFieldHTML(prefix, label) {
         <button type="button" class="btn btn-sm btn-secondary" id="${prefix}UploadBtn">${svgIcon('upload', 'sm')} Загрузить</button>
       </div>
       <input type="file" id="${prefix}File" multiple hidden>
-      <div class="attach-tree" id="${prefix}Tree" style="display:none"></div>
     </div>
   `;
 }
@@ -80,7 +80,6 @@ export function bindAttachments(overlay, project, initial, prefix) {
   var upBtn = overlay.querySelector('#' + prefix + 'UploadBtn');
   var fileInput = overlay.querySelector('#' + prefix + 'File');
   var dropZone = overlay.querySelector('#' + prefix + 'Drop');
-  var treeEl = overlay.querySelector('#' + prefix + 'Tree');
 
   fillUploadSelect(overlay, prefix);
 
@@ -113,12 +112,7 @@ export function bindAttachments(overlay, project, initial, prefix) {
   });
 
   pickBtn.addEventListener('click', function() {
-    if (treeEl.style.display === 'none') {
-      treeEl.style.display = '';
-      if (!treeEl.dataset.loaded) loadAttTree(overlay, overlay._attachProject, prefix, treeEl);
-    } else {
-      treeEl.style.display = 'none';
-    }
+    openAttachPicker(overlay, overlay._attachProject, prefix);
   });
 
   renderAttList(overlay, prefix);
@@ -179,13 +173,37 @@ async function handleFiles(overlay, prefix, fileList) {
   }
 }
 
+function attIndex(list, att) {
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].kind === att.kind && (att.kind === 'upload' ? list[i].id === att.id : list[i].path === att.path)) return i;
+  }
+  return -1;
+}
+
 function addAtt(overlay, prefix, att) {
   var list = overlay._attachList || (overlay._attachList = []);
-  for (var i = 0; i < list.length; i++) {
-    if (list[i].kind === att.kind && (att.kind === 'upload' ? list[i].id === att.id : list[i].path === att.path)) return;
-  }
+  if (attIndex(list, att) !== -1) return;
   list.push(att);
   renderAttList(overlay, prefix);
+}
+
+// Повторный клик по тому же файлу убирает его из вложений.
+function removeAtt(overlay, prefix, att) {
+  var list = overlay._attachList || [];
+  var i = attIndex(list, att);
+  if (i === -1) return false;
+  list.splice(i, 1);
+  renderAttList(overlay, prefix);
+  return true;
+}
+
+// Помечает уже прикреплённые файлы в дереве выбора, чтобы было видно,
+// что повторный клик их уберёт.
+function syncPickedRows(overlay, root) {
+  var list = overlay._attachList || [];
+  root.querySelectorAll('.att-tree-row[data-type="file"]').forEach(function(row) {
+    row.classList.toggle('att-picked', attIndex(list, { kind: 'path', path: row.dataset.path }) !== -1);
+  });
 }
 
 function attTooltip(a, project) {
@@ -244,7 +262,30 @@ function attTreeHTML(entries) {
   }).join('');
 }
 
-async function loadAttTree(overlay, project, prefix, container) {
+function openAttachPicker(overlay, project, prefix) {
+  if (!project || !project.folder_path) {
+    showToast('Папка проекта не выбрана', true);
+    return;
+  }
+
+  var treeId = 'attachPickerTree';
+  var body = `
+    <div class="attach-picker">
+      <div class="attach-picker-path">${svgIcon('folder', 'sm')}<span>${escapeHTML(project.folder_path)}</span></div>
+      <div class="attach-tree attach-tree-modal" id="${treeId}"></div>
+      <div class="form-hint">Нажмите на файл, чтобы прикрепить его, и ещё раз — чтобы убрать. Папки можно раскрывать.</div>
+    </div>
+  `;
+  var footer = '<button class="btn btn-primary modal-close-x" type="button">Готово</button>';
+  var pickerOverlay = openModal('Файлы проекта', body, null, { footer: footer, nested: true, size: 'lg' });
+  var treeEl = pickerOverlay.querySelector('#' + treeId);
+
+  loadAttTree(overlay, project, prefix, treeEl, function() {
+    syncPickedRows(overlay, treeEl);
+  });
+}
+
+async function loadAttTree(overlay, project, prefix, container, onPick) {
   if (!project || !project.folder_path) {
     container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Папка проекта не выбрана</p>';
     container.dataset.loaded = '1';
@@ -255,13 +296,14 @@ async function loadAttTree(overlay, project, prefix, container) {
     const data = await api.getFileTree(project.id, '');
     container.innerHTML = attTreeHTML(data.entries);
     container.dataset.loaded = '1';
-    bindAttTree(overlay, project, prefix, container);
+    bindAttTree(overlay, project, prefix, container, onPick);
+    syncPickedRows(overlay, container);
   } catch (e) {
     container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Ошибка</p>';
   }
 }
 
-function bindAttTree(overlay, project, prefix, root) {
+function bindAttTree(overlay, project, prefix, root, onPick) {
   root.querySelectorAll('.att-tree-row').forEach(function(row) {
     if (row.dataset.bound) return;
     row.dataset.bound = '1';
@@ -269,7 +311,14 @@ function bindAttTree(overlay, project, prefix, root) {
       e.stopPropagation();
       if (row.dataset.type === 'file') {
         var nameEl = row.querySelector('span');
-        addAtt(overlay, prefix, { kind: 'path', path: row.dataset.path, name: nameEl ? nameEl.textContent : row.dataset.path });
+        var att = { kind: 'path', path: row.dataset.path, name: nameEl ? nameEl.textContent : row.dataset.path };
+        if (removeAtt(overlay, prefix, att)) {
+          row.classList.remove('att-picked');
+        } else {
+          addAtt(overlay, prefix, att);
+          row.classList.add('att-picked');
+        }
+        if (onPick) onPick(row);
         return;
       }
       var children = row.parentElement ? row.parentElement.querySelector('.att-tree-children') : null;
@@ -288,7 +337,8 @@ function bindAttTree(overlay, project, prefix, root) {
           const data = await api.getFileTree(project.id, row.dataset.path);
           children.innerHTML = attTreeHTML(data.entries);
           children.dataset.loaded = '1';
-          bindAttTree(overlay, project, prefix, children);
+          bindAttTree(overlay, project, prefix, children, onPick);
+          syncPickedRows(overlay, children);
         } catch (err) {
           children.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Ошибка</p>';
         }

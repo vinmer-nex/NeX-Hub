@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeX Browser</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/browser.css">
+</head>
+<body class="mini-browser">
+  <div class="mb-chrome" id="mbChrome">
+    <div class="mb-tabstrip">
+      <div class="mb-tabs" id="mbTabs" role="tablist" aria-label="Вкладки"></div>
+      <button class="mb-tab-new" id="mbNewTab" type="button" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+
+    <div class="mb-toolbar" id="mbToolbar">
+      <div class="mb-nav">
+        <button class="mb-btn" id="mbBack" type="button" title="Назад (Alt+←)" aria-label="Назад" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button class="mb-btn" id="mbForward" type="button" title="Вперёд (Alt+→)" aria-label="Вперёд" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button class="mb-btn" id="mbReload" type="button" title="Перезагрузить (Ctrl+R)" aria-label="Перезагрузить">
+          <svg class="mb-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          <svg class="mb-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <form class="mb-address" id="mbAddressForm" autocomplete="off">
+        <span class="mb-security" id="mbSecurity"></span>
+        <input id="mbAddress" type="text" spellcheck="false" autocomplete="off" placeholder="Введите адрес или поисковый запрос" aria-label="Адресная строка">
+        <button class="mb-star" id="mbBookmark" type="button" title="Добавить в закладки (Ctrl+D)" aria-label="Добавить в закладки" aria-pressed="false">
+          <svg class="mb-star-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.6 15.09 8.86 22 9.87 16.99 14.74 18.18 21.6 12 18.35 5.82 21.6 7.01 14.74 2 9.87 8.91 8.86"/></svg>
+          <svg class="mb-star-filled" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="12 2.6 15.09 8.86 22 9.87 16.99 14.74 18.18 21.6 12 18.35 5.82 21.6 7.01 14.74 2 9.87 8.91 8.86"/></svg>
+        </button>
+      </form>
+
+      <div class="mb-nav">
+        <button class="mb-zoom" id="mbZoom" type="button" title="Сбросить масштаб (Ctrl+0)" aria-label="Масштаб страницы" hidden>100%</button>
+        <button class="mb-btn mb-permissions" id="mbPermissions" type="button" title="Доступ сайта" aria-label="Доступ сайта" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8.5" y1="21" x2="15.5" y2="21"/></svg>
+        </button>
+        <button class="mb-btn mb-downloads" id="mbDownloads" type="button" title="Загрузки" aria-label="Загрузки" data-panel-trigger>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><line x1="4" y1="21" x2="20" y2="21"/></svg>
+          <span class="mb-badge" id="mbDownloadsBadge" hidden></span>
+        </button>
+        <button class="mb-btn" id="mbMenu" type="button" title="Меню" aria-label="Меню" data-panel-trigger>
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
+        </button>
+        <button class="mb-btn" id="mbDevTools" type="button" title="Инструменты разработчика (F12)" aria-label="Инструменты разработчика" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        </button>
+        <button class="mb-btn" id="mbExternal" type="button" title="Открыть в системном браузере" aria-label="Открыть в браузере">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mb-findbar" id="mbFindBar" hidden>
+      <span class="mb-find-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
+      </span>
+      <input id="mbFindInput" type="text" spellcheck="false" autocomplete="off" placeholder="Найти на странице" aria-label="Найти на странице">
+      <span class="mb-find-count" id="mbFindCount">0/0</span>
+      <button class="mb-find-btn" id="mbFindPrev" type="button" title="Предыдущее совпадение (Shift+Enter)" aria-label="Предыдущее совпадение">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>
+      </button>
+      <button class="mb-find-btn" id="mbFindNext" type="button" title="Следующее совпадение (Enter)" aria-label="Следующее совпадение">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button class="mb-find-btn" id="mbFindClose" type="button" title="Закрыть (Esc)" aria-label="Закрыть поиск">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="mb-progress" id="mbProgress" aria-hidden="true"></div>
+    <div class="mb-toast" id="mbToast" hidden></div>
+  </div>
+
+  <div class="mb-newtab" id="mbNewTabPage" hidden>
+    <div class="mb-newtab-inner">
+      <div class="mb-newtab-brand">
+        <span class="mb-newtab-mark">N</span>
+        <span>NeX Browser</span>
+      </div>
+      <div class="mb-newtab-tiles" id="mbNewTabTiles" hidden></div>
+      <div class="mb-newtab-bookmarks" id="mbNewTabBookmarks" hidden></div>
+      <p class="mb-newtab-empty" id="mbNewTabEmpty" hidden>Здесь появятся недавно посещённые сайты</p>
+    </div>
+  </div>
+
+  <div class="mb-error" id="mbError" hidden></div>
+
+  <script type="module" src="/js/mini-browser.js"></script>
+</body>
+</html>

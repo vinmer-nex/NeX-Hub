@@ -43,7 +43,7 @@ function buildTasksPickerHTML(prefix, label, checklist, categories, selectedIds)
     if (groupItems.length) groups.push({ id: String(cat.id), name: cat.name, items: groupItems });
   });
   const uncategorized = items.filter(i => !i.category_id || !catIds.has(String(i.category_id)));
-  if (uncategorized.length) groups.push({ id: '', name: 'Без категории', items: uncategorized });
+  if (uncategorized.length) groups.push({ id: '', name: 'Без папки', items: uncategorized });
   if (!groups.length) return '';
 
   const categoryKeyOf = (item) => (item.category_id && catIds.has(String(item.category_id))) ? String(item.category_id) : '';
@@ -72,8 +72,8 @@ function buildTasksPickerHTML(prefix, label, checklist, categories, selectedIds)
         </button>
         <div class="picker-menu task-picker-menu" id="${prefix}Menu" style="display:none">
           <div class="picker-category-row">
-            <label class="picker-category-label" for="${prefix}Category">Категория</label>
-            <select class="form-select picker-category" id="${prefix}Category" title="Выберите категорию задач">${categoryOptions}</select>
+            <label class="picker-category-label" for="${prefix}Category">Папка</label>
+            <select class="form-select picker-category" id="${prefix}Category" title="Выберите папку задач">${categoryOptions}</select>
           </div>
           <div class="picker-tasks" id="${prefix}Tasks">${taskOptions}</div>
         </div>

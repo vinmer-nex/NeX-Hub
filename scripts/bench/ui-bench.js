@@ -16,7 +16,7 @@ const { performance } = require('perf_hooks');
 
 const PROCESS_START = Date.now();
 
-const { app, BrowserWindow, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol } = require('electron');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -116,13 +116,13 @@ app.whenReady().then(async () => {
 
   let win = null;
   try {
-    const sessionMod = require(path.join(electronDir, 'session.js'));
-    const registerProtocol = require(path.join(electronDir, 'registerProtocol.js'));
-    const registerIpc = require(path.join(electronDir, 'ipc.js'));
+    // Порядок как в electron/main.js: окно стартует сразу, бэкенд догружается
+    // параллельно, а клиент ждёт 'nexhub:when-ready'.
+    let resolveBackendReady;
+    const backendReady = new Promise((resolve) => { resolveBackendReady = resolve; });
+    ipcMain.handle('nexhub:when-ready', () => backendReady);
 
-    const restored = sessionMod.restoreSession();
-    console.log('[ui-bench] session user: ' +
-      (restored ? restored.username + ' (id ' + restored.id + ')' : 'NONE - auto-login will fail'));
+    const registerProtocol = require(path.join(electronDir, 'registerProtocol.js'));
 
     const paths = {
       baseDir: PROJECT_ROOT,
@@ -130,7 +130,6 @@ app.whenReady().then(async () => {
       uploadsDir: dbInfo.uploadsDir,
     };
     registerProtocol.register(paths, electronDir);
-    registerIpc.registerIpc(paths);
 
     win = new BrowserWindow({
       show: false,
@@ -182,7 +181,24 @@ app.whenReady().then(async () => {
       console.error('[ui-bench] preload-error ' + preloadPath + ': ' + error);
     });
 
-    await win.loadURL('app://nexhub/index.html');
+    // Навигация стартует до инициализации бэкенда — как в electron/main.js.
+    const loadPromise = win.loadURL('app://nexhub/index.html');
+
+    let sessionMod = null;
+    try {
+      sessionMod = require(path.join(electronDir, 'session.js'));
+      const registerIpc = require(path.join(electronDir, 'ipc.js'));
+
+      const restored = sessionMod.restoreSession();
+      console.log('[ui-bench] session user: ' +
+        (restored ? restored.username + ' (id ' + restored.id + ')' : 'NONE - auto-login will fail'));
+
+      registerIpc.registerIpc(paths);
+    } finally {
+      resolveBackendReady();
+    }
+
+    await loadPromise;
 
     const readyExpr = `(() => {
       const store = window.store;

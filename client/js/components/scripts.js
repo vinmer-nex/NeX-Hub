@@ -1,6 +1,7 @@
 import api from '../api.js';
 import store from '../store.js';
 import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
+import { URL_PATTERN, trimLink, normalizeHref, openExternalLink } from '../utils/links.js';
 import { openModal } from './modal.js';
 import { showMenu } from './context-menu.js';
 
@@ -14,6 +15,11 @@ let refreshCallback = null;
 let eventsBound = false;
 let draggedScriptId = null;
 let consolePaintScheduled = false;
+let fitScheduled = false;
+let fitBound = false;
+let fitObserver = null;
+const consoleHistory = [];
+let consoleHistoryIndex = -1;
 
 let consoleView = {
   scriptId: null,
@@ -39,7 +45,11 @@ function getState(scriptId) {
       shell: '',
       shellLabel: '',
       command: '',
-      partial: { stdout: '', stderr: '' }
+      cwd: '',
+      terminalActive: false,
+      terminalShell: '',
+      terminalRunId: null,
+      partial: { stdout: '', stderr: '', console_stdout: '', console_stderr: '' }
     };
     consoleState.set(scriptId, state);
   }
@@ -71,27 +81,89 @@ function trimState(state) {
   state.lines.splice(0, state.lines.length - MAX_LINES);
 }
 
-function appendChunk(state, type, chunk) {
+function appendChunk(state, streamKey, lineType, chunk) {
   const text = cleanAnsi(chunk).replace(/\r\n/g, '\n');
-  const combined = (state.partial[type] || '') + text;
+  const combined = (state.partial[streamKey] || '') + text;
   const parts = combined.split('\n');
-  state.partial[type] = parts.pop();
+  state.partial[streamKey] = parts.pop();
 
   for (const raw of parts) {
     const line = raw.indexOf('\r') !== -1 ? raw.split('\r').pop() : raw;
-    pushLine(state, type, line);
+    pushLine(state, lineType, line);
   }
   trimState(state);
 }
 
+function flushStream(state, streamKey, lineType) {
+  const rest = state.partial[streamKey];
+  if (rest) {
+    pushLine(state, lineType, rest.split('\r').pop());
+  }
+  state.partial[streamKey] = '';
+}
+
 function flushState(state) {
-  ['stdout', 'stderr'].forEach(function(type) {
-    const rest = state.partial[type];
-    if (rest) {
-      pushLine(state, type, rest.split('\r').pop());
+  flushStream(state, 'stdout', 'stdout');
+  flushStream(state, 'stderr', 'stderr');
+}
+
+// cmd и PowerShell печатают приглашение вида «C:\путь>» без перевода строки,
+// поэтому оно склеивается с выводом команды. Отрезаем его от начала строки.
+const TERMINAL_PROMPT_RE = /^\s*(?:PS )?([A-Za-z]:\\[^>\r\n]*)>[ \t]?/;
+
+function splitTerminalPrompt(line) {
+  const text = String(line == null ? '' : line);
+  const match = TERMINAL_PROMPT_RE.exec(text);
+  if (!match) return { text: text, cwd: '', hadPrompt: false };
+  return { text: text.slice(match[0].length), cwd: match[1].trim(), hadPrompt: true };
+}
+
+function isTerminalNoise(line) {
+  const text = String(line || '').trim();
+  if (!text) return false;
+  if (/^Microsoft Windows \[Version/i.test(text)) return true;
+  if (/^\(c\)/i.test(text)) return true;
+  return false;
+}
+
+function appendTerminalChunk(state, streamKey, lineType, chunk) {
+  const text = cleanAnsi(chunk).replace(/\r\n/g, '\n');
+  const combined = (state.partial[streamKey] || '') + text;
+  const parts = combined.split('\n');
+  state.partial[streamKey] = parts.pop();
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const raw = parts[i];
+    const prompt = splitTerminalPrompt(raw.indexOf('\r') !== -1 ? raw.split('\r').pop() : raw);
+    if (prompt.cwd) state.cwd = prompt.cwd;
+
+    let line = prompt.text;
+
+    // Служебная строка с текущей папкой, которую терминал печатает после
+    // каждой команды. В вывод не попадает, но обновляет приглашение.
+    const cwdMatch = /^\s*__NEXHUB_CWD__(.*)$/.exec(line);
+    if (cwdMatch) {
+      const cwd = cwdMatch[1].trim();
+      if (cwd) state.cwd = cwd;
+      continue;
     }
-    state.partial[type] = '';
-  });
+
+    if (isTerminalNoise(line)) continue;
+
+    // Пустые строки от приглашения и banner'а оболочки не нужны, но настоящие
+    // пустые строки вывода (echo.) сохраняем.
+    if (!line.trim()) {
+      if (prompt.hadPrompt) continue;
+      const prev = state.lines[state.lines.length - 1];
+      if (!prev || !String(prev.text || '').trim() || prev.type === 'system') continue;
+      const next = i + 1 < parts.length ? splitTerminalPrompt(parts[i + 1]).text.trim() : '';
+      if (!next || next.indexOf('__NEXHUB_CWD__') === 0) continue;
+    }
+
+    pushLine(state, lineType, line);
+  }
+
+  trimState(state);
 }
 
 function formatDuration(ms) {
@@ -112,7 +184,7 @@ function handleScriptEvent(ev) {
     state.lines = [];
     state.pushed = 0;
     state.generation += 1;
-    state.partial = { stdout: '', stderr: '' };
+    state.partial = { stdout: '', stderr: '', console_stdout: '', console_stderr: '' };
     state.status = 'running';
     state.exitCode = null;
     state.durationMs = null;
@@ -123,7 +195,48 @@ function handleScriptEvent(ev) {
     pushLine(state, 'system', '$ ' + state.command);
     pushLine(state, 'system', 'Оболочка: ' + state.shellLabel + ' · ' + (ev.cwd || ''));
   } else if (ev.type === 'stdout' || ev.type === 'stderr') {
-    appendChunk(state, ev.type, ev.chunk);
+    appendChunk(state, ev.type, ev.type, ev.chunk);
+  } else if (ev.type === 'console_session') {
+    state.terminalActive = true;
+    state.terminalShell = ev.shellLabel || ev.shell || '';
+    state.terminalRunId = ev.runId || null;
+    state.cwd = ev.cwd || state.cwd;
+    pushLine(state, 'system', 'Терминал · ' + state.terminalShell + ' · ' + state.cwd);
+    trimState(state);
+  } else if (ev.type === 'console_command') {
+    if (ev.cwd) state.cwd = ev.cwd;
+    state.terminalActive = true;
+    pushLine(state, 'system', '$ ' + (ev.command || ''));
+    trimState(state);
+  } else if (ev.type === 'console_stdout' || ev.type === 'console_stderr') {
+    const lineType = ev.type === 'console_stderr' ? 'stderr' : 'stdout';
+    if (ev.terminal) {
+      appendTerminalChunk(state, ev.type, lineType, ev.chunk);
+    } else {
+      appendChunk(state, ev.type, lineType, ev.chunk);
+    }
+  } else if (ev.type === 'console_exit') {
+    if (ev.terminal) {
+      state.partial.console_stdout = '';
+      state.partial.console_stderr = '';
+      if (state.terminalActive) {
+        pushLine(state, 'system', ev.stopped
+          ? 'Терминал остановлен · ' + formatDuration(ev.durationMs)
+          : 'Терминал завершён · ' + formatDuration(ev.durationMs));
+      }
+      state.terminalActive = false;
+      state.terminalRunId = null;
+      trimState(state);
+    } else {
+      flushStream(state, 'console_stdout', 'stdout');
+      flushStream(state, 'console_stderr', 'stderr');
+      if (ev.stopped) {
+        pushLine(state, 'system', 'Команда остановлена · ' + formatDuration(ev.durationMs));
+      } else if (ev.code !== 0) {
+        pushLine(state, 'system', 'Команда завершена с кодом ' + ev.code + ' · ' + formatDuration(ev.durationMs));
+      }
+      trimState(state);
+    }
   } else if (ev.type === 'exit') {
     flushState(state);
     state.exitCode = ev.code;
@@ -148,9 +261,13 @@ function handleScriptEvent(ev) {
   }
 
   const sameProject = currentProject && ev.projectId === currentProject.id;
+
   if (sameProject && store.currentDetailTab === 'scripts') {
-    if (ev.type === 'stdout' || ev.type === 'stderr') {
+    if (ev.type === 'stdout' || ev.type === 'stderr' ||
+        ev.type === 'console_stdout' || ev.type === 'console_stderr') {
       scheduleConsolePaint();
+    } else if (String(ev.type).indexOf('console_') === 0) {
+      paintConsole();
     } else {
       paintList();
       paintConsole();
@@ -206,12 +323,12 @@ function shellLabelFor(script) {
 function syncFromServer() {
   for (const script of scriptsCache) {
     const state = getState(script.id);
+    // Данные проекта могут быть закешированы с running: false ещё до запуска.
+    // Поэтому здесь только поднимаем статус; понижение делает syncStatusFromServer()
+    // по актуальному списку процессов, а завершение ловит событие exit.
     if (script.running) {
       state.status = 'running';
       state.runId = script.runId || state.runId;
-    } else if (state.status === 'running') {
-      state.status = 'idle';
-      state.runId = null;
     }
   }
 }
@@ -219,8 +336,15 @@ function syncFromServer() {
 function renderScriptsTab(proj) {
   currentProject = proj;
   resetConsoleView();
+
   scriptsCache = Array.isArray(proj.scripts) ? proj.scripts : [];
   syncFromServer();
+
+  const pendingScriptId = store.pendingScriptId;
+  store.pendingScriptId = null;
+  if (pendingScriptId && scriptsCache.some(function(s) { return s.id === pendingScriptId; })) {
+    selectedScriptId = pendingScriptId;
+  }
 
   if (!selectedScriptId || !scriptsCache.some(function(s) { return s.id === selectedScriptId; })) {
     const running = scriptsCache.find(function(s) { return getState(s.id).status === 'running'; });
@@ -231,11 +355,14 @@ function renderScriptsTab(proj) {
   loadTerminalInfo();
 
   const hasFolder = !!(proj.folder_path);
+  const consoleDisabled = !hasFolder || !scriptsCache.length;
 
-  let html = '<div class="notes-section">';
+  let html = '<div class="notes-section scripts-section" id="scriptsSection">';
   html += '<div class="section-header">';
   html += '<span class="section-title">' + svgIcon('terminal') + ' Скрипты проекта</span>';
   html += '<div class="files-actions">';
+  html += '<button class="btn btn-sm btn-secondary" id="btnDiscoverScripts" title="Сканировать package.json, Makefile, composer.json, pyproject.toml, Cargo.toml и docker-compose.yml"' +
+    (hasFolder ? '' : ' disabled') + '>' + svgIcon('search', 'sm') + ' Найти команды</button>';
   html += '<button class="btn btn-sm btn-primary" id="btnAddScript">' + svgIcon('plus', 'sm') + ' Добавить скрипт</button>';
   if (scriptsCache.length) {
     html += '<button class="btn btn-sm btn-secondary" id="btnStopAllScripts">' + svgIcon('stop', 'sm') + ' Остановить все</button>';
@@ -248,16 +375,20 @@ function renderScriptsTab(proj) {
       ' Сначала выберите папку проекта во вкладке «Файлы» — иначе скрипты не смогут запуститься.</div>';
   }
 
-  html += '<p class="script-hint">Команда выполняется в папке проекта. Рабочую папку можно сузить, указав относительный путь.</p>';
+  html += '<p class="script-hint">Команда выполняется в папке проекта. Внизу — встроенный терминал: команды и переходы по папкам (cd) сохраняются между запросами. Выйти за пределы папки проекта нельзя.</p>';
 
   html += '<div class="scripts-layout">';
   html += '<div class="scripts-list" id="scriptsList">' + renderScriptCards() + '</div>';
   html += '<div class="script-console" id="scriptConsole">';
   html += '<div class="script-console-head" id="scriptConsoleHead"></div>';
   html += '<div class="script-console-body" id="scriptConsoleBody"></div>';
-  html += '<div class="script-console-foot">';
-  html += '<button class="btn btn-xs btn-secondary" id="btnClearScriptConsole">' + svgIcon('trash', 'sm') + ' Очистить</button>';
-  html += '<button class="btn btn-xs btn-secondary" id="btnCopyScriptConsole">' + svgIcon('copy', 'sm') + ' Копировать</button>';
+  html += '<div class="script-console-foot" id="scriptConsoleFoot">';
+  html += '<span class="script-console-prompt" id="scriptConsolePrompt">$</span>';
+  html += '<span class="script-console-entry">';
+  html += '<input class="script-console-input" id="scriptConsoleInput" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Команда терминала" placeholder=" "' +
+    (consoleDisabled ? ' disabled' : '') + '>';
+  html += '<span class="script-console-caret" aria-hidden="true"></span>';
+  html += '</span>';
   html += '</div></div>';
   html += '</div>';
 
@@ -331,6 +462,116 @@ function scheduleConsolePaint() {
   });
 }
 
+let fitTimers = [];
+
+function clearFitTimers() {
+  fitTimers.forEach(function(timer) { clearTimeout(timer); });
+  fitTimers = [];
+}
+
+// Блок «Скрипты проекта» подгоняем под высоту экрана: страница не должна
+// прокручиваться, а внутри листаются только список скриптов и вывод консоли.
+function fitScriptsSection() {
+  const section = document.getElementById('scriptsSection');
+  if (!section) return;
+
+  const rect = section.getBoundingClientRect();
+  if (!rect.width) return;
+
+  const container = section.closest ? section.closest('.container') : null;
+  // Нижние отступы контейнера и основной области могут приходить из общих
+  // стилей — гасим их, иначе под блоком остаётся пустая полоса.
+  if (container) container.style.paddingBottom = '0px';
+  const mainEl = section.closest ? section.closest('.app-main') : null;
+  if (mainEl) {
+    mainEl.style.paddingBottom = '0px';
+    mainEl.style.marginBottom = '0px';
+  }
+
+  const docEl = document.documentElement;
+  const viewportHeight = docEl && docEl.clientHeight ? docEl.clientHeight : window.innerHeight;
+  const scrollTop = window.scrollY || window.pageYOffset || 0;
+  const top = rect.top + scrollTop;
+
+  const bottomGap = 10;
+  const minHeight = 260;
+  const maxHeight = 2600;
+
+  function applyHeight(value) {
+    const clamped = Math.max(minHeight, Math.min(maxHeight, Math.floor(value)));
+    section.style.height = clamped + 'px';
+    return clamped;
+  }
+
+  function documentOverflow() {
+    return docEl ? docEl.scrollHeight - docEl.clientHeight : 0;
+  }
+
+  let height = applyHeight(viewportHeight - top - bottomGap);
+
+  // Если блок всё же оказался короче видимой области (например, во время
+  // анимации подгонка поймала смещённые координаты) — добиваем до низа.
+  const bottom = section.getBoundingClientRect().bottom + scrollTop;
+  const rest = viewportHeight + scrollTop - bottom;
+  if (rest > bottomGap + 2) {
+    const grown = applyHeight(height + rest - bottomGap);
+    if (documentOverflow() > 1) {
+      applyHeight(height);
+    } else {
+      height = grown;
+    }
+  }
+
+  // Если страница всё-таки прокручивается — подрезаем блок.
+  const overflow = documentOverflow();
+  if (overflow > 0) {
+    applyHeight(height - overflow);
+  }
+}
+
+// Разметка вкладки может посчитаться не сразу после render(): повторяем
+// подгонку несколько раз, иначе блок остаётся высотой по содержимому.
+function scheduleFitScriptsSection(immediate) {
+  if (immediate) {
+    clearFitTimers();
+    [0, 60, 180, 400, 800, 1400].forEach(function(delay) {
+      fitTimers.push(setTimeout(fitScriptsSection, delay));
+    });
+    return;
+  }
+  scheduleFitFrame();
+}
+
+function scheduleFitFrame() {
+  if (fitScheduled) return;
+  fitScheduled = true;
+  const raf = window.requestAnimationFrame || function(callback) {
+    return setTimeout(callback, 16);
+  };
+  raf(function() {
+    fitScheduled = false;
+    fitScriptsSection();
+  });
+}
+
+function ensureFitEvents() {
+  if (fitBound) return;
+  window.addEventListener('resize', function() { scheduleFitScriptsSection(); });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', function() { scheduleFitScriptsSection(); });
+  }
+  // Меню, зум, появление/скрытие полос прокрутки меняют область просмотра
+  // без события resize на window — подстраховываемся наблюдателем.
+  if (typeof window.ResizeObserver === 'function') {
+    const main = document.querySelector('.app-main');
+    if (main) {
+      fitObserver = new window.ResizeObserver(function() { scheduleFitFrame(); });
+      fitObserver.observe(main);
+    }
+  }
+  fitBound = true;
+}
+
 function lineClass(type) {
   if (type === 'stderr') return ' err';
   if (type === 'system') return ' sys';
@@ -338,10 +579,185 @@ function lineClass(type) {
   return '';
 }
 
+// Ссылки в выводе скриптов: http(s)://, www., localhost:PORT и 127.0.0.1:PORT.
+// Поиск и приведение адресов — общие, в utils/links.js.
+
+function appendLinkedText(el, text) {
+  const value = String(text == null ? '' : text);
+  if (!value) return;
+
+  let lastIndex = 0;
+  URL_PATTERN.lastIndex = 0;
+
+  let match;
+  while ((match = URL_PATTERN.exec(value)) !== null) {
+    const raw = match[0];
+    const trimmed = trimLink(raw);
+
+    if (!trimmed.url) {
+      continue;
+    }
+
+    if (match.index > lastIndex) {
+      el.appendChild(document.createTextNode(value.slice(lastIndex, match.index)));
+    }
+
+    const link = document.createElement('a');
+    link.className = 'script-link';
+    link.href = normalizeHref(trimmed.url);
+    link.dataset.url = link.href;
+    link.title = 'Открыть ссылку: ' + link.href;
+    link.textContent = trimmed.url;
+    el.appendChild(link);
+
+    if (trimmed.trailing) {
+      el.appendChild(document.createTextNode(trimmed.trailing));
+    }
+
+    lastIndex = match.index + raw.length;
+  }
+
+  if (lastIndex < value.length) {
+    el.appendChild(document.createTextNode(value.slice(lastIndex)));
+  }
+
+  if (!el.childNodes.length) {
+    el.textContent = value;
+  }
+}
+
+function openScriptLink(url) {
+  if (!url) return;
+
+  openExternalLink(url).catch(function() {
+    showToast('Не удалось открыть ссылку', true);
+  });
+}
+
+function rememberConsoleCommand(command) {
+  if (!command) return;
+  if (consoleHistory[consoleHistory.length - 1] !== command) {
+    consoleHistory.push(command);
+    if (consoleHistory.length > 100) consoleHistory.shift();
+  }
+  consoleHistoryIndex = consoleHistory.length;
+}
+
+function navigateConsoleHistory(direction) {
+  const input = document.getElementById('scriptConsoleInput');
+  if (!input || !consoleHistory.length) return;
+
+  if (consoleHistoryIndex === consoleHistory.length && direction < 0) {
+    consoleHistoryIndex = consoleHistory.length - 1;
+  } else if (direction < 0) {
+    consoleHistoryIndex = Math.max(0, consoleHistoryIndex - 1);
+  } else {
+    consoleHistoryIndex = Math.min(consoleHistory.length, consoleHistoryIndex + 1);
+  }
+
+  input.value = consoleHistoryIndex < consoleHistory.length
+    ? consoleHistory[consoleHistoryIndex]
+    : '';
+  const end = input.value.length;
+  if (typeof input.setSelectionRange === 'function') {
+    input.setSelectionRange(end, end);
+  }
+}
+
+function focusConsoleInput() {
+  const input = document.getElementById('scriptConsoleInput');
+  if (input && !input.disabled) input.focus();
+}
+
+function clearConsoleOutput() {
+  if (!selectedScriptId) return;
+  const state = getState(selectedScriptId);
+  state.lines = [];
+  state.pushed = 0;
+  state.generation += 1;
+  state.partial = { stdout: '', stderr: '', console_stdout: '', console_stderr: '' };
+  paintConsole();
+}
+
+function runConsoleInput() {
+  const input = document.getElementById('scriptConsoleInput');
+  if (!input || input.disabled) return;
+
+  const command = input.value.trim();
+  if (!command) return;
+
+  if (!currentProject || !currentProject.folder_path) {
+    showToast('Сначала выберите папку проекта во вкладке «Файлы»', true);
+    return;
+  }
+
+  const script = scriptsCache.find(function(s) { return s.id === selectedScriptId; });
+  if (!script) {
+    showToast('Сначала выберите или добавьте скрипт', true);
+    return;
+  }
+
+  input.value = '';
+  rememberConsoleCommand(command);
+
+  api.runConsoleCommand(currentProject.id, {
+    command: command,
+    scriptId: script.id,
+    workdir: script.workdir || '',
+    shell: script.shell || ''
+  }).catch(function(err) {
+    const state = getState(script.id);
+    pushLine(state, 'stderr', err.message || 'Не удалось выполнить команду');
+    trimState(state);
+    paintConsole();
+    showToast(err.message || 'Не удалось выполнить команду', true);
+  }).then(function() {
+    const field = document.getElementById('scriptConsoleInput');
+    if (field && document.activeElement !== field) field.focus();
+  });
+}
+
+function shortenCwd(value) {
+  const text = String(value || '');
+  if (!text) return '';
+  const parts = text.split(/[\\/]/).filter(Boolean);
+  if (parts.length <= 2) return text + '>';
+  return '…\\' + parts.slice(-2).join('\\') + '>';
+}
+
+function consoleActionsHTML() {
+  let html = '<div class="script-console-actions">';
+  html += '<button class="script-console-action" id="btnResetScriptConsole" title="Перезапустить терминал" aria-label="Перезапустить терминал">' + svgIcon('refresh', 'sm') + '</button>';
+  html += '<button class="script-console-action" id="btnClearScriptConsole" title="Очистить (Ctrl+L)" aria-label="Очистить">' + svgIcon('trash', 'sm') + '</button>';
+  html += '<button class="script-console-action" id="btnCopyScriptConsole" title="Копировать вывод" aria-label="Копировать">' + svgIcon('copy', 'sm') + '</button>';
+  html += '</div>';
+  return html;
+}
+
+function paintConsolePrompt() {
+  const prompt = document.getElementById('scriptConsolePrompt');
+  if (!prompt) return;
+
+  const script = scriptsCache.find(function(s) { return s.id === selectedScriptId; });
+  const state = script ? getState(script.id) : null;
+  const fallback = currentProject && currentProject.folder_path ? currentProject.folder_path : '';
+  const cwd = (state && state.cwd) || fallback;
+
+  if (cwd) {
+    prompt.textContent = shortenCwd(cwd);
+    prompt.title = cwd;
+    prompt.classList.add('is-cwd');
+  } else {
+    prompt.textContent = '>';
+    prompt.removeAttribute('title');
+    prompt.classList.remove('is-cwd');
+  }
+}
+
 function createConsoleLine(line) {
   const el = document.createElement('div');
   el.className = 'script-line' + lineClass(line.type);
-  el.textContent = line.text || '\u00a0';
+  appendLinkedText(el, line.text || '\u00a0');
   return el;
 }
 
@@ -349,6 +765,8 @@ function paintConsole() {
   const head = document.getElementById('scriptConsoleHead');
   const body = document.getElementById('scriptConsoleBody');
   if (!head || !body) return;
+
+  paintConsolePrompt();
 
   const script = scriptsCache.find(function(s) { return s.id === selectedScriptId; });
   if (!script) {
@@ -371,7 +789,10 @@ function paintConsole() {
 
   const headHTML = '<div class="script-console-title">' + escapeHTML(script.name) +
     ' <span class="script-status ' + statusClass(state.status) + '">' + statusLabel(state.status) + '</span></div>' +
-    '<div class="script-console-meta">' + escapeHTML(state.shellLabel || shellLabelFor(script)) + exitText + durationText + '</div>';
+    '<div class="script-console-head-right">' +
+    '<div class="script-console-meta">' + escapeHTML(state.shellLabel || shellLabelFor(script)) + exitText + durationText + '</div>' +
+    consoleActionsHTML() +
+    '</div>';
 
   if (consoleView.headHTML !== headHTML) {
     head.innerHTML = headHTML;
@@ -449,6 +870,48 @@ async function reloadScripts() {
     paintConsole();
   } catch (err) {
     showToast(err.message || 'Не удалось обновить скрипты', true);
+  }
+}
+
+// Сверяем статусы с реальными процессами в main-процессе.
+// Нужно, потому что кеш проекта может быть устаревшим после запуска/остановки скрипта.
+async function syncStatusFromServer() {
+  if (!currentProject) return;
+  const projectId = currentProject.id;
+
+  try {
+    const data = await api.getScriptStatus(projectId);
+    if (!currentProject || currentProject.id !== projectId) return;
+
+    const runs = data && Array.isArray(data.runs) ? data.runs : [];
+    const active = new Map();
+    runs.forEach(function(run) {
+      if (run && run.scriptId) active.set(String(run.scriptId), run.runId || null);
+    });
+
+    for (const script of scriptsCache) {
+      const key = String(script.id);
+      const isActive = active.has(key);
+      const runId = isActive ? active.get(key) : null;
+      const state = getState(script.id);
+
+      // Синхронизируем и сам кеш проекта, чтобы следующий рендер не вернул старый статус.
+      script.running = isActive;
+      script.runId = runId;
+
+      if (isActive) {
+        state.status = 'running';
+        state.runId = runId || state.runId;
+      } else if (state.status === 'running') {
+        state.status = 'idle';
+        state.runId = null;
+      }
+    }
+
+    paintList();
+    paintConsole();
+  } catch (e) {
+    // Не удалось получить статус — оставляем локальное состояние.
   }
 }
 
@@ -601,6 +1064,195 @@ async function refreshAfterChange() {
     } catch (e) {}
   }
   await reloadScripts();
+}
+
+function discoveredFilesSummary(data) {
+  const scanned = data && Array.isArray(data.scanned) ? data.scanned : [];
+  const found = scanned
+    .filter(function(item) { return item && item.found; })
+    .map(function(item) { return item.file; });
+  return found.length
+    ? found.join(', ')
+    : 'package.json, Makefile, composer.json, pyproject.toml, Cargo.toml, docker-compose.yml';
+}
+
+function openDiscoverModal(data) {
+  const commands = data && Array.isArray(data.commands) ? data.commands : [];
+  const filesSummary = discoveredFilesSummary(data);
+
+  if (!commands.length) {
+    const body = '<div class="script-import-empty">' +
+      '<div class="script-import-empty-icon">' + svgIcon('search', 'lg') + '</div>' +
+      '<p>Команды не найдены</p>' +
+      '<p class="fp-sub">Проверено: ' + escapeHTML(filesSummary) + '.</p>' +
+      '<p class="fp-sub">Можно добавить скрипт вручную — кнопка «Добавить скрипт».</p>' +
+    '</div>';
+
+    openModal('Поиск команд', body, null, {
+      footer: '<button class="btn btn-secondary modal-close-x" type="button">Закрыть</button>'
+    });
+    return;
+  }
+
+  const groups = new Map();
+  commands.forEach(function(item, index) {
+    const source = item.source || 'Другие источники';
+    if (!groups.has(source)) groups.set(source, []);
+    groups.get(source).push({ item: item, index: index });
+  });
+
+  const duplicates = commands.filter(function(item) { return item.duplicate; }).length;
+  let body = '<p class="script-import-hint">Найдено команд: <strong>' + commands.length + '</strong>' +
+    (duplicates ? ' · уже добавлено: ' + duplicates : '') +
+    '. Отметьте нужные — они появятся в списке скриптов.</p>';
+  body += '<div class="script-import-toolbar">' +
+    '<label class="script-import-all">' +
+      '<input type="checkbox" id="scriptImportAll">' +
+      '<span>Выбрать все</span>' +
+    '</label>' +
+    '<span class="script-import-count" id="scriptImportCount"></span>' +
+  '</div>';
+
+  groups.forEach(function(entries, source) {
+    body += '<div class="script-import-group">';
+    body += '<div class="script-import-group-head">' +
+      '<span class="script-import-group-name">' + escapeHTML(source) + '</span>' +
+      '<span class="script-import-group-count">' + entries.length + '</span>' +
+    '</div>';
+
+    entries.forEach(function(entry) {
+      const item = entry.item;
+      const disabled = item.duplicate ? ' disabled' : '';
+      const checked = item.duplicate ? '' : ' checked';
+
+      body += '<label class="script-import-item' + (item.duplicate ? ' duplicate' : '') + '">' +
+        '<input type="checkbox" class="script-import-check" data-index="' + entry.index + '"' + checked + disabled + '>' +
+        '<span class="script-import-info">' +
+          '<span class="script-import-name">' + escapeHTML(item.name) +
+            (item.duplicate ? '<span class="badge badge-default badge-xs">уже добавлен</span>' : '') +
+          '</span>' +
+          '<span class="script-import-command">' + escapeHTML(item.command) + '</span>' +
+          (item.workdir ? '<span class="script-import-workdir">Папка: ' + escapeHTML(item.workdir) + '</span>' : '') +
+        '</span>' +
+      '</label>';
+    });
+
+    body += '</div>';
+  });
+
+  const footer = '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
+    '<button class="btn btn-primary" id="modalSaveBtn" type="button">Импортировать</button>';
+
+  const overlay = openModal('Автоимпорт команд', body, async function(el) {
+    const selected = Array.from(el.querySelectorAll('.script-import-check:not([disabled])'))
+      .filter(function(input) { return input.checked; })
+      .map(function(input) { return commands[parseInt(input.dataset.index, 10)]; })
+      .filter(Boolean);
+
+    if (!selected.length) {
+      showToast('Выберите хотя бы одну команду', true);
+      return false;
+    }
+
+    const payload = selected.map(function(item) {
+      return {
+        name: item.name,
+        command: item.command,
+        workdir: item.workdir || ''
+      };
+    });
+
+    try {
+      const result = await api.importScripts(currentProject.id, payload);
+      const created = result && Array.isArray(result.scripts) ? result.scripts : [];
+      const skipped = result && typeof result.skipped === 'number' ? result.skipped : 0;
+
+      if (created.length) {
+        store.pendingScriptId = created[0].id;
+      }
+
+      let message = created.length
+        ? 'Добавлено команд: ' + created.length
+        : 'Новые команды не добавлены';
+      if (skipped) message += ' · пропущено: ' + skipped;
+      showToast(message, !created.length);
+
+      await refreshAfterChange();
+      return true;
+    } catch (err) {
+      showToast(err.message || 'Не удалось импортировать команды', true);
+      return false;
+    }
+  }, {
+    size: 'lg',
+    subtitle: 'Файлы: ' + escapeHTML(filesSummary),
+    footer: footer
+  });
+
+  const checks = Array.from(overlay.querySelectorAll('.script-import-check:not([disabled])'));
+  const selectAll = overlay.querySelector('#scriptImportAll');
+  const countEl = overlay.querySelector('#scriptImportCount');
+  const saveBtn = overlay.querySelector('#modalSaveBtn');
+
+  function selectedCount() {
+    return checks.filter(function(input) { return input.checked; }).length;
+  }
+
+  function refreshState() {
+    const count = selectedCount();
+
+    if (countEl) countEl.textContent = 'Выбрано: ' + count;
+    if (saveBtn) {
+      saveBtn.disabled = count === 0;
+      saveBtn.textContent = count ? 'Импортировать (' + count + ')' : 'Импортировать';
+    }
+    if (selectAll) {
+      selectAll.checked = checks.length > 0 && count === checks.length;
+      selectAll.indeterminate = count > 0 && count < checks.length;
+      selectAll.disabled = checks.length === 0;
+    }
+  }
+
+  checks.forEach(function(input) {
+    input.addEventListener('change', refreshState);
+  });
+
+  if (selectAll) {
+    selectAll.addEventListener('change', function() {
+      checks.forEach(function(input) { input.checked = selectAll.checked; });
+      refreshState();
+    });
+  }
+
+  refreshState();
+}
+
+async function discoverScripts() {
+  if (!currentProject) return;
+
+  if (!currentProject.folder_path) {
+    showToast('Сначала выберите папку проекта во вкладке «Файлы»', true);
+    return;
+  }
+
+  const button = document.getElementById('btnDiscoverScripts');
+  const originalHTML = button ? button.innerHTML : '';
+  if (button) {
+    button.disabled = true;
+    button.innerHTML = svgIcon('refresh', 'sm') + ' Ищу команды...';
+  }
+
+  try {
+    const data = await api.discoverScripts(currentProject.id);
+    openDiscoverModal(data);
+  } catch (err) {
+    showToast(err.message || 'Не удалось просканировать папку проекта', true);
+  } finally {
+    if (button && document.body.contains(button)) {
+      button.disabled = false;
+      button.innerHTML = originalHTML;
+    }
+  }
 }
 
 function envToLines(env) {
@@ -774,8 +1426,14 @@ function bindScriptsTab(proj, opts) {
   refreshCallback = opts && opts.refresh ? opts.refresh : refreshCallback;
   ensureScriptEvents();
 
+  const container = document.querySelector('.app-main .container');
+  if (container) container.classList.add('scripts-container');
+
   const addBtn = document.getElementById('btnAddScript');
   if (addBtn) addBtn.addEventListener('click', function() { openScriptModal(null); });
+
+  const discoverBtn = document.getElementById('btnDiscoverScripts');
+  if (discoverBtn) discoverBtn.addEventListener('click', discoverScripts);
 
   const refreshBtn = document.getElementById('btnRefreshScripts');
   if (refreshBtn) refreshBtn.addEventListener('click', function() { reloadScripts(); });
@@ -909,17 +1567,58 @@ function bindScriptsTab(proj, opts) {
     });
   }
 
+  const consoleInput = document.getElementById('scriptConsoleInput');
+  if (consoleInput) {
+    consoleInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runConsoleInput();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        navigateConsoleHistory(-1);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        navigateConsoleHistory(1);
+      } else if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) {
+        e.preventDefault();
+        clearConsoleOutput();
+      } else if (e.ctrlKey && (e.key === 'c' || e.key === 'C') && consoleInput.value) {
+        // Как в терминале: Ctrl+C сбрасывает введённую строку.
+        e.preventDefault();
+        consoleInput.value = '';
+        consoleHistoryIndex = consoleHistory.length;
+      }
+    });
+
+    consoleInput.addEventListener('input', function() {
+      consoleHistoryIndex = consoleHistory.length;
+    });
+  }
+
   const consoleEl = document.getElementById('scriptConsole');
   if (consoleEl) {
     consoleEl.addEventListener('click', function(e) {
-      if (e.target.closest('#btnClearScriptConsole')) {
+      const link = e.target.closest('.script-link');
+      if (link) {
+        e.preventDefault();
+        e.stopPropagation();
+        openScriptLink(link.dataset.url || link.getAttribute('href'));
+        return;
+      }
+
+      if (e.target.closest('#btnResetScriptConsole')) {
         if (!selectedScriptId) return;
-        const state = getState(selectedScriptId);
-        state.lines = [];
-        state.pushed = 0;
-        state.generation += 1;
-        state.partial = { stdout: '', stderr: '' };
-        paintConsole();
+        api.resetConsoleTerminal(currentProject.id, selectedScriptId).then(function() {
+          const state = getState(selectedScriptId);
+          state.terminalActive = false;
+          state.terminalRunId = null;
+          state.cwd = '';
+          paintConsole();
+        }).catch(function(err) {
+          showToast(err.message || 'Не удалось перезапустить терминал', true);
+        });
+      } else if (e.target.closest('#btnClearScriptConsole')) {
+        clearConsoleOutput();
       } else if (e.target.closest('#btnCopyScriptConsole')) {
         if (!selectedScriptId) return;
         const state = getState(selectedScriptId);
@@ -933,16 +1632,25 @@ function bindScriptsTab(proj, opts) {
         } else {
           showToast('Не удалось скопировать', true);
         }
+      } else if (!e.target.closest('button') && (e.target.closest('#scriptConsoleBody') || e.target.closest('.script-console-foot'))) {
+        // Клик по выводу ставит курсор в строку терминала (если текст не выделяют).
+        const selection = window.getSelection ? String(window.getSelection()) : '';
+        if (!selection) focusConsoleInput();
       }
     });
   }
 
   paintList();
   paintConsole();
+  syncStatusFromServer();
+
+  ensureFitEvents();
+  scheduleFitScriptsSection(true);
 }
 
 function maybeAutostart(proj) {
   if (!proj || !proj.id || !proj.folder_path) return;
+  if (proj.status === 'archive') return;
   if (!Array.isArray(proj.scripts) || !proj.scripts.some(function(s) { return s.auto_start; })) return;
 
   api.autostartScripts(proj.id).then(function(result) {

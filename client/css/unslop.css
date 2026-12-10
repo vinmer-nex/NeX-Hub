@@ -1,0 +1,856 @@
+/* ============================================================
+   NeX Hub — “night workbench” skin
+   ------------------------------------------------------------
+   Visual-only override layer, loaded after styles.css.
+   No control sizes, paddings, margins, grids or layout rules live
+   here on purpose: geometry stays owned by styles.css.
+   ============================================================ */
+
+/* ----------------------------- Fonts ----------------------------- */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/fonts/geist-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/fonts/geist-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/geist-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 400 500;
+  font-display: swap;
+  src: url('/fonts/geist-mono-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+/* ----------------------------- Tokens ----------------------------- */
+:root {
+  --font-mono: 'Geist Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
+
+  --bg: #f2f0ea;
+  --bg-secondary: #eae7df;
+  --bg-tertiary: #eae7df;
+  --card-bg: #fbfaf6;
+  --card-bg-solid: #fbfaf6;
+  --surface: #fbfaf6;
+  --surface-2: #f5f3ed;
+  --surface-3: #eae7df;
+  --sidebar-bg: #ece9e1;
+
+  --text: #232220;
+  --text-secondary: #5d5a53;
+  --text-tertiary: #858177;
+
+  --accent: #a45f2c;
+  --accent-hover: #81461f;
+  --accent-light: rgba(164, 95, 44, .10);
+
+  --primary: #232220;
+  --primary-ink: #f6f4ee;
+  --primary-hover: #38352f;
+
+  --red: #a84a3b;
+  --red-hover: #8e3d30;
+  --red-light: rgba(168, 74, 59, .09);
+  --green: #4f7a57;
+  --green-light: rgba(79, 122, 87, .10);
+  --orange: #8f6a2f;
+  --orange-light: rgba(143, 106, 47, .10);
+  --yellow: #82702f;
+  --yellow-light: rgba(130, 112, 47, .11);
+  --purple: #6b6a86;
+  --purple-light: rgba(107, 106, 134, .10);
+  --teal: #4d7a72;
+  --teal-light: rgba(77, 122, 114, .10);
+  --pink: #9a5b6b;
+  --pink-light: rgba(154, 91, 107, .09);
+
+  --border: rgba(35, 33, 27, .12);
+  --border-strong: rgba(35, 33, 27, .22);
+
+  --shadow-xs: 0 1px 2px rgba(35, 33, 27, .05);
+  --shadow-sm: 0 1px 2px rgba(35, 33, 27, .05);
+  --shadow: 0 4px 14px rgba(35, 33, 27, .07);
+  --shadow-md: 0 8px 24px rgba(35, 33, 27, .09);
+  --shadow-lg: 0 24px 56px rgba(35, 33, 27, .16);
+
+  --p0: #a84a3b;
+  --p1: #8f6a2f;
+  --p2: #4f6b8c;
+  --p3: #6f6b64;
+  --p4: #858177;
+
+  --mindmap-bg: #f5f3ed;
+  --mindmap-node: #fbfaf6;
+  --mindmap-line: rgba(35, 33, 27, .20);
+}
+
+.dark-theme {
+  --bg: #0b0b0c;
+  --bg-secondary: #101011;
+  --bg-tertiary: #202022;
+  --card-bg: #131314;
+  --card-bg-solid: #131314;
+  --surface: #131314;
+  --surface-2: #18181a;
+  --surface-3: #202022;
+  --sidebar-bg: #0d0d0e;
+
+  --text: #ecebe5;
+  --text-secondary: #a09e96;
+  --text-tertiary: #6d6b64;
+
+  --accent: #d59a63;
+  --accent-hover: #e0ad7d;
+  --accent-light: rgba(213, 154, 99, .12);
+
+  --primary: #e8e5de;
+  --primary-ink: #141311;
+  --primary-hover: #f2efe7;
+
+  --red: #cd7767;
+  --red-hover: #dd8b7c;
+  --red-light: rgba(205, 119, 103, .11);
+  --green: #7fa385;
+  --green-light: rgba(127, 163, 133, .12);
+  --orange: #b3a05f;
+  --orange-light: rgba(179, 160, 95, .12);
+  --yellow: #b3a05f;
+  --yellow-light: rgba(179, 160, 95, .12);
+  --purple: #8b87a3;
+  --purple-light: rgba(139, 135, 163, .12);
+  --teal: #6f9a93;
+  --teal-light: rgba(111, 154, 147, .12);
+  --pink: #b07a86;
+  --pink-light: rgba(176, 122, 134, .12);
+
+  --border: rgba(236, 234, 226, .09);
+  --border-strong: rgba(236, 234, 226, .17);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow: 0 4px 14px rgba(0, 0, 0, .40);
+  --shadow-md: 0 8px 26px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, .60);
+
+  --p0: #cd7767;
+  --p1: #b3a05f;
+  --p2: #7b91ad;
+  --p3: #a09e96;
+  --p4: #6d6b64;
+
+  --mindmap-bg: #18181a;
+  --mindmap-node: #202022;
+  --mindmap-line: rgba(236, 234, 226, .18);
+}
+
+/* ----------------------------- Base ----------------------------- */
+body {
+  letter-spacing: 0;
+  background: var(--bg);
+}
+
+/* Flat chrome: no ambient accent wash. */
+body::before { display: none; }
+
+::selection { background: var(--accent-light); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--surface-3); border: 3px solid transparent; background-clip: content-box; border-radius: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ------------------------- Typography ------------------------- */
+.folder-view-title,
+.page-title,
+h2.page-title,
+.dash-title,
+.cal-title,
+.card-info h3,
+.kb-title,
+.kb-lane-head,
+.kb-colhead h3,
+.detail-info h1,
+.modal-header h2,
+.empty-state h2,
+.empty-state-text-lg,
+.section-title,
+.note-title,
+.user-name,
+.folder-picker-project-name,
+.folder-check-name,
+.runtime-project,
+.profile-menu-item,
+.form-label,
+.opt-field-label,
+.kb-peek-titles h2,
+.template-card strong,
+.attach-preview-title,
+.dash-deadline-name {
+  font-weight: 500;
+  letter-spacing: -.01em;
+}
+
+.stat-value,
+.dash-storage-value,
+.dash-donut-num,
+.cal-stat-v {
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+
+.note-body strong,
+.note-body .md-h,
+.dash-feed-text b,
+.dash-stack-legend b,
+.dash-legend-val {
+  font-weight: 600;
+}
+
+/* Calmer numerals and small UI labels that were extra-bold. */
+.dash-bar-count,
+.dash-bar-val,
+.tag-count,
+.kb-count,
+.kb-due,
+.kb-stale,
+.kb-logo,
+.kb-peek-logo,
+.kb-kpi b,
+.cal-side-title,
+.cal-up-day,
+.cal-cd,
+.cal-wk,
+.cal-dow,
+.cal-day-num,
+.cal-ev-more,
+.cal-ag-date,
+.cal-tl-namecol,
+.cal-tl-mo,
+.cal-pop-h,
+.cal-drawer-day,
+.cal-empty-title,
+.dash-empty-title,
+.trash-head-title,
+.note-editor h2 {
+  font-weight: 500;
+}
+
+/* Labels were uppercase + tracked; keep them quiet and sentence-case. */
+.nav-label,
+.runtime-head,
+.tags-bar-label,
+.cal-up-dow,
+.cal-filters-label,
+.cal-dow,
+.cal-tl-today::after,
+.kb-panel h4,
+.kb-peek-sec h5,
+.kb-group-label,
+.note-links-label,
+.picker-category-label,
+.opt-field-label,
+.tl-day-label,
+.mm-preview-files-label,
+.hotkeys-group-title,
+.modal-section-label,
+.fp-nav-title {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Mono metadata (numbers, dates, counters, tags). */
+.nav-item .count,
+.runtime-count,
+.runtime-project-count,
+.runtime-script-time,
+.dash-legend-val,
+.dash-legend-pct,
+.dash-bar-count,
+.dash-bar-val,
+.dash-bar-label,
+.dash-feed-time,
+.dash-deadline-when,
+.dash-deadline-meta,
+.dash-donut-cap,
+.dash-storage-sub,
+.kb-count,
+.kb-colfoot,
+.kb-due,
+.kb-tag,
+.kb-meta,
+.kb-stale,
+.note-time,
+.card-created,
+.tag-count,
+.folder-check-meta,
+.cal-cd,
+.cal-up-day {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+/* ------------------------- Sidebar / nav ------------------------- */
+.sidebar { background: var(--sidebar-bg); }
+
+.nav-item { position: relative; font-weight: 400; }
+.nav-item:hover { background: var(--surface-2); }
+.nav-item.active {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 500;
+}
+.nav-item.active .icon-svg { color: var(--text-secondary); }
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--accent);
+  border-radius: 0 2px 2px 0;
+}
+
+.runtime-head:hover,
+.nav-add:hover,
+.sidebar-toggle:hover,
+.user-card:hover,
+.profile-menu-item:hover { background: var(--surface-2); }
+
+/* Кнопка сворачивания по высоте совпадает с «Создать проект». */
+.sidebar:not(.collapsed) .sidebar-actions .sidebar-toggle {
+  height: auto;
+  align-self: stretch;
+}
+
+.nav-item .count,
+.runtime-count {
+  background: var(--surface-3);
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.nav-item.active .count {
+  background: var(--surface-3);
+  color: var(--text-secondary);
+}
+
+.nav-folder-empty:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.folder-item.drop-target {
+  background: var(--accent-light);
+  color: var(--accent);
+  outline-color: var(--accent);
+}
+
+/* User avatar: flat tile, mono initial (no gradient). */
+.avatar {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+/* Project avatar placeholders (flat tinted tile, no gradient). */
+.avatar-initial {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Profile footer as a rounded card. */
+.sidebar-foot { border-top-color: transparent; }
+.user-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.user-card:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+
+/* ----------------------------- Buttons ----------------------------- */
+.btn {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-ink);
+  box-shadow: none;
+}
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-secondary {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.btn-secondary:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+.btn-tertiary:hover { background: var(--surface-2); }
+.btn-danger {
+  background: transparent;
+  color: var(--red);
+}
+.btn-danger:hover {
+  background: var(--red-light);
+  color: var(--red);
+}
+.btn-icon {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.btn-icon:hover { background: var(--surface-2); }
+/* Icon buttons that are also primary must keep the solid ink fill
+   (run/play controls in the scripts tab). */
+.btn-icon.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+}
+.btn-icon.btn-primary:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+}
+.btn-icon.btn-primary .icon-svg {
+  color: var(--primary-ink);
+  fill: currentColor;
+}
+
+/* ------------------------- Inputs / search ------------------------- */
+.form-input,
+.form-textarea,
+.form-select,
+.search-input,
+.notes-search,
+.notes-sort,
+.cal-search-input {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.form-input:focus,
+.form-textarea:focus,
+.form-select:focus,
+.search-input:focus,
+.notes-search:focus,
+.cal-search-input:focus {
+  border-color: var(--accent);
+  box-shadow: none;
+  outline: none;
+  background: var(--surface);
+}
+
+/* Login account rows are inline-styled: quiet them to surface wells. */
+.account-row {
+  background: var(--surface-2) !important;
+  border-color: var(--border) !important;
+}
+.account-row:hover {
+  background: var(--surface-3) !important;
+  border-color: var(--border-strong) !important;
+}
+.account-row:active { background: var(--surface-3) !important; }
+
+input[type="checkbox"],
+input[type="radio"] { accent-color: var(--accent); }
+
+/* ----------------------------- Chips ----------------------------- */
+.badge {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-secondary);
+  font-weight: 400;
+  border-radius: 4px;
+}
+.badge-default { background: var(--surface-2); color: var(--text-secondary); }
+.badge-accent { background: var(--accent-light); color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent); }
+.badge-success { background: var(--green-light); color: var(--green); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 24%, transparent); }
+.badge-danger { background: var(--red-light); color: var(--red); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 24%, transparent); }
+.badge-warning { background: var(--orange-light); color: var(--orange); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 24%, transparent); }
+
+.priority-badge {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
+}
+
+.tag-chip,
+.kb-chip,
+.cal-fchip,
+.cal-seg,
+.detail-tab,
+.kb-seg {
+  border-radius: var(--radius-xs);
+}
+.kb-chip { background: var(--surface); font-weight: 400; }
+.kb-chip.active {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+.tag-chip.active { background: var(--surface-2); border-color: var(--border-strong); }
+
+/* ------------------------- Cards / panels ------------------------- */
+.project-card,
+.stat-card,
+.kanban-card,
+.template-card,
+.folder-view-head,
+.detail-header,
+.notes-section,
+.cal-stat,
+.cal-side,
+.kb-panel,
+.dash-empty {
+  box-shadow: none;
+}
+
+.project-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: none;
+}
+/* В растянутых по высоте карточках метаданные прижимаются к низу. */
+.project-card .card-meta { margin-top: auto; }
+/* Дата создания: стабильный абсолютный формат в стиле метаданных. */
+.card-created {
+  margin-left: auto;
+  flex: none;
+  align-self: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: .02em;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+/* Кастомная подсказка: отдельный слой, чтобы её не обрезали контейнеры. */
+.hover-tooltip {
+  position: fixed;
+  z-index: 900;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--text);
+  color: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(3px);
+  transition: opacity .12s ease, transform .12s ease;
+}
+body.dark-theme .hover-tooltip {
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.hover-tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity .12s ease 150ms, transform .12s ease 150ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hover-tooltip,
+  .hover-tooltip.visible { transition: none; }
+}
+.stat-card.stat-click:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: none;
+}
+.kanban-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  box-shadow: none;
+  transform: none;
+}
+.template-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: none;
+}
+
+.card-color-bar { opacity: .85; }
+.card-logo,
+.detail-logo,
+.kb-logo {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.empty-icon {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.search-highlight {
+  background: var(--accent-light);
+  color: var(--text);
+}
+
+/* ----------------------------- Dashboard ----------------------------- */
+.stat-card h3 { font-weight: 500; }
+.stat-card.stat-danger { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+
+/* Colored icon chips become quiet neutral tiles. */
+.dash-stat-ic.tone-accent,
+.dash-stat-ic.tone-green,
+.dash-stat-ic.tone-red,
+.dash-stat-ic.tone-purple,
+.cal-stat-ic.accent,
+.cal-stat-ic.red,
+.cal-stat-ic.green,
+.cal-stat-ic.orange,
+.dash-feed-dot,
+.dash-feed-dot.green,
+.dash-feed-dot.orange,
+.dash-feed-dot.purple,
+.dash-feed-dot.red,
+.trash-head-icon,
+.archive-head-icon {
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+}
+
+.dash-feed-dot { border-radius: var(--radius-xs); }
+
+.dash-deadline-ic {
+  background: var(--surface-3);
+  color: var(--text-secondary);
+}
+.dash-deadline.overdue .dash-deadline-ic { background: var(--red-light); color: var(--red); }
+.dash-deadline.soon .dash-deadline-ic { background: var(--orange-light); color: var(--orange); }
+
+.dash-deadline-when {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-secondary);
+  font-weight: 500;
+  border-radius: var(--radius-xs);
+}
+.dash-deadline.overdue .dash-deadline-when {
+  background: transparent;
+  color: var(--red);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 38%, transparent);
+}
+.dash-deadline.soon .dash-deadline-when {
+  background: transparent;
+  color: var(--orange);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--orange) 38%, transparent);
+}
+
+.dash-bar-shape,
+.mini-bar-fill,
+.dash-bar-fill,
+.kb-bar i {
+  border-radius: 2px;
+}
+.dash-bar-shape { background: var(--accent); }
+
+.dash-stack > span,
+.dash-stack { border-radius: 2px; }
+
+/* ----------------------------- Project list ----------------------------- */
+.card-info h3 { font-weight: 500; }
+.project-card.favorite { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.card-pin { color: var(--accent); }
+.card-pin .icon-svg { filter: none; }
+
+/* ----------------------------- Kanban ----------------------------- */
+.kanban-column {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.kanban-column.collapsed { background: var(--surface-2); }
+
+.kb-colhead h3 { font-weight: 500; }
+.kb-col-dot { border-radius: 1px; }
+.kb-count {
+  background: transparent;
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.kb-add {
+  font-weight: 400;
+  background: transparent;
+}
+.kb-add:hover {
+  background: transparent;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.kb-card-title { font-weight: 500; }
+.kb-tag,
+.kb-due,
+.kb-stale {
+  border-radius: 4px;
+  font-weight: 400;
+}
+.kb-due { box-shadow: inset 0 0 0 1px var(--border); background: transparent; }
+.kb-due.soon { background: var(--orange-light); color: var(--orange); box-shadow: none; }
+.kb-due.today { background: var(--accent-light); color: var(--accent); box-shadow: none; }
+.kb-due.over { background: var(--red-light); color: var(--red); box-shadow: none; }
+.kb-tag,
+.kb-stale { background: var(--surface-2); }
+.kb-prog-lbl { font-weight: 400; }
+.kb-star:hover { background: var(--surface-2); }
+.kb-rail { opacity: .85; }
+
+.kb-peek-logo {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.kb-peek-sec h5 { font-weight: 500; }
+.kb-peek-close:hover { background: var(--surface-2); }
+
+/* ----------------------------- Detail / notes ----------------------------- */
+.detail-info h1 { font-weight: 500; }
+.detail-tab { font-weight: 400; }
+.detail-tab.active { color: var(--text); font-weight: 500; }
+.detail-tab-indicator { border-radius: 0; }
+
+.note-card { background: var(--surface-2); }
+.note-body code { font-family: var(--font-mono); }
+.note-time { color: var(--text-tertiary); }
+
+/* ----------------------------- Calendar ----------------------------- */
+.cal-seg { background: var(--surface-2); }
+.cal-seg button.on { box-shadow: none; background: var(--surface); }
+.cal-day.today .cal-day-num { color: var(--primary-ink); }
+.cal-up-date { background: var(--surface-2); }
+.cal-day-add { color: var(--accent); }
+
+/* ----------------------------- Overlays ----------------------------- */
+.modal-overlay { background: rgba(20, 19, 17, .42); }
+.modal-overlay-nested { background: rgba(20, 19, 17, .28); }
+.dark-theme .modal-overlay { background: rgba(0, 0, 0, .52); }
+.modal-header h2 { font-weight: 500; letter-spacing: -.015em; }
+
+.context-menu,
+.profile-menu { box-shadow: var(--shadow-md); }
+
+.toast { box-shadow: var(--shadow-md); }
+
+/* ----------------------------- Settings ----------------------------- */
+.accent-swatch {
+  border-radius: var(--radius-xs);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12);
+}
+.accent-swatch:hover { transform: none; }
+.accent-swatch.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface-3), inset 0 0 0 1px rgba(255, 255, 255, .35);
+}
+/* Свой цвет: пунктирный кубик с карандашом, пока цвет не выбран. */
+.accent-swatch-custom {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+  box-shadow: none;
+  color: var(--text-tertiary);
+}
+.accent-swatch-custom:hover {
+  color: var(--text);
+  border-color: var(--text-tertiary);
+  background: var(--surface-2);
+}
+.accent-swatch-custom[data-filled] {
+  border-style: solid;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12);
+}
+.accent-swatch-custom .icon-svg { width: 16px; height: 16px; }
+.accent-swatch-custom[data-filled][data-ink="light"] { color: #fff; }
+.accent-swatch-custom[data-filled][data-ink="dark"] { color: #17161a; }
+.accent-swatch-custom.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface-3), inset 0 0 0 1px rgba(255, 255, 255, .35);
+}
+/* Ячейка своего цвета: input привязан к кубику, поэтому палитра открывается под ним. */
+.accent-cell-custom {
+  position: relative;
+  height: 40px;
+}
+.accent-cell-custom .accent-swatch-custom {
+  width: 100%;
+  height: 100%;
+}
+.accent-cell-custom .accent-color-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.opt-chip { font-weight: 400; }
+.opt-chip.active { font-weight: 500; }
+.theme-preview { border-radius: var(--radius-sm); }
+
+/* Warm miniatures instead of the old cool-grey ones. */
+.theme-preview-light { background: #f2f0ea; }
+.theme-preview-light .tp-side { background: #ece9e1; }
+.theme-preview-light .tp-line { background: #d9d4c8; }
+.theme-preview-dark { background: #0b0b0c; }
+.theme-preview-dark .tp-side { background: #0d0d0e; }
+.theme-preview-dark .tp-line { background: #2a2a2b; }
+.theme-preview-system {
+  background: linear-gradient(135deg, #f2f0ea 0 50%, #0b0b0c 50% 100%);
+}
+.theme-preview-system .tp-side {
+  background: linear-gradient(135deg, #ece9e1 0 50%, #0d0d0e 50% 100%);
+}
+.theme-preview-system .tp-line {
+  background: linear-gradient(90deg, #d9d4c8 0 50%, #2a2a2b 50% 100%);
+}
+.checklist-color-swatch:hover,
+.color-option:hover { transform: none; }
+
+.selection-bar { box-shadow: var(--shadow); }
+.selection-badge { font-family: var(--font-mono); font-weight: 500; }
+
+.field-hint,
+.form-hint { font-weight: 400; }
+
+.sidebar-tooltip { font-weight: 500; }

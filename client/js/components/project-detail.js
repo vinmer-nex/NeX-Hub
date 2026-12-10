@@ -2,12 +2,16 @@ import store from '../store.js';
 import api from '../api.js';
 import CONFIG from '../config.js';
 import { svgIcon, escapeHTML, formatDate, showToast, projectAvatar } from '../utils/dom.js';
-import { highlightText, renderMarkdown } from '../utils/format.js';
+import { highlightText, renderMarkdown, clearSearchHighlights, highlightSearchInElement } from '../utils/format.js';
+import { openExternalLink } from '../utils/links.js';
 import { highlightCode } from '../utils/highlight.js';
+import { fileIcon } from '../utils/file-icons.js';
 import { parseMindmapFiles, hasUploadFile, hasPathFile, toggleUploadFile, togglePathFile } from '../utils/mindmap-files.js';
 import { renderAttachmentChips, parseAttachments } from './attachments.js';
 import { refsChipsHTML, bindRefsNavigation } from './entity-refs.js';
 import { renderScriptsTab, bindScriptsTab, maybeAutostart } from './scripts.js';
+import { PROJECT_TABS, getVisibleProjectTabs } from '../appearance.js';
+import { isProjectPinned, isProjectFavorite, isFolderView, setProjectPinned, setProjectFavorite } from '../utils/pins.js';
 
 let currentProjectData = null;
 export function clearDetailCache() {
@@ -18,8 +22,54 @@ let notesView = { search: '', sort: 'new', tags: [] };
 let notesViewProjectId = null;
 let checklistView = { search: '', category: 'all', hideDone: false, collapsed: {} };
 let checklistViewProjectId = null;
+let tabIndicatorState = null;
+let tabIndicatorProjectId = null;
 
 const CHECKLIST_COLLAPSED_KEY = 'nexhub.checklistCollapsed';
+const SUBTASK_COLLAPSED_PREFIX = 'sub:';
+const PROJECT_TABS_KEY = 'nexhub.projectTabs';
+const FILES_TREE_WIDTH_KEY = 'nexhub.filesTreeWidth';
+const FILES_TREE_MIN_WIDTH = 150;
+const FILES_PREVIEW_MIN_WIDTH = 240;
+const FILES_WATCH_INTERVAL = 2000;
+const FILES_LAST_FILE_PREFIX = 'nexhub.filesLastFile.';
+const FILE_ROW_HEIGHT = 26;
+const FILE_TREE_OVERSCAN = 8;
+
+let filesWatch = { timer: null, projectId: null, busy: false };
+
+// Плоская модель дерева файлов + виртуальный список.
+// В DOM держим только видимые строки, состояние раскрытия живёт здесь.
+let fileTreeState = newFileTreeState(null, '', null);
+
+let projectTabsCache = null;
+
+function getProjectTabsMap() {
+  if (projectTabsCache) return projectTabsCache;
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROJECT_TABS_KEY) || '{}');
+    projectTabsCache = (saved && typeof saved === 'object' && !Array.isArray(saved)) ? saved : {};
+  } catch (e) {
+    projectTabsCache = {};
+  }
+  return projectTabsCache;
+}
+
+function loadProjectTab(projectId) {
+  if (!projectId) return '';
+  const tab = getProjectTabsMap()[projectId];
+  return typeof tab === 'string' ? tab : '';
+}
+
+function saveProjectTab(projectId, tab) {
+  if (!projectId || !tab) return;
+  const map = getProjectTabsMap();
+  if (map[projectId] === tab) return;
+  map[projectId] = tab;
+  try {
+    localStorage.setItem(PROJECT_TABS_KEY, JSON.stringify(map));
+  } catch (e) { /* localStorage может быть недоступен */ }
+}
 
 function loadChecklistCollapsed(projectId) {
   try {
@@ -39,6 +89,29 @@ function saveChecklistCollapsed(projectId) {
   } catch (e) {}
 }
 
+function subtaskCollapseKey(itemId) {
+  return SUBTASK_COLLAPSED_PREFIX + itemId;
+}
+
+function isSubtasksCollapsed(itemId) {
+  return !!checklistView.collapsed[subtaskCollapseKey(itemId)];
+}
+
+function loadFilesTreeWidth() {
+  try {
+    const value = parseFloat(localStorage.getItem(FILES_TREE_WIDTH_KEY));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveFilesTreeWidth(value) {
+  try {
+    localStorage.setItem(FILES_TREE_WIDTH_KEY, String(Math.round(value)));
+  } catch (e) {}
+}
+
 const TAG_COLORS = ['#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#bf5af2', '#40c8e0', '#ffd60a', '#64d2ff'];
 function tagColor(label) {
   let h = 0;
@@ -54,7 +127,13 @@ export async function renderProjectDetail() {
     return '';
   }
 
-  if (!currentProjectData || currentProjectData.id !== store.currentProjectId) {
+  const isNewProject = !currentProjectData || currentProjectData.id !== store.currentProjectId;
+  // Вкладка, открытая программно (например, «Скрипты» из сайдбара),
+  // важнее запомненной для проекта.
+  const explicitTab = store.pendingDetailTab;
+  store.pendingDetailTab = null;
+
+  if (isNewProject) {
     try {
       const data = await api.getProject(store.currentProjectId);
       currentProjectData = data.project;
@@ -68,6 +147,13 @@ export async function renderProjectDetail() {
   }
 
   const proj = currentProjectData;
+
+  if (explicitTab) {
+    store.currentDetailTab = explicitTab;
+  } else if (isNewProject) {
+    store.currentDetailTab = loadProjectTab(proj.id) || 'notes';
+  }
+
   if (notesViewProjectId !== proj.id) {
     notesViewProjectId = proj.id;
     notesView = { search: '', sort: 'new', tags: [] };
@@ -76,7 +162,34 @@ export async function renderProjectDetail() {
     checklistViewProjectId = proj.id;
     checklistView = { search: '', category: 'all', hideDone: false, collapsed: loadChecklistCollapsed(proj.id) };
   }
+  if (tabIndicatorProjectId !== proj.id) {
+    tabIndicatorProjectId = proj.id;
+    tabIndicatorState = null;
+  }
   const over = proj.deadline && new Date(proj.deadline) < new Date();
+  const pinned = isProjectPinned(proj);
+  const favorite = isProjectFavorite(proj);
+  const inFolder = isFolderView();
+
+  // Скрытые в настройках вкладки не рендерим. Если текущая вкладка скрыта,
+  // открываем первую доступную, чтобы экран проекта не остался пустым.
+  const visibleTabs = getVisibleProjectTabs();
+  if (visibleTabs.indexOf(store.currentDetailTab) === -1) {
+    store.currentDetailTab = visibleTabs[0] || 'notes';
+  }
+  saveProjectTab(proj.id, store.currentDetailTab);
+  const tabsHTML = PROJECT_TABS
+    .filter(function(tab) { return visibleTabs.indexOf(tab.id) !== -1; })
+    .map(function(tab) {
+      return `<button class="detail-tab ${store.currentDetailTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">${svgIcon(tab.icon, 'sm')} ${tab.short || tab.label}</button>`;
+    })
+    .join('\n      ');
+
+  // Стартовую позицию полоски берём из прошлого рендера, чтобы при
+  // переключении вкладок она не мигала, а плавно ехала из старого места.
+  const indicatorStyle = tabIndicatorState
+    ? ` style="width:${tabIndicatorState.width}px;transform:translateX(${tabIndicatorState.left}px)"`
+    : '';
 
   let html = `
     <button class="detail-back" id="btnGoBack">
@@ -93,8 +206,8 @@ export async function renderProjectDetail() {
         <div class="detail-meta-row">
           <span class="badge badge-default">${CONFIG.STATUS_LABELS[proj.status] || proj.status}</span>
           ${proj.priority ? `<span class="priority-badge priority-${proj.priority}">${proj.priority.toUpperCase()}</span>` : ''}
-          ${proj.favorite ? `<span class="badge" style="background:var(--yellow-light);color:var(--yellow)">⭐ Избранное</span>` : ''}
-          ${proj.pinned ? `<span class="badge badge-accent">${svgIcon('pin-filled', 'sm')} Закреплён</span>` : ''}
+          ${favorite ? `<span class="badge" style="background:var(--yellow-light);color:var(--yellow)">${svgIcon('star-filled', 'sm')} Избранное</span>` : ''}
+          ${pinned ? `<span class="badge badge-accent">${svgIcon('pin-filled', 'sm')} Закреплён${inFolder ? ' в папке' : ''}</span>` : ''}
           ${proj.deadline ? `<span class="badge ${over ? 'badge-danger' : 'badge-accent'}">${svgIcon('clock', 'sm')} ${formatDate(proj.deadline)}</span>` : ''}
           ${proj.start_date ? `<span class="badge badge-default">Старт: ${formatDate(proj.start_date)}</span>` : ''}
           ${proj.estimated_hours ? `<span class="badge badge-default">⏱ ${proj.estimated_hours}ч</span>` : ''}
@@ -105,12 +218,16 @@ export async function renderProjectDetail() {
             ${svgIcon('edit', 'sm')} Редактировать
           </button>
           <button class="btn btn-sm btn-tertiary" id="btnToggleFavorite">
-            ${svgIcon(proj.favorite ? 'star-filled' : 'star', 'sm')} 
-            ${proj.favorite ? 'В избранном' : 'В избранное'}
+            ${svgIcon(favorite ? 'star-filled' : 'star', 'sm')} 
+            ${favorite ? (inFolder ? 'В избранном в папке' : 'В избранном') : (inFolder ? 'В избранное в папке' : 'В избранное')}
           </button>
           <button class="btn btn-sm btn-tertiary" id="btnTogglePin">
-            ${svgIcon(proj.pinned ? 'pin-filled' : 'pin', 'sm')} 
-            ${proj.pinned ? 'Открепить' : 'Закрепить'}
+            ${svgIcon(pinned ? 'pin-filled' : 'pin', 'sm')} 
+            ${pinned ? (inFolder ? 'Открепить в папке' : 'Открепить') : (inFolder ? 'Закрепить в папке' : 'Закрепить')}
+          </button>
+          <button class="btn btn-sm btn-tertiary" id="btnToggleArchive">
+            ${svgIcon('archive', 'sm')}
+            ${proj.status === 'archive' ? 'Вернуть из архива' : 'В архив'}
           </button>
           <button class="btn btn-sm btn-danger" id="btnDeleteProject">
             ${svgIcon('trash', 'sm')} В корзину
@@ -120,16 +237,8 @@ export async function renderProjectDetail() {
     </div>
 
     <div class="detail-tabs">
-      <button class="detail-tab ${store.currentDetailTab === 'notes' ? 'active' : ''}" data-tab="notes">${svgIcon('note', 'sm')} Заметки</button>
-      <button class="detail-tab ${store.currentDetailTab === 'checklist' ? 'active' : ''}" data-tab="checklist">${svgIcon('check', 'sm')} Чеклист</button>
-      <button class="detail-tab ${store.currentDetailTab === 'milestones' ? 'active' : ''}" data-tab="milestones">${svgIcon('flag', 'sm')} Вехи</button>
-      <button class="detail-tab ${store.currentDetailTab === 'versions' ? 'active' : ''}" data-tab="versions">${svgIcon('git-branch', 'sm')} Версии</button>
-      <button class="detail-tab ${store.currentDetailTab === 'photos' ? 'active' : ''}" data-tab="photos">${svgIcon('image', 'sm')} Фото</button>
-      <button class="detail-tab ${store.currentDetailTab === 'comments' ? 'active' : ''}" data-tab="comments">${svgIcon('message-square', 'sm')} Комм.</button>
-      <button class="detail-tab ${store.currentDetailTab === 'mindmap' ? 'active' : ''}" data-tab="mindmap">${svgIcon('mindmap', 'sm')} Mind Map</button>
-      <button class="detail-tab ${store.currentDetailTab === 'activity' ? 'active' : ''}" data-tab="activity">${svgIcon('activity', 'sm')} Лог</button>
-      <button class="detail-tab ${store.currentDetailTab === 'files' ? 'active' : ''}" data-tab="files">${svgIcon('folder', 'sm')} Файлы</button>
-      <button class="detail-tab ${store.currentDetailTab === 'scripts' ? 'active' : ''}" data-tab="scripts">${svgIcon('terminal', 'sm')} Скрипты</button>
+      <span class="detail-tab-indicator"${indicatorStyle} aria-hidden="true"></span>
+      ${tabsHTML}
     </div>
   `;
 
@@ -154,7 +263,7 @@ function renderTabContent(proj) {
     case 'photos': return renderPhotosTab(proj);
     case 'comments': return renderCommentsTab(proj);
     case 'mindmap': return renderMindMapTab(proj);
-    case 'activity': return renderActivityShell();
+    case 'activity': return renderActivityShell(activityCache.get(proj.id) || null);
     case 'files': return renderFilesTab(proj);
     case 'scripts': return renderScriptsTab(proj);
     default: return '';
@@ -184,7 +293,7 @@ function renderMindMapTab(proj) {
     rootLinksLabel = 'Связи скрыты';
   }
 
-  return '<div class="notes-section">' +
+  return '<div class="notes-section mindmap-section" id="mindmapSection">' +
     '<div class="section-header">' +
       '<span class="section-title">' + svgIcon('mindmap') + ' Mind Map</span>' +
       '<div style="display:flex;gap:8px">' +
@@ -192,8 +301,103 @@ function renderMindMapTab(proj) {
         '<button class="btn btn-sm btn-secondary" onclick="window._refreshMindMap()">Обновить</button>' +
       '</div>' +
     '</div>' +
-    '<div id="' + containerId + '">' + mindmapHTML + '</div>' +
+    '<div id="' + containerId + '" class="mindmap-host">' + mindmapHTML + '</div>' +
   '</div>';
+}
+
+// Блок Mind Map фиксируем по высоте окна: страница не прокручивается,
+// полотно карты занимает всё оставшееся место под шапкой секции.
+var mindmapFitTimers = [];
+var mindmapFitBound = false;
+var mindmapFitObserver = null;
+
+function clearMindmapFitTimers() {
+  mindmapFitTimers.forEach(function(timer) { clearTimeout(timer); });
+  mindmapFitTimers = [];
+}
+
+function fitMindmapSection() {
+  var section = document.getElementById('mindmapSection');
+  if (!section) return;
+
+  var rect = section.getBoundingClientRect();
+  if (!rect.width) return;
+
+  var container = section.closest ? section.closest('.container') : null;
+  // Гасим нижние отступы страницы, иначе под блоком остаётся пустая полоса.
+  if (container) container.style.paddingBottom = '0px';
+  var mainEl = section.closest ? section.closest('.app-main') : null;
+  if (mainEl) {
+    mainEl.style.paddingBottom = '0px';
+    mainEl.style.marginBottom = '0px';
+  }
+
+  var docEl = document.documentElement;
+  var viewportHeight = docEl && docEl.clientHeight ? docEl.clientHeight : window.innerHeight;
+  var scrollTop = window.scrollY || window.pageYOffset || 0;
+  var top = rect.top + scrollTop;
+
+  var bottomGap = 10;
+  var minHeight = 260;
+  var maxHeight = 2600;
+
+  function applyHeight(value) {
+    var clamped = Math.max(minHeight, Math.min(maxHeight, Math.floor(value)));
+    section.style.height = clamped + 'px';
+    return clamped;
+  }
+
+  function documentOverflow() {
+    return docEl ? docEl.scrollHeight - docEl.clientHeight : 0;
+  }
+
+  var height = applyHeight(viewportHeight - top - bottomGap);
+
+  // Добиваем блок до низа окна, если координаты «поймали» его до стабилизации.
+  var bottom = section.getBoundingClientRect().bottom + scrollTop;
+  var rest = viewportHeight + scrollTop - bottom;
+  if (rest > bottomGap + 2) {
+    var grown = applyHeight(height + rest - bottomGap);
+    if (documentOverflow() > 1) {
+      applyHeight(height);
+    } else {
+      height = grown;
+    }
+  }
+
+  // Если страница всё-таки прокручивается — подрезаем блок.
+  var overflow = documentOverflow();
+  if (overflow > 0) {
+    applyHeight(height - overflow);
+  }
+}
+
+function scheduleFitMindmapSection() {
+  clearMindmapFitTimers();
+  [0, 60, 180, 400, 800, 1400].forEach(function(delay) {
+    mindmapFitTimers.push(setTimeout(fitMindmapSection, delay));
+  });
+}
+
+function ensureMindmapFitEvents() {
+  if (mindmapFitBound) return;
+  function refit() {
+    if (document.getElementById('mindmapSection')) scheduleFitMindmapSection();
+  }
+  window.addEventListener('resize', refit);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', refit);
+  }
+  // Масштаб интерфейса и появление полос прокрутки меняют область просмотра
+  // без события resize на window — подстраховываемся наблюдателем.
+  if (typeof window.ResizeObserver === 'function') {
+    var main = document.querySelector('.app-main');
+    if (main) {
+      mindmapFitObserver = new window.ResizeObserver(function() { refit(); });
+      mindmapFitObserver.observe(main);
+    }
+  }
+  mindmapFitBound = true;
 }
 
 window._toggleMindMapRootLinks = function(btn) {
@@ -206,12 +410,55 @@ window._toggleMindMapRootLinks = function(btn) {
 window._refreshMindMap = function() {
   var container = document.getElementById('mindmapContainer');
   var mod = window._mindmapModule;
-  if (container && mod && currentProjectData) {
-    container.innerHTML = mod.renderMindMap('mindmapContainer', currentProjectData);
+  if (!container || !mod || !currentProjectData) return;
+  var redraw = function() {
+    var el = document.getElementById('mindmapContainer');
+    if (el) el.innerHTML = mod.renderMindMap('mindmapContainer', currentProjectData);
+  };
+  if (typeof mod.flushMindMapSaves === 'function') {
+    mod.flushMindMapSaves().then(redraw, redraw);
+  } else {
+    redraw();
   }
 };
 
 window._refreshDetail = refreshDetail;
+
+function syncTabIndicator() {
+  const wrap = document.querySelector('.detail-tabs');
+  if (!wrap) return;
+  const indicator = wrap.querySelector('.detail-tab-indicator');
+  const active = wrap.querySelector('.detail-tab.active');
+  if (!indicator || !active) return;
+
+  const target = {
+    tab: active.dataset.tab,
+    left: active.offsetLeft,
+    width: active.offsetWidth
+  };
+  const prev = tabIndicatorState;
+  const animate = !!prev && prev.tab !== target.tab && prev.width > 0;
+
+  if (animate) {
+    // Новый DOM после ре-рендера ставим на прежнее место, чтобы полоска
+    // продолжила движение из старой позиции, а не появлялась сразу на новой.
+    indicator.classList.remove('is-ready');
+    indicator.style.width = prev.width + 'px';
+    indicator.style.transform = 'translateX(' + prev.left + 'px)';
+    void indicator.offsetWidth;
+    indicator.classList.add('is-ready');
+    requestAnimationFrame(function() {
+      indicator.style.width = target.width + 'px';
+      indicator.style.transform = 'translateX(' + target.left + 'px)';
+    });
+  } else {
+    indicator.classList.remove('is-ready');
+    indicator.style.width = target.width + 'px';
+    indicator.style.transform = 'translateX(' + target.left + 'px)';
+  }
+
+  tabIndicatorState = target;
+}
 
 function bindDetailEvents(proj) {
   const tabContentForErrors = document.getElementById('tabContent');
@@ -238,21 +485,22 @@ function bindDetailEvents(proj) {
   document.querySelectorAll('.detail-tab').forEach(tab => {
     tab.addEventListener('click', async () => {
       store.currentDetailTab = tab.dataset.tab;
+      saveProjectTab(proj.id, store.currentDetailTab);
       // Обновляем активный класс на кнопках вкладок
       document.querySelectorAll('.detail-tab').forEach(t => {
         t.classList.toggle('active', t.dataset.tab === store.currentDetailTab);
       });
       if (store.currentDetailTab === 'activity') {
-        const tabContent = document.getElementById('tabContent');
-        if (tabContent) tabContent.innerHTML = renderActivityShell();
-        bindActivityRefresh(proj);
-        loadActivityInto(proj);
+        syncTabIndicator();
+        initActivityTab(proj);
       } else {
+        disconnectActivityObserver();
         const { render } = await import('../app.js');
         render();
       }
     });
   });
+  syncTabIndicator();
 
   bindRefsNavigation(document.getElementById('tabContent'), navigateToRef);
 
@@ -265,10 +513,9 @@ function bindDetailEvents(proj) {
   const btnFav = document.getElementById('btnToggleFavorite');
   if (btnFav) btnFav.addEventListener('click', async () => {
     try {
-      const next = !proj.favorite;
-      await api.updateProject(proj.id, { favorite: next });
-      if (currentProjectData) currentProjectData.favorite = next;
-      syncProjectIntoStore(currentProjectData);
+      const next = !isProjectFavorite(proj);
+      await setProjectFavorite(proj, next);
+      if (!isFolderView()) syncProjectIntoStore(proj);
       const { render } = await import('../app.js');
       await render();
     } catch (err) { showToast('Ошибка', true); }
@@ -277,14 +524,41 @@ function bindDetailEvents(proj) {
   const btnPin = document.getElementById('btnTogglePin');
   if (btnPin) btnPin.addEventListener('click', async () => {
     try {
-      const next = !proj.pinned;
-      await api.updateProject(proj.id, { pinned: next });
-      if (currentProjectData) currentProjectData.pinned = next;
-      syncProjectIntoStore(currentProjectData);
+      const next = !isProjectPinned(proj);
+      const inFolder = isFolderView();
+      await setProjectPinned(proj, next);
+      if (!inFolder) syncProjectIntoStore(proj);
       const { render } = await import('../app.js');
       await render();
-      showToast(next ? 'Проект закреплён' : 'Проект откреплён');
+      if (inFolder) {
+        showToast(next ? 'Проект закреплён в папке' : 'Проект откреплён в папке');
+      } else {
+        showToast(next ? 'Проект закреплён' : 'Проект откреплён');
+      }
     } catch (err) { showToast('Ошибка', true); }
+  });
+
+  const btnArchive = document.getElementById('btnToggleArchive');
+  if (btnArchive) btnArchive.addEventListener('click', async () => {
+    try {
+      const isArchived = proj.status === 'archive';
+      const prev = proj.archived_from;
+      const nextStatus = isArchived
+        ? ((prev && prev !== 'archive' && CONFIG.STATUSES.indexOf(prev) !== -1) ? prev : 'active')
+        : 'archive';
+      await api.updateProject(proj.id, { status: nextStatus });
+      store.showArchive = !isArchived;
+      // Чтобы после возврата к списку не остались фильтры от прежнего раздела
+      store.searchQuery = '';
+      store.filterTag = '';
+      store.filterFavorite = false;
+      store.filterStatus = '';
+      store.filterPriority = '';
+      await refreshDetail();
+      showToast(isArchived ? 'Проект возвращён из архива' : 'Проект в архиве');
+    } catch (err) {
+      showToast('Ошибка', true);
+    }
   });
 
   const btnDel = document.getElementById('btnDeleteProject');
@@ -365,131 +639,119 @@ function bindDetailEvents(proj) {
     openChecklistCategoryModal(proj.id, refreshDetail);
   });
 
-  document.querySelectorAll('.btn-add-checklist-in-cat').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const { openAddChecklistModal } = await import('./modal-forms.js');
-      openAddChecklistModal(proj.id, refreshDetail, null, btn.dataset.catId);
-    });
-  });
-
-  document.querySelectorAll('.btn-edit-checklist-category').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const category = (currentProjectData?.checklistCategories || []).find(c => String(c.id) === String(btn.dataset.catId));
-      if (!category) return;
-      const { openChecklistCategoryModal } = await import('./modal-forms.js');
-      openChecklistCategoryModal(proj.id, refreshDetail, category);
-    });
-  });
-
-  document.querySelectorAll('.btn-delete-checklist-category').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const category = (currentProjectData?.checklistCategories || []).find(c => String(c.id) === String(btn.dataset.catId));
-      if (!category) return;
-      const { openModal } = await import('./modal.js');
-      const body = `
-        <p>Удалить категорию <strong>${escapeHTML(category.name)}</strong>?</p>
-        <p style="font-size:12.5px;color:var(--text-secondary)">Задачи из этой категории не удалятся, а перейдут в «Без категории».</p>
-        <div class="form-row">
-          <button class="btn btn-secondary modal-close-x">Отмена</button>
-          <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
-        </div>
-      `;
-      openModal('Удаление категории', body, async () => {
-        try {
-          await api.deleteChecklistCategory(proj.id, category.id);
-          showToast('Категория удалена, задачи перенесены');
-          await refreshDetail();
-        } catch (err) { showToast('Ошибка', true); }
-        return true;
-      });
-    });
-  });
-
   document.querySelectorAll('.checklist-item-clickable').forEach(el => {
     el.addEventListener('click', async () => {
+      if (el.dataset.busy === '1') return;
       const itemId = parseInt(el.dataset.itemId);
       const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
-      if (item) {
-        try {
-          await api.updateChecklistItem(proj.id, itemId, { done: !item.done });
-          item.done = !item.done;
-          const { render } = await import('../app.js');
-          await render();
-        } catch (err) { showToast('Ошибка', true); }
+      if (!item) return;
+
+      const prev = item.done;
+      const next = !prev;
+      // Обновляем состояние на месте: полный ре-рендер приложения
+      // вызывал заметное мерцание страницы.
+      item.done = next;
+      setChecklistItemState(el, next);
+      updateChecklistStats();
+      applyChecklistView();
+
+      el.dataset.busy = '1';
+      try {
+        await api.updateChecklistItem(proj.id, itemId, { done: next });
+      } catch (err) {
+        item.done = prev;
+        setChecklistItemState(el, prev);
+        updateChecklistStats();
+        applyChecklistView();
+        showToast('Ошибка', true);
+      } finally {
+        delete el.dataset.busy;
       }
     });
   });
 
-  document.querySelectorAll('.btn-edit-checklist').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
+  document.querySelectorAll('.btn-task-menu').forEach(btn => {
+    btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const itemId = parseInt(btn.dataset.itemId);
       const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
-      if (item) {
-        const { openAddChecklistModal } = await import('./modal-forms.js');
-        openAddChecklistModal(proj.id, refreshDetail, item);
-      }
+      if (item) openTaskContextMenu(e, proj, item);
     });
   });
 
-  document.querySelectorAll('.btn-delete-checklist').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      try {
-        await api.deleteChecklistItem(proj.id, parseInt(btn.dataset.itemId));
-        await refreshDetail();
-      } catch (err) { showToast('Ошибка', true); }
-    });
-  });
-
-  document.querySelectorAll('.btn-add-subtask').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const { openAddSubtaskModal } = await import('./modal-forms.js');
-      openAddSubtaskModal(proj.id, parseInt(btn.dataset.itemId), refreshDetail);
-    });
-  });
-
-  document.querySelectorAll('.subtask-item').forEach(el => {
-    el.addEventListener('click', async (e) => {
-      if (e.target.closest('button')) return;
-      const itemId = parseInt(el.dataset.itemId);
-      const subId = parseInt(el.dataset.subId);
-      const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
-      const sub = item ? (item.subtasks || []).find(s => s.id === subId) : null;
-      if (!sub) return;
-      try {
-        await api.updateSubtask(proj.id, itemId, subId, { done: !sub.done });
-        sub.done = !sub.done;
-        const { render } = await import('../app.js');
-        await render();
-      } catch (err) { showToast('Ошибка', true); }
-    });
-  });
-
-  document.querySelectorAll('.btn-edit-subtask').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
+  document.querySelectorAll('.btn-subtask-menu').forEach(btn => {
+    btn.addEventListener('click', (e) => {
       e.stopPropagation();
       const itemId = parseInt(btn.dataset.itemId);
       const subId = parseInt(btn.dataset.subId);
       const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
       const sub = item ? (item.subtasks || []).find(s => s.id === subId) : null;
-      if (!sub) return;
-      const { openAddSubtaskModal } = await import('./modal-forms.js');
-      openAddSubtaskModal(proj.id, itemId, refreshDetail, sub);
+      if (sub) openSubtaskContextMenu(e, proj, item, sub);
     });
   });
 
-  document.querySelectorAll('.btn-delete-subtask').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
+  const checklistRoot = document.getElementById('checklistCategories');
+  if (checklistRoot) {
+    checklistRoot.addEventListener('contextmenu', (e) => {
+      const categoryHead = e.target.closest('.checklist-category-head');
+      if (categoryHead && checklistRoot.contains(categoryHead)) {
+        e.preventDefault();
+        e.stopPropagation();
+        openCategoryContextMenu(e, proj, categoryHead);
+        return;
+      }
+
+      const subRow = e.target.closest('.subtask-item');
+      if (subRow && checklistRoot.contains(subRow)) {
+        const itemId = parseInt(subRow.dataset.itemId);
+        const subId = parseInt(subRow.dataset.subId);
+        const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
+        const sub = item ? (item.subtasks || []).find(s => s.id === subId) : null;
+        if (!sub) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openSubtaskContextMenu(e, proj, item, sub);
+        return;
+      }
+
+      const row = e.target.closest('.checklist-item');
+      if (!row || !checklistRoot.contains(row)) return;
+      const itemId = parseInt(row.dataset.itemId);
+      const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
+      if (!item) return;
+      e.preventDefault();
       e.stopPropagation();
+      openTaskContextMenu(e, proj, item);
+    });
+  }
+
+  document.querySelectorAll('.subtask-item').forEach(el => {
+    el.addEventListener('click', async (e) => {
+      if (e.target.closest('button')) return;
+      if (el.dataset.busy === '1') return;
+      const itemId = parseInt(el.dataset.itemId);
+      const subId = parseInt(el.dataset.subId);
+      const item = (currentProjectData?.checklist || []).find(i => i.id === itemId);
+      const sub = item ? (item.subtasks || []).find(s => s.id === subId) : null;
+      if (!sub) return;
+
+      const prev = sub.done;
+      const next = !prev;
+      sub.done = next;
+      setSubtaskState(el, next);
+      updateSubtaskCount(el);
+
+      el.dataset.busy = '1';
       try {
-        await api.deleteSubtask(proj.id, parseInt(btn.dataset.itemId), parseInt(btn.dataset.subId));
-        await refreshDetail();
-      } catch (err) { showToast('Ошибка', true); }
+        await api.updateSubtask(proj.id, itemId, subId, { done: next });
+      } catch (err) {
+        sub.done = prev;
+        setSubtaskState(el, prev);
+        updateSubtaskCount(el);
+        showToast('Ошибка', true);
+      } finally {
+        delete el.dataset.busy;
+      }
     });
   });
 
@@ -670,6 +932,10 @@ function bindDetailEvents(proj) {
   bindNotesView();
   bindChecklistView();
   if (store.currentDetailTab === 'scripts') bindScriptsTab(proj, { refresh: refreshDetail });
+  if (store.currentDetailTab === 'mindmap') {
+    ensureMindmapFitEvents();
+    scheduleFitMindmapSection();
+  }
 
   // ===== ЗАМЕТКИ: закрепление / копирование / сворачивание =====
   document.querySelectorAll('.note-pin').forEach(btn => {
@@ -705,9 +971,24 @@ function bindDetailEvents(proj) {
     });
   });
 
+  // Ссылки в тексте заметок открываем через выбранный в настройках браузер.
+  const notesListEl = document.getElementById('notesList');
+  if (notesListEl) {
+    notesListEl.addEventListener('click', function(e) {
+      const link = e.target.closest('.note-body a[href]');
+      if (!link) return;
+      const href = link.getAttribute('href') || '';
+      if (!/^https?:\/\//i.test(href)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openExternalLink(href).catch(function() {
+        showToast('Не удалось открыть ссылку', true);
+      });
+    });
+  }
+
   if (store.currentDetailTab === 'activity') {
-    bindActivityRefresh(proj);
-    loadActivityInto(proj);
+    initActivityTab(proj);
   }
 }
 
@@ -816,6 +1097,11 @@ function openPhotoViewer(proj, photoId) {
 
 async function refreshDetail() {
   try {
+    // Сначала дожидаемся сохранения Mind Map, иначе прочитаем из БД старые координаты
+    const mm = window._mindmapModule;
+    if (mm && typeof mm.flushMindMapSaves === 'function') {
+      await mm.flushMindMapSaves();
+    }
     const data = await api.getProject(store.currentProjectId);
     currentProjectData = data.project;
     syncProjectIntoStore(currentProjectData);
@@ -868,6 +1154,7 @@ function renderNotesTab(proj) {
       <div class="notes-search-wrap">
         ${svgIcon('search', 'sm')}
         <input class="form-input notes-search" id="notesSearch" placeholder="Поиск по заметкам" value="${escapeHTML(notesView.search)}">
+        <kbd>Ctrl K</kbd>
       </div>
       <select class="form-select notes-sort" id="notesSort">
         ${sortOptions.map(o => `<option value="${o.v}" ${notesView.sort === o.v ? 'selected' : ''}>${o.l}</option>`).join('')}
@@ -885,7 +1172,7 @@ function renderNotesTab(proj) {
       ${toolbarHTML}
       <div class="notes-list" id="notesList">
         ${notesHTML}
-        <p class="notes-empty notes-no-results" id="notesNoResults" style="display:none">Ничего не найдено.</p>
+        ${notes.length ? '<p class="notes-empty notes-no-results" id="notesNoResults" style="display:none">Ничего не найдено.</p>' : ''}
       </div>
     </div>
   `;
@@ -936,6 +1223,7 @@ function renderNoteCard(n, proj) {
 function applyNotesView() {
   const list = document.getElementById('notesList');
   if (!list) return;
+  clearSearchHighlights(list);
   const cards = Array.from(list.querySelectorAll('.note-card'));
   const q = notesView.search.trim().toLowerCase();
   const activeTags = notesView.tags;
@@ -963,8 +1251,17 @@ function applyNotesView() {
   });
   sorted.forEach(card => list.appendChild(card));
 
+  // Подсвечиваем совпадения в заголовке и тексте видимых заметок
+  if (q) {
+    sorted.forEach(card => {
+      if (card.style.display === 'none') return;
+      highlightSearchInElement(card.querySelector('.note-title'), q);
+      highlightSearchInElement(card.querySelector('.note-body'), q);
+    });
+  }
+
   const noRes = document.getElementById('notesNoResults');
-  if (noRes) noRes.style.display = visible ? 'none' : '';
+  if (noRes) noRes.style.display = (!cards.length || visible) ? 'none' : '';
 }
 
 function bindNotesView() {
@@ -1000,9 +1297,9 @@ function renderChecklistTab(proj) {
   if (!validFilters.includes(checklistView.category)) checklistView.category = 'all';
 
   const categoryOptions = [
-    `<option value="all" ${checklistView.category === 'all' ? 'selected' : ''}>Все категории</option>`,
+    `<option value="all" ${checklistView.category === 'all' ? 'selected' : ''}>Все папки</option>`,
     ...categories.map(c => `<option value="${c.id}" ${checklistView.category === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>`),
-    `<option value="uncat" ${checklistView.category === 'uncat' ? 'selected' : ''}>Без категории</option>`
+    `<option value="uncat" ${checklistView.category === 'uncat' ? 'selected' : ''}>Без папки</option>`
   ].join('');
 
   const categoryIds = new Set(categories.map(c => String(c.id)));
@@ -1017,6 +1314,7 @@ function renderChecklistTab(proj) {
       <div class="notes-search-wrap checklist-search-wrap">
         ${svgIcon('search', 'sm')}
         <input class="form-input notes-search" id="checklistSearch" placeholder="Поиск по задачам и подзадачам" value="${escapeHTML(checklistView.search)}">
+        <kbd>Ctrl K</kbd>
       </div>
       <select class="form-select notes-sort" id="checklistCategoryFilter">${categoryOptions}</select>
       <label class="checklist-hide-done" title="Скрыть выполненные задачи">
@@ -1029,9 +1327,9 @@ function renderChecklistTab(proj) {
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('check')} Чеклист ${items.length ? `(${doneCount}/${items.length})` : ''}</span>
+        <span class="section-title">${svgIcon('check')} Чеклист <span class="checklist-total-count">${items.length ? `(${doneCount}/${items.length})` : ''}</span></span>
         <div class="checklist-header-actions">
-          <button class="btn btn-sm btn-secondary" id="btnAddChecklistCategory">${svgIcon('folder', 'sm')} Категория</button>
+          <button class="btn btn-sm btn-secondary" id="btnAddChecklistCategory">${svgIcon('folder', 'sm')} Папка</button>
           <button class="btn btn-sm btn-primary" id="btnAddChecklist">${svgIcon('plus', 'sm')} Добавить</button>
         </div>
       </div>
@@ -1040,7 +1338,7 @@ function renderChecklistTab(proj) {
         ${groupsHTML}
         <p class="notes-empty checklist-no-results" id="checklistNoResults" style="display:none">Ничего не найдено.</p>
         ${!items.length && !categories.length ? `<div class="checklist-empty-state">
-          <p>Чеклист пуст. Создайте категорию или добавьте первую задачу.</p>
+          <p>Чеклист пуст. Создайте папку или добавьте первую задачу.</p>
         </div>` : ''}
       </div>
     </div>
@@ -1053,30 +1351,23 @@ function renderChecklistCategory(cat, items, proj) {
   const done = items.filter(i => i.done).length;
   const pct = items.length ? Math.round(done / items.length * 100) : 0;
   const color = cat ? (cat.color || 'var(--accent)') : 'var(--text-tertiary)';
-  const name = cat ? cat.name : 'Без категории';
-  const canManage = !!cat;
+  const name = cat ? cat.name : 'Без папки';
 
   const itemsHTML = items.length
-    ? items.map(item => renderChecklistItem(item, proj)).join('')
-    : '<p class="checklist-category-empty">В этой категории пока нет задач.</p>';
+    ? `<div class="checklist-items${items.length > 1 ? ' is-grouped' : ''}">${items.map((item, idx) => renderChecklistItem(item, proj, idx === 0)).join('')}</div>`
+    : '<p class="checklist-category-empty">В этой папке пока нет задач.</p>';
 
   return `
     <div class="checklist-category ${collapsed ? 'collapsed' : ''}" data-category-key="${key}" style="--category-color:${color}">
-      <div class="checklist-category-head">
-        <button class="checklist-category-toggle" type="button" aria-label="Свернуть категорию">
+      <div class="checklist-category-head" title="${cat ? 'ПКМ — действия с папкой' : 'ПКМ — добавить задачу'}">
+        <button class="checklist-category-toggle" type="button" aria-label="Свернуть папку">
           ${svgIcon('chevron-down', 'sm')}
         </button>
         <span class="checklist-category-dot"></span>
         <span class="checklist-category-name">${escapeHTML(name)}</span>
-        <span class="checklist-category-count">${done}/${items.length}</span>
         <span class="checklist-category-progress"><span style="width:${pct}%"></span></span>
-        <div class="checklist-category-actions">
-          ${canManage ? `
-            <button class="delete-checklist-btn btn-add-checklist-in-cat" data-cat-id="${cat.id}" title="Добавить задачу в категорию">${svgIcon('plus', 'sm')}</button>
-            <button class="delete-checklist-btn btn-edit-checklist-category" data-cat-id="${cat.id}" title="Редактировать категорию">${svgIcon('edit', 'sm')}</button>
-            <button class="delete-checklist-btn btn-delete-checklist-category" data-cat-id="${cat.id}" title="Удалить категорию">${svgIcon('x', 'sm')}</button>
-          ` : ''}
-        </div>
+        <span class="checklist-category-count">${done}/${items.length}</span>
+        ${cat ? `<button class="delete-checklist-btn checklist-category-add btn-add-checklist-in-cat" data-cat-id="${cat.id}" title="Добавить задачу в папку" aria-label="Добавить задачу в папку">${svgIcon('plus', 'sm')}</button>` : ''}
       </div>
       <div class="checklist-category-body">
         ${itemsHTML}
@@ -1085,33 +1376,33 @@ function renderChecklistCategory(cat, items, proj) {
   `;
 }
 
-function renderChecklistItem(item, proj) {
+function renderChecklistItem(item, proj, isFirstVisible) {
   const subs = item.subtasks || [];
   const subDone = subs.filter(s => s.done).length;
   const categoryKey = item.category_id ? String(item.category_id) : 'uncat';
   const searchText = [item.text].concat(subs.map(s => s.text)).join(' ').toLowerCase();
+  const subtasksCollapsed = subs.length > 0 && isSubtasksCollapsed(item.id);
   const subsHTML = subs.map(s => `
     <div class="subtask-item ${s.done ? 'checked' : ''}" data-sub-id="${s.id}" data-item-id="${item.id}">
       <input type="checkbox" ${s.done ? 'checked' : ''} tabindex="-1">
-      <span>${escapeHTML(s.text)}</span>
-      <button class="subtask-btn btn-edit-subtask" data-sub-id="${s.id}" data-item-id="${item.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
-      <button class="subtask-btn btn-delete-subtask" data-sub-id="${s.id}" data-item-id="${item.id}" title="Удалить">${svgIcon('x', 'sm')}</button>
+      <span class="subtask-text">${escapeHTML(s.text)}</span>
+      <button class="subtask-btn btn-subtask-menu" data-sub-id="${s.id}" data-item-id="${item.id}" title="Действия с подзадачей" aria-label="Действия с подзадачей">${svgIcon('ellipsis', 'sm')}</button>
     </div>
   `).join('');
 
   return `
-    <div class="checklist-group" data-category="${categoryKey}">
+    <div class="checklist-group${isFirstVisible ? ' is-first-visible' : ''}${subtasksCollapsed ? ' subtasks-collapsed' : ''}" data-category="${categoryKey}" data-item-id="${item.id}">
       <div class="checklist-item checklist-item-clickable ${item.done ? 'checked' : ''}"
            data-item-id="${item.id}" data-category="${categoryKey}" data-done="${item.done ? 1 : 0}" data-search="${escapeHTML(searchText)}">
         <input type="checkbox" ${item.done ? 'checked' : ''} tabindex="-1">
-        <span>${escapeHTML(item.text)}</span>
+        <span class="checklist-item-text">${escapeHTML(item.text)}</span>
         <span class="checklist-item-meta">
           ${item.priority ? `<span class="priority-badge priority-${item.priority}">${item.priority.toUpperCase()}</span>` : ''}
-          ${subs.length ? `<span class="subtask-count" title="Подзадачи">${subDone}/${subs.length}</span>` : ''}
+          ${subs.length ? `<button type="button" class="subtask-toggle ${subtasksCollapsed ? 'collapsed' : ''}"
+            data-item-id="${item.id}" aria-expanded="${subtasksCollapsed ? 'false' : 'true'}"
+            title="${subtasksCollapsed ? 'Показать подзадачи' : 'Свернуть подзадачи'}">${svgIcon('chevron-down', 'sm')}<span class="subtask-count">${subDone}/${subs.length}</span></button>` : ''}
         </span>
-        <button class="delete-checklist-btn btn-add-subtask" data-item-id="${item.id}" title="Добавить подзадачу">${svgIcon('plus', 'sm')}</button>
-        <button class="delete-checklist-btn btn-edit-checklist" data-item-id="${item.id}">${svgIcon('edit', 'sm')}</button>
-        <button class="delete-checklist-btn btn-delete-checklist" data-item-id="${item.id}">${svgIcon('x', 'sm')}</button>
+        <button class="delete-checklist-btn btn-task-menu" data-item-id="${item.id}" title="Действия с задачей" aria-label="Действия с задачей">${svgIcon('ellipsis', 'sm')}</button>
       </div>
       ${renderAttachmentChips(item.attachments, proj)}
       ${subs.length ? `<div class="subtasks">${subsHTML}</div>` : ''}
@@ -1119,9 +1410,67 @@ function renderChecklistItem(item, proj) {
   `;
 }
 
+function setChecklistItemState(el, done) {
+  el.classList.toggle('checked', !!done);
+  el.dataset.done = done ? '1' : '0';
+  const checkbox = el.querySelector('input[type="checkbox"]');
+  if (checkbox) checkbox.checked = !!done;
+}
+
+function setSubtaskState(el, done) {
+  el.classList.toggle('checked', !!done);
+  const checkbox = el.querySelector('input[type="checkbox"]');
+  if (checkbox) checkbox.checked = !!done;
+}
+
+function updateChecklistStats() {
+  const container = document.getElementById('checklistCategories');
+  const proj = currentProjectData;
+  if (!container || !proj) return;
+
+  const items = proj.checklist || [];
+  const doneCount = items.filter(i => i.done).length;
+  const section = container.closest('.notes-section');
+  const totalCount = section ? section.querySelector('.checklist-total-count') : null;
+  if (totalCount) totalCount.textContent = items.length ? `(${doneCount}/${items.length})` : '';
+
+  // Держим статистику карточки проекта в списке в актуальном состоянии,
+  // чтобы после возврата не показывался старый прогресс.
+  const stored = (store.projects || []).find(p => p.id === proj.id);
+  if (stored) {
+    stored.stats = stored.stats || {};
+    stored.stats.checklistDone = doneCount;
+    stored.stats.checklistTotal = items.length;
+  }
+
+  container.querySelectorAll('.checklist-category').forEach(group => {
+    let total = 0;
+    let done = 0;
+    group.querySelectorAll('.checklist-item').forEach(el => {
+      total++;
+      if (el.dataset.done === '1') done++;
+    });
+    const count = group.querySelector('.checklist-category-count');
+    if (count) count.textContent = done + '/' + total;
+    const bar = group.querySelector('.checklist-category-progress > span');
+    if (bar) bar.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+  });
+}
+
+function updateSubtaskCount(scope) {
+  const group = scope.closest('.checklist-group');
+  if (!group) return;
+  const countEl = group.querySelector('.checklist-item .subtask-count');
+  if (!countEl) return;
+  const total = group.querySelectorAll('.subtask-item').length;
+  const done = group.querySelectorAll('.subtask-item.checked').length;
+  countEl.textContent = done + '/' + total;
+}
+
 function applyChecklistView() {
   const container = document.getElementById('checklistCategories');
   if (!container) return;
+  clearSearchHighlights(container);
   const query = checklistView.search.trim().toLowerCase();
   const filter = checklistView.category;
   const total = parseInt(container.dataset.total || '0', 10);
@@ -1132,6 +1481,7 @@ function applyChecklistView() {
     const key = group.dataset.categoryKey;
     const matchCategory = filter === 'all' || filter === key;
     let groupVisible = 0;
+    let firstVisible = true;
 
     group.querySelectorAll('.checklist-group').forEach(itemGroup => {
       const item = itemGroup.querySelector('.checklist-item');
@@ -1141,8 +1491,21 @@ function applyChecklistView() {
       const show = matchCategory
         && (!query || searchText.includes(query))
         && (!checklistView.hideDone || !isDone);
+      const titleText = item.querySelector('.checklist-item-text');
+      const titleMatches = !!query && !!titleText && titleText.textContent.toLowerCase().includes(query);
       itemGroup.style.display = show ? '' : 'none';
-      if (show) groupVisible++;
+      itemGroup.classList.toggle('is-first-visible', show && firstVisible);
+      // Во время поиска раскрываем подзадачи, если совпадение есть только
+      // внутри них, иначе найденный текст останется невидимым.
+      itemGroup.classList.toggle('subtasks-search-open', !!query && show && !titleMatches);
+      if (show) {
+        firstVisible = false;
+        groupVisible++;
+        if (query) {
+          highlightSearchInElement(itemGroup.querySelector('.checklist-item-text'), query);
+          itemGroup.querySelectorAll('.subtask-text').forEach(el => highlightSearchInElement(el, query));
+        }
+      }
     });
 
     const showEmptyCategory = matchCategory && !query && !checklistView.hideDone && key !== 'uncat';
@@ -1181,9 +1544,18 @@ function bindChecklistView() {
     });
   }
 
+  document.querySelectorAll('.btn-add-checklist-in-cat').forEach(btn => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const project = currentProjectData;
+      if (!project) return;
+      const { openAddChecklistModal } = await import('./modal-forms.js');
+      openAddChecklistModal(project.id, refreshDetail, null, btn.dataset.catId);
+    });
+  });
+
   document.querySelectorAll('.checklist-category-head').forEach(head => {
     head.addEventListener('click', async (e) => {
-      if (e.target.closest('.checklist-category-actions')) return;
       const group = head.closest('.checklist-category');
       if (!group) return;
       const key = group.dataset.categoryKey;
@@ -1193,7 +1565,309 @@ function bindChecklistView() {
     });
   });
 
+  document.querySelectorAll('.subtask-toggle').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const itemId = parseInt(btn.dataset.itemId);
+      if (!itemId) return;
+      const group = btn.closest('.checklist-group');
+      if (!group) return;
+      const key = subtaskCollapseKey(itemId);
+      const collapsed = !checklistView.collapsed[key];
+      checklistView.collapsed[key] = collapsed;
+      group.classList.toggle('subtasks-collapsed', collapsed);
+      group.classList.remove('subtasks-search-open');
+      btn.classList.toggle('collapsed', collapsed);
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btn.title = collapsed ? 'Показать подзадачи' : 'Свернуть подзадачи';
+      saveChecklistCollapsed(checklistViewProjectId);
+    });
+  });
+
   applyChecklistView();
+}
+
+function openSubtaskModalForItem(proj, itemId) {
+  import('./modal-forms.js').then(({ openAddSubtaskModal }) => {
+    openAddSubtaskModal(proj.id, itemId, async () => {
+      // После добавления показываем новую подзадачу, даже если задача была свёрнута.
+      checklistView.collapsed[subtaskCollapseKey(itemId)] = false;
+      saveChecklistCollapsed(checklistViewProjectId);
+      await refreshDetail();
+    });
+  }).catch(() => showToast('Ошибка', true));
+}
+
+function showContextMenuWithHighlight(e, menuItems, targetEl) {
+  import('./context-menu.js').then(({ showMenu }) => {
+    showMenu(e, menuItems, {
+      onClose: () => { if (targetEl) targetEl.classList.remove('is-context-target'); }
+    });
+    document.querySelectorAll('.is-context-target').forEach(node => node.classList.remove('is-context-target'));
+    if (targetEl) targetEl.classList.add('is-context-target');
+  }).catch(() => showToast('Ошибка', true));
+}
+
+function openTaskContextMenu(e, proj, item) {
+  const subs = item.subtasks || [];
+  const categories = proj.checklistCategories || [];
+  const targetEl = e.target.closest('.checklist-item');
+
+  const menuItems = [
+    { label: 'Добавить подзадачу', icon: 'plus', action: () => openSubtaskModalForItem(proj, item.id) },
+    { label: 'Редактировать', icon: 'edit', action: () => editChecklistItem(proj, item) },
+    { separator: true },
+    { label: 'Копировать текст', icon: 'copy', action: () => copyTaskToClipboard(item, false) }
+  ];
+
+  if (subs.length) {
+    menuItems.push({ label: 'Копировать с подзадачами', icon: 'copy', action: () => copyTaskToClipboard(item, true) });
+  }
+
+  menuItems.push(
+    { label: 'Дублировать задачу', icon: 'duplicate', action: () => duplicateChecklistItem(proj, item) }
+  );
+
+  if (categories.length) {
+    menuItems.push({
+      label: 'Переместить в папку',
+      icon: 'folder',
+      children: buildMoveToFolderItems(proj, item, categories)
+    });
+  }
+
+  menuItems.push(
+    { separator: true },
+    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteChecklistItemFromMenu(proj, item) }
+  );
+
+  showContextMenuWithHighlight(e, menuItems, targetEl);
+}
+
+async function editChecklistItem(proj, item) {
+  const { openAddChecklistModal } = await import('./modal-forms.js');
+  openAddChecklistModal(proj.id, refreshDetail, item);
+}
+
+function openSubtaskContextMenu(e, proj, item, sub) {
+  const targetEl = e.target.closest('.subtask-item');
+  const menuItems = [
+    {
+      label: sub.done ? 'Вернуть в работу' : 'Отметить выполненной',
+      icon: 'check',
+      action: () => toggleSubtaskFromMenu(proj, item, sub)
+    },
+    { separator: true },
+    { label: 'Редактировать', icon: 'edit', action: () => editSubtask(proj, item, sub) },
+    { label: 'Копировать текст', icon: 'copy', action: () => copyPlainText(sub.text || '') },
+    { label: 'Дублировать подзадачу', icon: 'duplicate', action: () => duplicateSubtask(proj, item, sub) },
+    { separator: true },
+    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteSubtaskFromMenu(proj, item, sub) }
+  ];
+
+  showContextMenuWithHighlight(e, menuItems, targetEl);
+}
+
+function openCategoryContextMenu(e, proj, headEl) {
+  const group = headEl.closest('.checklist-category');
+  const key = group ? group.dataset.categoryKey : '';
+  const categories = proj.checklistCategories || [];
+  const category = key && key !== 'uncat'
+    ? categories.find(c => String(c.id) === String(key))
+    : null;
+
+  const menuItems = [
+    {
+      label: 'Добавить задачу',
+      icon: 'plus',
+      action: async () => {
+        const { openAddChecklistModal } = await import('./modal-forms.js');
+        openAddChecklistModal(proj.id, refreshDetail, null, category ? category.id : null);
+      }
+    }
+  ];
+
+  if (category) {
+    menuItems.push(
+      { separator: true },
+      {
+        label: 'Редактировать папку',
+        icon: 'edit',
+        action: async () => {
+          const { openChecklistCategoryModal } = await import('./modal-forms.js');
+          openChecklistCategoryModal(proj.id, refreshDetail, category);
+        }
+      },
+      { label: 'Удалить папку', icon: 'trash', danger: true, action: () => deleteChecklistCategory(proj, category) }
+    );
+  }
+
+  showContextMenuWithHighlight(e, menuItems, group);
+}
+
+async function deleteChecklistCategory(proj, category) {
+  const { openModal } = await import('./modal.js');
+  const body = `
+    <p>Удалить папку <strong>${escapeHTML(category.name)}</strong>?</p>
+    <p style="font-size:12.5px;color:var(--text-secondary)">Задачи из этой папки не удалятся, а перейдут в «Без папки».</p>
+    <div class="form-row">
+      <button class="btn btn-secondary modal-close-x">Отмена</button>
+      <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+    </div>
+  `;
+  openModal('Удаление папки', body, async () => {
+    try {
+      await api.deleteChecklistCategory(proj.id, category.id);
+      showToast('Папка удалена, задачи перенесены');
+      await refreshDetail();
+    } catch (err) { showToast('Ошибка', true); }
+    return true;
+  });
+}
+
+async function editSubtask(proj, item, sub) {
+  const { openAddSubtaskModal } = await import('./modal-forms.js');
+  openAddSubtaskModal(proj.id, item.id, refreshDetail, sub);
+}
+
+async function duplicateSubtask(proj, item, sub) {
+  try {
+    const added = await api.addSubtask(proj.id, item.id, { text: (sub.text || '') + ' (копия)' });
+    const newSubId = added && added.subtask ? added.subtask.id : null;
+    if (sub.done && newSubId) {
+      await api.updateSubtask(proj.id, item.id, newSubId, { done: true });
+    }
+    await refreshDetail();
+    showToast('Подзадача дублирована');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function toggleSubtaskFromMenu(proj, item, sub) {
+  try {
+    await api.updateSubtask(proj.id, item.id, sub.id, { done: !sub.done });
+    await refreshDetail();
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function deleteSubtaskFromMenu(proj, item, sub) {
+  try {
+    await api.deleteSubtask(proj.id, item.id, sub.id);
+    await refreshDetail();
+    showToast('Подзадача удалена');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function copyTaskToClipboard(item, includeSubtasks) {
+  let text = item.text || '';
+  if (includeSubtasks) {
+    const subs = item.subtasks || [];
+    if (subs.length) {
+      text += '\n' + subs.map(s => `- [${s.done ? 'x' : ' '}] ${s.text}`).join('\n');
+    }
+  }
+  await copyPlainText(text);
+}
+
+async function copyPlainText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      copyTextFallback(text);
+    }
+    showToast('Скопировано');
+  } catch (err) {
+    try {
+      copyTextFallback(text);
+      showToast('Скопировано');
+    } catch (fallbackErr) {
+      showToast('Не удалось скопировать', true);
+    }
+  }
+}
+
+function copyTextFallback(text) {
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.left = '-9999px';
+  document.body.appendChild(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  if (!copied) throw new Error('copy failed');
+}
+
+async function duplicateChecklistItem(proj, item) {
+  try {
+    const created = await api.addChecklistItem(proj.id, {
+      text: (item.text || '') + ' (копия)',
+      priority: item.priority || 'p3',
+      category_id: item.category_id != null ? item.category_id : null,
+      attachments: Array.isArray(item.attachments) ? item.attachments : []
+    });
+    const newItemId = created && created.item ? created.item.id : null;
+    if (newItemId) {
+      for (const sub of item.subtasks || []) {
+        const added = await api.addSubtask(proj.id, newItemId, { text: sub.text });
+        const newSubId = added && added.subtask ? added.subtask.id : null;
+        if (sub.done && newSubId) {
+          await api.updateSubtask(proj.id, newItemId, newSubId, { done: true });
+        }
+      }
+    }
+    await refreshDetail();
+    showToast('Задача дублирована');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+function buildMoveToFolderItems(proj, item, categories) {
+  const currentId = item.category_id != null ? String(item.category_id) : '';
+  return [
+    {
+      label: 'Без папки',
+      icon: 'folder',
+      checked: !currentId,
+      action: () => moveChecklistItem(proj, item, null)
+    }
+  ].concat(categories.map(category => ({
+    label: escapeHTML(category.name),
+    icon: 'folder',
+    checked: currentId === String(category.id),
+    action: () => moveChecklistItem(proj, item, category.id)
+  })));
+}
+
+async function moveChecklistItem(proj, item, categoryId) {
+  const currentId = item.category_id != null ? String(item.category_id) : '';
+  const nextId = categoryId != null ? String(categoryId) : '';
+  if (currentId === nextId) return;
+  try {
+    await api.updateChecklistItem(proj.id, item.id, { category_id: categoryId });
+    await refreshDetail();
+    showToast('Задача перемещена');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function deleteChecklistItemFromMenu(proj, item) {
+  try {
+    await api.deleteChecklistItem(proj.id, item.id);
+    await refreshDetail();
+    showToast('Задача удалена');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
 }
 
 function renderMilestonesTab(proj) {
@@ -1240,7 +1914,7 @@ function renderVersionsTab(proj) {
         const dotClass = isMajor ? 'major' : isMinor ? 'minor' : 'patch';
         const refsHTML = refsChipsHTML(v, proj);
         return `
-            <div class="version-card" style="display:flex;align-items:flex-start;gap:12px">
+            <div class="version-card" style="display:flex;align-items:center;gap:12px">
             <div class="version-dot ${dotClass}"></div>
             <div class="version-info" style="flex:1">
                 <div class="ver-number">v${v.number}</div>
@@ -1315,10 +1989,10 @@ function renderCommentsTab(proj) {
   let html = '';
   if (comments.length) {
     html = comments.map(c => `
-    <div class="activity-item comment-item" data-comment-id="${c.id}" style="display:flex;align-items:flex-start;gap:10px">
+    <div class="activity-item comment-item" data-comment-id="${c.id}" style="display:flex;align-items:center;gap:10px">
         <div class="activity-icon" style="background:var(--accent-light);color:var(--accent);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svgIcon('message-square', 'sm')}</div>
         <div class="activity-content" style="flex:1;font-size:13px;line-height:1.4"><strong>${escapeHTML(c.author || 'Аноним')}</strong><br>${escapeHTML(c.text)}</div>
-        <div class="activity-time" style="margin-left:auto;font-size:10px;color:var(--text-tertiary);white-space:nowrap">${formatDate(c.created_at)}</div>
+        <div class="activity-time" style="margin-top:0;margin-left:auto;font-size:10px;color:var(--text-tertiary);white-space:nowrap">${formatDate(c.created_at)}</div>
         <div class="comment-actions">
           <button class="btn btn-xs btn-tertiary btn-edit-comment" data-id="${c.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
           <button class="btn btn-xs btn-danger btn-delete-comment" data-id="${c.id}" title="Удалить">${svgIcon('trash', 'sm')}</button>
@@ -1351,6 +2025,10 @@ const ACTIVITY_META = {
   version_add:       { icon: 'git-branch',     color: 'var(--purple)', light: 'var(--purple-light)', label: 'Новая версия' },
   checklist_add:     { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)',  label: 'Задача добавлена' },
   checklist_toggle:  { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)',  label: 'Задача обновлена' },
+  checklist_delete:  { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Задача удалена' },
+  category_add:      { icon: 'folder',         color: 'var(--green)',  light: 'var(--green-light)',  label: 'Папка задач создана' },
+  category_edit:     { icon: 'edit',           color: 'var(--orange)', light: 'var(--orange-light)', label: 'Папка задач изменена' },
+  category_delete:   { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Папка задач удалена' },
   milestone_add:     { icon: 'flag',           color: 'var(--purple)', light: 'var(--purple-light)', label: 'Новая веха' },
   comment_add:       { icon: 'message-square', color: 'var(--accent)', light: 'var(--accent-light)', label: 'Комментарий' },
   comment_edit:      { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Комментарий изменён' },
@@ -1367,12 +2045,61 @@ const ACTIVITY_META = {
   script_autostart:  { icon: 'terminal',       color: 'var(--accent)', light: 'var(--accent-light)', label: 'Скрипт запущен автоматически' },
   trashed:           { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'В корзину' },
   restored:          { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)',  label: 'Восстановлен' },
+  archived:          { icon: 'archive',        color: 'var(--text-secondary)', light: 'var(--surface-3)', label: 'В архиве' },
+  unarchived:        { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)',  label: 'Возвращён из архива' },
   deleted_permanent: { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Удалён навсегда' },
   import:            { icon: 'database',       color: 'var(--accent)', light: 'var(--accent-light)', label: 'Импорт данных' }
 };
 
-function activityMeta(type) {
-  return ACTIVITY_META[type] || { icon: 'activity', color: 'var(--text-secondary)', light: 'var(--surface-3)', label: 'Событие' };
+// ==================== Лог активности ====================
+
+const ACTIVITY_CATEGORIES = [
+  { id: 'all', label: 'Все' },
+  { id: 'project', label: 'Проект' },
+  { id: 'notes', label: 'Заметки' },
+  { id: 'tasks', label: 'Задачи' },
+  { id: 'files', label: 'Файлы' },
+  { id: 'scripts', label: 'Скрипты' },
+  { id: 'comments', label: 'Комментарии' }
+];
+
+const ACTIVITY_CAT_TYPES = {
+  project: ['created', 'edited', 'folder_set', 'version_add', 'archived', 'unarchived', 'trashed', 'restored', 'deleted_permanent', 'import'],
+  notes: ['note_add', 'note_edit', 'note_delete'],
+  tasks: ['checklist_add', 'checklist_toggle', 'checklist_delete', 'milestone_add', 'category_add', 'category_edit', 'category_delete'],
+  files: ['files_add', 'file_delete', 'photos_add', 'photo_delete'],
+  scripts: ['script_add', 'script_edit', 'script_delete', 'script_run', 'script_stop', 'script_autostart'],
+  comments: ['comment_add', 'comment_edit', 'comment_delete']
+};
+
+const ACTIVITY_DANGER_TYPES = [
+  'trashed', 'deleted_permanent', 'note_delete', 'file_delete',
+  'photo_delete', 'script_delete', 'comment_delete', 'checklist_delete', 'category_delete'
+];
+
+const ACTIVITY_TYPE_CAT = {};
+Object.keys(ACTIVITY_CAT_TYPES).forEach(function(cat) {
+  ACTIVITY_CAT_TYPES[cat].forEach(function(type) { ACTIVITY_TYPE_CAT[type] = cat; });
+});
+
+// Категории для фильтров во множественном числе ('notes'), а классы
+// оформления — в единственном ('evt-note'), поэтому нужен явный маппинг.
+const ACTIVITY_CAT_TONE = {
+  project: 'project',
+  notes: 'note',
+  tasks: 'task',
+  files: 'file',
+  scripts: 'script',
+  comments: 'comment'
+};
+
+function activityVisual(type) {
+  const meta = ACTIVITY_META[type] || { icon: 'activity', label: 'Событие' };
+  const cat = ACTIVITY_TYPE_CAT[type] || 'project';
+  const tone = ACTIVITY_DANGER_TYPES.indexOf(type) !== -1
+    ? 'danger'
+    : (ACTIVITY_CAT_TONE[cat] || 'project');
+  return { icon: meta.icon, label: meta.label, cat: cat, tone: tone };
 }
 
 function parseActivityDate(iso) {
@@ -1402,72 +2129,635 @@ function activityDayLabel(iso) {
   });
 }
 
-function activityTime(iso) {
+function activityClock(iso) {
   const d = parseActivityDate(iso);
   if (isNaN(d.getTime())) return '';
-  const time = d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+}
+
+function pluralRu(n, one, few, many) {
+  const n10 = n % 10;
+  const n100 = n % 100;
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
+  return many;
+}
+
+function activityRelative(iso) {
+  const d = parseActivityDate(iso);
+  if (isNaN(d.getTime())) return '';
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return time;
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' }) + ', ' + time;
+  const diff = now - d;
+  if (diff < 60000) return 'только что';
+  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayDiff = Math.round((today - day) / 86400000);
+  if (dayDiff === 0) return Math.floor(diff / 3600000) + ' ч назад';
+  if (dayDiff === 1) return 'вчера';
+  return dayDiff + ' ' + pluralRu(dayDiff, 'день', 'дня', 'дней') + ' назад';
 }
 
-function renderActivityShell() {
-  return '<div class="notes-section">' +
-    '<div class="section-header">' +
-      '<span class="section-title">' + svgIcon('activity') + ' Лог активности</span>' +
-      '<button class="btn btn-sm btn-secondary" id="btnRefreshActivity" title="Обновить">' + svgIcon('refresh', 'sm') + ' Обновить</button>' +
-    '</div>' +
-    '<div id="activityList" class="activity-list"><p class="activity-empty">Загрузка…</p></div>' +
-  '</div>';
+const ACTIVITY_PAGE_SIZE = 50;
+const activityCache = new Map();
+let activityState = null;
+let activityRequestSeq = 0;
+let activityObserver = null;
+let activitySearchTimer = null;
+let activityHotkeyBound = false;
+
+function createActivityState(projectId) {
+  return {
+    projectId: projectId,
+    filter: 'all',
+    query: '',
+    draft: '',
+    items: [],
+    total: 0,
+    hasMore: false,
+    cursor: null,
+    typeCounts: {},
+    loaded: false,
+    loading: false,
+    loadingMore: false,
+    updatedAt: 0,
+    renderedCount: 0,
+    lastDayKey: null,
+    requestSeq: 0
+  };
 }
 
-function bindActivityRefresh(proj) {
-  const btn = document.getElementById('btnRefreshActivity');
-  if (!btn || btn.dataset.bound) return;
-  btn.dataset.bound = '1';
-  btn.addEventListener('click', function() { loadActivityInto(proj); });
+function activityTotalCount(state) {
+  const keys = Object.keys(state.typeCounts || {});
+  if (!keys.length) return state.total || 0;
+  let sum = 0;
+  keys.forEach(function(key) { sum += Number(state.typeCounts[key]) || 0; });
+  return sum;
 }
 
-async function loadActivityInto(proj) {
-  const list = document.getElementById('activityList');
-  if (!list) return;
-  list.innerHTML = '<p class="activity-empty">Загрузка…</p>';
-  let activity = [];
-  try {
-    const data = await api.getActivity(proj.id);
-    activity = data.activity || [];
-  } catch (e) { /* */ }
-  list.innerHTML = renderActivityList(activity);
+function activityCategoryCounts(state) {
+  const counts = {};
+  const tc = state.typeCounts || {};
+  Object.keys(tc).forEach(function(type) {
+    const cat = ACTIVITY_TYPE_CAT[type] || 'project';
+    counts[cat] = (counts[cat] || 0) + (Number(tc[type]) || 0);
+  });
+  return counts;
 }
 
-function renderActivityList(activity) {
-  if (!activity.length) {
-    return '<div class="activity-empty-state">' +
-      '<span class="activity-empty-icon">' + svgIcon('activity', 'lg') + '</span>' +
-      '<p>Пока нет записей</p>' +
-      '<span class="activity-empty-sub">Здесь появятся действия по проекту</span>' +
-    '</div>';
-  }
+function activityQueryOptions(state, extra) {
+  const types = state.filter === 'all' ? null : ACTIVITY_CAT_TYPES[state.filter];
+  return Object.assign({
+    limit: ACTIVITY_PAGE_SIZE,
+    types: types,
+    q: state.query.trim()
+  }, extra || {});
+}
 
-  let html = '';
-  let lastKey = null;
-  for (let i = 0; i < activity.length; i++) {
-    const a = activity[i];
-    const key = activityDayKey(a.timestamp);
-    if (key !== lastKey) {
-      lastKey = key;
-      html += '<div class="activity-day">' + escapeHTML(activityDayLabel(a.timestamp)) + '</div>';
-    }
-    const meta = activityMeta(a.type);
-    html += '<div class="activity-item">' +
-      '<div class="activity-badge" style="background:' + meta.light + ';color:' + meta.color + '">' + svgIcon(meta.icon, 'sm') + '</div>' +
-      '<div class="activity-content">' +
-        '<div class="activity-text">' + escapeHTML(a.detail || meta.label) + '</div>' +
-        '<div class="activity-time">' + escapeHTML(activityTime(a.timestamp)) + '</div>' +
+function activityUpdatedLabel(state) {
+  if (state.loading) return 'обновляется…';
+  if (!state.updatedAt) return 'загрузка…';
+  const d = new Date(state.updatedAt);
+  return 'обновлено в ' + d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+}
+
+function renderActivityFilters(state) {
+  const counts = activityCategoryCounts(state);
+  const hasCounts = Object.keys(state.typeCounts || {}).length > 0;
+  const all = activityTotalCount(state);
+  return ACTIVITY_CATEGORIES.map(function(cat) {
+    const count = cat.id === 'all' ? all : (counts[cat.id] || 0);
+    return '<button class="log-chip' + (state.filter === cat.id ? ' active' : '') + '" data-cat="' + cat.id + '">' +
+      escapeHTML(cat.label) +
+      (hasCounts ? '<span class="count">' + count + '</span>' : '') +
+    '</button>';
+  }).join('');
+}
+
+function activitySkeletonHTML() {
+  let rows = '';
+  for (let i = 0; i < 7; i++) {
+    rows += '<div class="sk-row">' +
+      '<span class="sk-badge"></span>' +
+      '<div class="sk-lines">' +
+        '<span class="sk-line w' + ((i % 3) + 1) + '"></span>' +
+        '<span class="sk-line short"></span>' +
       '</div>' +
     '</div>';
   }
-  return html;
+  return '<div class="activity-skeleton">' + rows + '</div>';
+}
+
+function activityEmptyHTML(state) {
+  if (state.query || state.filter !== 'all') {
+    return '<div class="activity-empty-state">' +
+      '<span class="activity-empty-icon">' + svgIcon('search', 'lg') + '</span>' +
+      '<p>Ничего не найдено</p>' +
+      '<span class="activity-empty-sub">Попробуйте изменить запрос или сбросить фильтр</span>' +
+      '<div><button class="btn btn-sm btn-secondary" id="btnResetActivityFilter" type="button">' + svgIcon('refresh', 'sm') + ' Сбросить фильтры</button></div>' +
+    '</div>';
+  }
+  return '<div class="activity-empty-state">' +
+    '<span class="activity-empty-icon">' + svgIcon('activity', 'lg') + '</span>' +
+    '<p>Пока нет записей</p>' +
+    '<span class="activity-empty-sub">Здесь появятся действия по проекту</span>' +
+  '</div>';
+}
+
+function renderActivityGroupsHTML(items, startDayKey, query) {
+  let html = '';
+  let lastKey = startDayKey || null;
+  let i = 0;
+  while (i < items.length) {
+    const item = items[i];
+    const key = activityDayKey(item.timestamp);
+    if (key !== lastKey) {
+      lastKey = key;
+      let count = 0;
+      while (i + count < items.length && activityDayKey(items[i + count].timestamp) === key) count++;
+      html += '<div class="tl-day">' +
+        '<span class="tl-day-label">' + escapeHTML(activityDayLabel(item.timestamp)) + '</span>' +
+        '<span class="tl-day-line"></span>' +
+        '<span class="tl-day-count">' + count + '</span>' +
+      '</div>';
+    }
+    const meta = activityVisual(item.type);
+    html += '<div class="tl-item" data-activity-id="' + item.id + '">' +
+      '<span class="tl-badge evt-' + meta.tone + '">' + svgIcon(meta.icon, 'sm') + '</span>' +
+      '<div class="tl-body">' +
+        '<div class="tl-detail">' + highlightText(item.detail || meta.label, query) + '</div>' +
+        '<div class="tl-meta">' +
+          '<span class="tl-type evt-color-' + meta.tone + '">' + escapeHTML(meta.label) + '</span>' +
+          '<span class="tl-sep"></span>' +
+          '<span>' + escapeHTML(activityRelative(item.timestamp)) + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<time class="tl-time" title="' + escapeHTML(parseActivityDate(item.timestamp).toLocaleString('ru')) + '">' + escapeHTML(activityClock(item.timestamp)) + '</time>' +
+    '</div>';
+    i++;
+  }
+  return { html: html, lastKey: lastKey };
+}
+
+function renderActivityBody(state) {
+  if (state.items && state.items.length) {
+    return renderActivityGroupsHTML(state.items, null, state.query).html;
+  }
+  if (!state.loaded || state.loading) return activitySkeletonHTML();
+  return activityEmptyHTML(state);
+}
+
+function renderActivityShell(state) {
+  state = state || createActivityState(null);
+  const total = activityTotalCount(state);
+  return '<div class="notes-section activity-panel">' +
+    '<div class="section-header">' +
+      '<span class="section-title">' + svgIcon('activity') + ' Лог активности' +
+        '<span class="section-count" id="activityTotal">' + total + '</span>' +
+      '</span>' +
+      '<button class="btn btn-sm btn-secondary btn-refresh" id="btnRefreshActivity" title="Обновить лог">' +
+        svgIcon('refresh', 'sm') + ' Обновить' +
+      '</button>' +
+    '</div>' +
+    '<div class="notes-toolbar log-toolbar-search">' +
+      '<div class="notes-search-wrap log-search-wrap">' +
+        svgIcon('search', 'sm') +
+        '<input class="form-input notes-search" type="text" id="activitySearch" placeholder="Поиск по логу…" value="' + escapeHTML(state.draft || '') + '" autocomplete="off" spellcheck="false">' +
+        '<kbd>Ctrl K</kbd>' +
+      '</div>' +
+    '</div>' +
+    '<div class="log-filters" id="activityFilters">' + renderActivityFilters(state) + '</div>' +
+    '<div class="activity-timeline" id="activityList">' + renderActivityBody(state) + '</div>' +
+    '<div class="activity-sentinel" id="activitySentinel" hidden></div>' +
+  '</div>';
+}
+
+function nextActivityCursor(items) {
+  if (!items || !items.length) return null;
+  const last = items[items.length - 1];
+  if (last.timestamp == null || last.id == null) return null;
+  return { timestamp: String(last.timestamp), id: last.id };
+}
+
+function updateActivityCounters(state) {
+  const totalEl = document.getElementById('activityTotal');
+  if (totalEl) totalEl.textContent = String(activityTotalCount(state));
+  const refreshBtn = document.getElementById('btnRefreshActivity');
+  if (refreshBtn) refreshBtn.title = 'Обновить лог · ' + activityUpdatedLabel(state);
+  const filtersEl = document.getElementById('activityFilters');
+  if (filtersEl) {
+    // Не перерисовываем фильтры без нужды: иначе при каждой подгрузке
+    // сбрасывается горизонтальная прокрутка ряда категорий.
+    const signature = state.filter + '|' + JSON.stringify(state.typeCounts || {});
+    if (filtersEl.dataset.signature !== signature) {
+      filtersEl.innerHTML = renderActivityFilters(state);
+      filtersEl.dataset.signature = signature;
+    }
+  }
+}
+
+function updateActivitySentinel(state) {
+  const sentinel = document.getElementById('activitySentinel');
+  if (!sentinel) return;
+  if (state.loading || !state.hasMore || !state.items.length) {
+    sentinel.hidden = true;
+    sentinel.innerHTML = '';
+    return;
+  }
+  sentinel.hidden = false;
+  sentinel.innerHTML = state.loadingMore
+    ? '<span class="activity-spinner"></span><span>Загружаем…</span>'
+    : '';
+}
+
+function renderActivityList(state) {
+  const list = document.getElementById('activityList');
+  if (!list) return;
+  if (!state.items.length) {
+    list.innerHTML = activityEmptyHTML(state);
+    state.renderedCount = 0;
+    state.lastDayKey = null;
+    return;
+  }
+  const rendered = renderActivityGroupsHTML(state.items, null, state.query);
+  list.innerHTML = rendered.html;
+  state.renderedCount = state.items.length;
+  state.lastDayKey = rendered.lastKey;
+}
+
+function appendActivityItems(state, items) {
+  if (!items || !items.length) return;
+  const list = document.getElementById('activityList');
+  if (!list) return;
+
+  // Если новая порция начинается в тот же день, что и последняя
+  // показанная запись, её заголовок уже есть — увеличим счётчик дня.
+  let continuingStartDay = 0;
+  if (state.lastDayKey) {
+    while (continuingStartDay < items.length &&
+      activityDayKey(items[continuingStartDay].timestamp) === state.lastDayKey) {
+      continuingStartDay++;
+    }
+  }
+  const countEls = list.querySelectorAll('.tl-day-count');
+  const lastCountEl = countEls.length ? countEls[countEls.length - 1] : null;
+
+  const rendered = renderActivityGroupsHTML(items, state.lastDayKey, state.query);
+  if (!rendered.html) return;
+  const placeholder = list.querySelector('.activity-skeleton, .activity-empty-state');
+  if (placeholder) list.innerHTML = '';
+  list.insertAdjacentHTML('beforeend', rendered.html);
+
+  if (continuingStartDay > 0 && lastCountEl) {
+    const current = parseInt(lastCountEl.textContent, 10) || 0;
+    lastCountEl.textContent = String(current + continuingStartDay);
+  }
+
+  state.lastDayKey = rendered.lastKey;
+  state.renderedCount = state.items.length;
+}
+
+function disconnectActivityObserver() {
+  if (activityObserver) {
+    activityObserver.disconnect();
+    activityObserver = null;
+  }
+}
+
+function setupActivityObserver() {
+  disconnectActivityObserver();
+  const sentinel = document.getElementById('activitySentinel');
+  if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+  activityObserver = new IntersectionObserver(function(entries) {
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].isIntersecting) {
+        maybeLoadMoreActivity();
+        break;
+      }
+    }
+  }, { rootMargin: '500px 0px' });
+  activityObserver.observe(sentinel);
+}
+
+function maybeLoadMoreActivity() {
+  const state = activityState;
+  if (!state || state.projectId == null) return;
+  if (store.currentDetailTab !== 'activity') return;
+  if (!state.hasMore || state.loading || state.loadingMore) return;
+  const sentinel = document.getElementById('activitySentinel');
+  if (!sentinel || sentinel.hidden) return;
+  const rect = sentinel.getBoundingClientRect();
+  if (rect.top <= window.innerHeight + 500) loadActivityMore();
+}
+
+async function loadActivityFirstPage(proj) {
+  const state = activityState;
+  if (!state || state.projectId !== proj.id || state.loading) return;
+
+  const seq = ++activityRequestSeq;
+  state.requestSeq = seq;
+  state.loading = true;
+  state.loaded = false;
+  state.items = [];
+  state.cursor = null;
+  state.hasMore = false;
+  state.renderedCount = 0;
+  state.lastDayKey = null;
+
+  const list = document.getElementById('activityList');
+  if (list) list.innerHTML = activitySkeletonHTML();
+  updateActivityCounters(state);
+  updateActivitySentinel(state);
+
+  try {
+    const data = await api.getActivity(proj.id, activityQueryOptions(state));
+    if (activityState !== state || state.projectId !== proj.id || state.requestSeq !== seq) return;
+
+    const items = data.activity || [];
+    state.items = items;
+    state.total = typeof data.total === 'number' ? data.total : items.length;
+    state.hasMore = !!data.hasMore && items.length > 0;
+    state.cursor = nextActivityCursor(items);
+    if (!state.cursor) state.hasMore = false;
+    state.typeCounts = data.typeCounts || state.typeCounts;
+    state.loading = false;
+    state.loaded = true;
+    state.updatedAt = Date.now();
+
+    renderActivityList(state);
+    updateActivityCounters(state);
+    updateActivitySentinel(state);
+    setTimeout(maybeLoadMoreActivity, 80);
+  } catch (e) {
+    if (activityState !== state || state.requestSeq !== seq) return;
+    state.loading = false;
+    state.loaded = true;
+    const listEl = document.getElementById('activityList');
+    if (listEl) listEl.innerHTML = '<p class="activity-empty">Не удалось загрузить лог</p>';
+    updateActivityCounters(state);
+    updateActivitySentinel(state);
+    showToast('Не удалось загрузить лог', true);
+  }
+}
+
+async function loadActivityMore() {
+  const state = activityState;
+  if (!state || !state.hasMore || state.loading || state.loadingMore || !state.cursor) return;
+
+  const seq = ++activityRequestSeq;
+  state.requestSeq = seq;
+  state.loadingMore = true;
+  updateActivitySentinel(state);
+
+  const cursor = state.cursor;
+
+  try {
+    const data = await api.getActivity(state.projectId, activityQueryOptions(state, {
+      before: cursor.timestamp,
+      beforeId: cursor.id
+    }));
+    if (activityState !== state || state.requestSeq !== seq) return;
+
+    const items = data.activity || [];
+    if (typeof data.total === 'number') state.total = data.total;
+    state.hasMore = !!data.hasMore && items.length > 0;
+
+    const next = nextActivityCursor(items);
+    if (next) state.cursor = next;
+    else state.hasMore = false;
+
+    const known = {};
+    state.items.forEach(function(item) { known[item.id] = true; });
+    const fresh = items.filter(function(item) { return !known[item.id]; });
+    if (fresh.length) {
+      state.items = state.items.concat(fresh);
+      appendActivityItems(state, fresh);
+    }
+    if (data.typeCounts) state.typeCounts = data.typeCounts;
+
+    updateActivityCounters(state);
+    updateActivitySentinel(state);
+    setTimeout(maybeLoadMoreActivity, 80);
+  } catch (e) {
+    state.hasMore = false;
+    updateActivitySentinel(state);
+    showToast('Не удалось загрузить старые записи', true);
+  } finally {
+    if (activityState === state && state.requestSeq === seq) {
+      state.loadingMore = false;
+      updateActivitySentinel(state);
+    }
+  }
+}
+
+async function refreshActivity(proj) {
+  const state = activityState;
+  if (!state || state.projectId !== proj.id || state.loading) return;
+
+  const seq = ++activityRequestSeq;
+  state.requestSeq = seq;
+  state.loadingMore = false;
+
+  const btn = document.getElementById('btnRefreshActivity');
+  if (btn) {
+    btn.classList.add('is-loading');
+    btn.disabled = true;
+  }
+
+  try {
+    // Перечитываем первую страницу (не больше 200 записей) и добавляем
+    // только новые события. Уже загруженная история остаётся на месте.
+    const limit = Math.min(Math.max(state.items.length, ACTIVITY_PAGE_SIZE), 200);
+    const data = await api.getActivity(proj.id, activityQueryOptions(state, { limit: limit }));
+    if (activityState !== state || state.projectId !== proj.id || state.requestSeq !== seq) return;
+
+    const fetched = data.activity || [];
+    const known = {};
+    const fetchedById = {};
+    fetched.forEach(function(item) {
+      fetchedById[item.id] = item;
+    });
+    // Обновляем текст у уже показанных записей (например, старые записи
+    // задач приходят с восстановленным полным текстом).
+    state.items.forEach(function(item) {
+      const upd = fetchedById[item.id];
+      if (upd && upd.detail !== item.detail) item.detail = upd.detail;
+    });
+    state.items.forEach(function(item) { known[item.id] = true; });
+    const fresh = fetched.filter(function(item) { return !known[item.id]; });
+
+    const list = document.getElementById('activityList');
+    const beforeHeight = list ? list.scrollHeight : 0;
+    const listTop = list ? list.getBoundingClientRect().top + window.scrollY : 0;
+    const atTop = window.scrollY < listTop + 60;
+
+    state.items = fresh.concat(state.items);
+    state.total = typeof data.total === 'number' ? data.total : state.total;
+    state.typeCounts = data.typeCounts || state.typeCounts;
+    state.updatedAt = Date.now();
+    state.loaded = true;
+    state.cursor = nextActivityCursor(state.items);
+    state.hasMore = state.items.length < state.total;
+    if (!state.cursor) state.hasMore = false;
+
+    renderActivityList(state);
+    updateActivityCounters(state);
+    updateActivitySentinel(state);
+
+    // Если пользователь читал середину ленты, компенсируем высоту новых
+    // записей сверху, чтобы список не «прыгал».
+    if (!atTop && fresh.length && list) {
+      const delta = list.scrollHeight - beforeHeight;
+      if (delta > 0) window.scrollBy(0, delta);
+    }
+
+    showToast(fresh.length
+      ? 'Лог обновлён: ' + fresh.length + ' ' + pluralRu(fresh.length, 'новое событие', 'новых события', 'новых событий')
+      : 'Новых событий нет');
+    setTimeout(maybeLoadMoreActivity, 80);
+  } catch (e) {
+    showToast('Не удалось обновить лог', true);
+  } finally {
+    if (btn) {
+      btn.classList.remove('is-loading');
+      btn.disabled = false;
+    }
+  }
+}
+
+function resetActivityTab(proj, opts) {
+  const state = activityState;
+  if (!state) return;
+  state.items = [];
+  state.total = 0;
+  state.cursor = null;
+  state.hasMore = false;
+  state.loaded = false;
+  state.loading = false;
+  state.loadingMore = false;
+  state.renderedCount = 0;
+  state.lastDayKey = null;
+
+  const tabContent = document.getElementById('tabContent');
+  if (!tabContent) return;
+  tabContent.innerHTML = renderActivityShell(state);
+  bindActivityTab(proj);
+  if (opts && opts.keepSearchFocus) {
+    const input = document.getElementById('activitySearch');
+    if (input) {
+      input.focus();
+      const value = input.value;
+      try { input.setSelectionRange(value.length, value.length); } catch (e) {}
+    }
+  }
+  loadActivityFirstPage(proj);
+}
+
+function bindActivityHotkey() {
+  if (activityHotkeyBound) return;
+  activityHotkeyBound = true;
+  document.addEventListener('keydown', function(e) {
+    const mod = e.ctrlKey || e.metaKey;
+    // e.code не зависит от раскладки: Ctrl+K срабатывает и на русской.
+    const isK = e.code === 'KeyK' || (!e.code && (e.key === 'k' || e.key === 'K'));
+    if (mod && isK) {
+      const input = document.getElementById('activitySearch');
+      if (!input || store.currentDetailTab !== 'activity') return;
+      e.preventDefault();
+      input.focus();
+      input.select();
+      return;
+    }
+    if (e.key === 'Escape' && document.activeElement && document.activeElement.id === 'activitySearch') {
+      const input = document.activeElement;
+      if (!input.value) {
+        input.blur();
+        return;
+      }
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+}
+
+function bindActivityTab(proj) {
+  const filtersEl = document.getElementById('activityFilters');
+  if (filtersEl && !filtersEl.dataset.bound) {
+    filtersEl.dataset.bound = '1';
+    filtersEl.addEventListener('click', function(e) {
+      const chip = e.target.closest('.log-chip');
+      if (!chip || !activityState || activityState.projectId !== proj.id) return;
+      const cat = chip.dataset.cat;
+      if (!cat || activityState.filter === cat) return;
+      activityState.filter = cat;
+      resetActivityTab(proj);
+    });
+  }
+
+  const listEl = document.getElementById('activityList');
+  if (listEl && !listEl.dataset.bound) {
+    listEl.dataset.bound = '1';
+    listEl.addEventListener('click', function(e) {
+      const resetBtn = e.target.closest('#btnResetActivityFilter');
+      if (!resetBtn || !activityState) return;
+      activityState.filter = 'all';
+      activityState.query = '';
+      activityState.draft = '';
+      resetActivityTab(proj);
+    });
+  }
+
+  const searchInput = document.getElementById('activitySearch');
+  if (searchInput) {
+    if (activityState && searchInput.value !== activityState.draft) {
+      searchInput.value = activityState.draft || '';
+    }
+    searchInput.addEventListener('input', function() {
+      clearTimeout(activitySearchTimer);
+      const value = searchInput.value;
+      if (activityState) activityState.draft = value;
+      activitySearchTimer = setTimeout(function() {
+        if (!activityState || activityState.projectId !== proj.id) return;
+        if (activityState.query === value) return;
+        activityState.query = value;
+        resetActivityTab(proj, { keepSearchFocus: true });
+      }, 260);
+    });
+  }
+
+  const refreshBtn = document.getElementById('btnRefreshActivity');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function() { refreshActivity(proj); });
+  }
+
+  bindActivityHotkey();
+  setupActivityObserver();
+}
+
+function initActivityTab(proj) {
+  if (!proj || !proj.id) return;
+  const tabContent = document.getElementById('tabContent');
+  if (!tabContent) return;
+
+  clearTimeout(activitySearchTimer);
+
+  let state = activityCache.get(proj.id);
+  if (!state) {
+    state = createActivityState(proj.id);
+    activityCache.set(proj.id, state);
+  }
+  activityState = state;
+
+  tabContent.innerHTML = renderActivityShell(state);
+  bindActivityTab(proj);
+
+  if (!state.loaded && !state.loading) {
+    loadActivityFirstPage(proj);
+  } else {
+    updateActivityCounters(state);
+    updateActivitySentinel(state);
+    setTimeout(maybeLoadMoreActivity, 60);
+  }
 }
 
 function renderFilesTab(proj) {
@@ -1485,14 +2775,16 @@ function renderFilesTab(proj) {
   if (folder) {
     html += '<button class="btn btn-sm btn-secondary btn-dropdown" id="btnOpenVscode" title="Открыть в редакторе">' + svgIcon('code', 'sm') + ' Редактор ' + svgIcon('chevron-down', 'sm') + '</button>';
     html += '<button class="btn btn-sm btn-secondary" id="btnOpenExplorer">' + svgIcon('external-link', 'sm') + ' Проводник</button>';
-    html += '<button class="btn btn-sm btn-secondary" id="btnRefreshTree" title="Обновить дерево">' + svgIcon('refresh', 'sm') + '</button>';
   }
   html += '</div></div>';
 
   if (folder) {
     html += '<div class="folder-current">' + svgIcon('folder-open', 'sm') + ' <span class="folder-path">' + escapeHTML(folder) + '</span></div>';
-    html += '<div class="files-layout">';
-    html += '<div class="file-tree" id="fileTree"><p class="fp-empty">Загрузка…</p></div>';
+    var savedTreeWidth = loadFilesTreeWidth();
+    var layoutStyle = savedTreeWidth ? ' style="--file-tree-w:' + Math.round(savedTreeWidth) + 'px"' : '';
+    html += '<div class="files-layout" id="filesLayout"' + layoutStyle + '>';
+    html += '<div class="file-tree" id="fileTree" role="tree" aria-label="Дерево файлов проекта"><p class="fp-empty">Загрузка…</p></div>';
+    html += '<div class="files-resizer" id="filesResizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Изменить ширину дерева файлов" title="Потяните, чтобы изменить ширину"></div>';
     html += '<div class="file-preview" id="filePreview"><p class="fp-empty">Выберите файл в дереве</p></div>';
     html += '</div>';
   } else {
@@ -1515,7 +2807,7 @@ function renderFilesTab(proj) {
       var uCheck = !!usage.checkUpload[f.id];
       html += '<div class="uploaded-file-row" data-file-id="' + f.id + '"' +
         ' data-usage-map="' + (uMap ? '1' : '') + '" data-usage-note="' + (uNote ? '1' : '') + '" data-usage-check="' + (uCheck ? '1' : '') + '">' +
-        '<span>' + svgIcon(f.type === 'image' ? 'image' : 'file', 'sm') + '</span>' +
+        '<span>' + fileIcon(f.original_name, 'sm') + '</span>' +
         '<a href="/uploads/files/' + f.filename + '" target="_blank">' + escapeHTML(f.original_name) + '</a>' +
         '<span class="file-size">' + formatFileSize(f.size) + '</span>' +
         usageBadgesHTML(uMap, uNote, uCheck) +
@@ -1529,117 +2821,636 @@ function renderFilesTab(proj) {
   return html;
 }
 
-function isImageExt(ext) {
-  return ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'tiff', 'tif', 'svg']
-    .indexOf((ext || '').toLowerCase()) !== -1;
+function isHtmlExt(name) {
+  var m = String(name || '').match(/\.([a-z0-9]+)$/i);
+  var ext = m ? m[1].toLowerCase() : '';
+  return ext === 'html' || ext === 'htm' || ext === 'xhtml';
 }
 
-function renderTreeEntries(entries) {
-  if (!entries || !entries.length) {
-    return '<p class="fp-empty tree-empty">Пусто</p>';
-  }
-  return entries.map(function(e) {
-    if (e.type === 'dir') {
-      var arrow = e.hasChildren ? svgIcon('chevron-right', 'sm') : '';
-      return '<div class="tree-node" data-path="' + escapeHTML(e.path) + '">' +
-        '<div class="tree-row tree-dir' + (e.hasChildren ? ' has-children' : '') + '" data-type="dir" data-path="' + escapeHTML(e.path) + '">' +
-          '<span class="tree-arrow">' + arrow + '</span>' +
-          svgIcon('folder', 'sm') + ' <span class="tree-name">' + escapeHTML(e.name) + '</span>' +
-        '</div>' +
-        '<div class="tree-children" style="display:none"></div>' +
-      '</div>';
-    }
-    return '<div class="tree-row tree-file" data-type="file" data-path="' + escapeHTML(e.path) + '">' +
-      '<span class="tree-arrow"></span>' +
-      svgIcon(isImageExt(e.ext) ? 'image' : 'file', 'sm') + ' <span class="tree-name">' + escapeHTML(e.name) + '</span>' +
-    '</div>';
-  }).join('');
+// ==================== Файлы: последний открытый файл ====================
+
+function filesLastKey(projectId) {
+  return FILES_LAST_FILE_PREFIX + projectId;
 }
 
-function bindTreeEvents(projectId) {
-  var pinned = parseMindmapFiles((currentProjectData && currentProjectData.mindmap_files) || '[]');
-  var usage = fileUsageIndex(currentProjectData || {});
-  document.querySelectorAll('#fileTree .tree-row').forEach(function(row) {
-    if (row.dataset.type === 'file') {
-      setRowUsageBadges(row, {
-        map: hasPathFile(pinned, row.dataset.path),
-        note: !!usage.notePath[row.dataset.path],
-        check: !!usage.checkPath[row.dataset.path]
-      });
-    }
-    if (row.dataset.bound) return;
-    row.dataset.bound = '1';
-    row.addEventListener('click', function() {
-      if (row.dataset.type === 'dir') toggleTreeNode(projectId, row);
-      else openFilePreview(projectId, row);
-    });
-  });
-}
-
-async function loadFileTree(projectId, relPath, container) {
-  var treeEl = document.getElementById('fileTree');
-  if (!treeEl) return;
-  var target = container || treeEl;
-  if (!container) target.innerHTML = '<p class="fp-empty">Загрузка…</p>';
+function loadLastFile(projectId, folder) {
   try {
-    const data = await api.getFileTree(projectId, relPath);
-    target.innerHTML = renderTreeEntries(data.entries);
-    bindTreeEvents(projectId);
-  } catch (err) {
-    var msg = (err && err.message === 'folder_missing') ? 'Папка недоступна' : (err.message || 'Ошибка');
-    target.innerHTML = '<p class="fp-empty">' + escapeHTML(msg) + '</p>';
+    var raw = localStorage.getItem(filesLastKey(projectId));
+    if (!raw) return '';
+    var data = JSON.parse(raw);
+    if (!data || !data.path) return '';
+    if ((data.folder || '') !== (folder || '')) return '';
+    return data.path;
+  } catch (e) {
+    return '';
   }
 }
 
-async function toggleTreeNode(projectId, row) {
-  var children = row.nextElementSibling;
-  if (!children || !children.classList.contains('tree-children')) return;
-  var arrow = row.querySelector('.tree-arrow');
-  var isOpen = children.style.display !== 'none';
+function saveLastFile(projectId, folder, relPath) {
+  if (!projectId || !relPath) return;
+  try {
+    localStorage.setItem(filesLastKey(projectId), JSON.stringify({
+      folder: folder || '',
+      path: relPath
+    }));
+  } catch (e) { /* localStorage может быть недоступен */ }
+}
 
-  if (children.dataset.loaded === '1') {
-    children.style.display = isOpen ? 'none' : '';
-    row.classList.toggle('expanded', !isOpen);
-    if (arrow) arrow.innerHTML = !isOpen ? svgIcon('chevron-down', 'sm') : svgIcon('chevron-right', 'sm');
+function clearLastFile(projectId) {
+  try { localStorage.removeItem(filesLastKey(projectId)); } catch (e) { /* */ }
+}
+
+// ==================== Файлы: плоское дерево + виртуализация ====================
+
+function newFileTreeState(projectId, folder, project) {
+  return {
+    projectId: projectId || null,
+    folder: folder || '',
+    dirs: new Map(),
+    sigs: new Map(),
+    expanded: new Set(),
+    loading: new Set(),
+    loadPromises: new Map(),
+    errors: new Map(),
+    rows: [],
+    rowsDirty: true,
+    activePath: '',
+    previewToken: 0,
+    scrollTop: 0,
+    rootLoaded: false,
+    rootLoading: false,
+    rootPromise: null,
+    rootError: '',
+    renderFrame: 0,
+    renderedFirst: -1,
+    renderedLast: -1,
+    metaProject: null,
+    metaMindmap: null,
+    metaPinned: [],
+    metaUsage: null,
+    project: project || null
+  };
+}
+
+function fileTreeProjectId(projectId, folder, project) {
+  if (fileTreeState.projectId !== projectId) {
+    fileTreeState = newFileTreeState(projectId, folder, project);
+  } else if (folder !== undefined && fileTreeState.folder !== (folder || '')) {
+    fileTreeState = newFileTreeState(projectId, folder, project);
+  } else if (project) {
+    fileTreeState.project = project;
+  }
+  return fileTreeState;
+}
+
+function buildFileTreeRows() {
+  var st = fileTreeState;
+  var rows = [];
+
+  function walk(path, depth) {
+    var entries = st.dirs.get(path);
+    if (!entries) return;
+    for (var i = 0; i < entries.length; i++) {
+      var entry = entries[i];
+      rows.push({ entry: entry, depth: depth });
+      if (entry.type !== 'dir' || !st.expanded.has(entry.path)) continue;
+      if (st.dirs.has(entry.path)) {
+        walk(entry.path, depth + 1);
+      } else if (st.loading.has(entry.path)) {
+        rows.push({ loading: true, depth: depth + 1, path: entry.path });
+      } else if (st.errors.has(entry.path)) {
+        rows.push({ error: true, depth: depth + 1, path: entry.path, message: st.errors.get(entry.path) });
+      }
+    }
+  }
+
+  walk('', 0);
+  st.rows = rows;
+  return rows;
+}
+
+function fileTreeRowHTML(item, pinned, usage) {
+  var st = fileTreeState;
+  var pad = 8 + (item.depth || 0) * 14;
+
+  if (item.loading) {
+    return '<div class="tree-row tree-loading" style="padding-left:' + pad + 'px">' +
+      '<span class="tree-arrow"></span><span class="tree-name">Загрузка…</span></div>';
+  }
+  if (item.error) {
+    return '<div class="tree-row tree-error" data-type="retry" data-path="' + escapeHTML(item.path) + '"' +
+      ' style="padding-left:' + pad + 'px" title="Нажмите, чтобы повторить">' +
+      '<span class="tree-arrow"></span>' + svgIcon('alert', 'sm') +
+      '<span class="tree-name">' + escapeHTML(item.message || 'Ошибка') + '</span></div>';
+  }
+
+  var entry = item.entry;
+  var pathAttr = escapeHTML(entry.path);
+
+  if (entry.type === 'dir') {
+    var isOpen = st.expanded.has(entry.path);
+    var arrow = entry.hasChildren
+      ? svgIcon(isOpen ? 'chevron-down' : 'chevron-right', 'sm')
+      : '';
+    return '<div class="tree-row tree-dir' + (isOpen ? ' expanded' : '') + '"' +
+      ' data-type="dir" data-path="' + pathAttr + '"' +
+      ' style="padding-left:' + pad + 'px" role="treeitem" aria-level="' + ((item.depth || 0) + 1) + '"' +
+      ' aria-expanded="' + (isOpen ? 'true' : 'false') + '">' +
+      '<span class="tree-arrow">' + arrow + '</span>' +
+      svgIcon('folder', 'sm') + '<span class="tree-name">' + escapeHTML(entry.name) + '</span>' +
+    '</div>';
+  }
+
+  var isActive = entry.path === st.activePath;
+  return '<div class="tree-row tree-file' + (isActive ? ' active' : '') + '"' +
+    ' data-type="file" data-path="' + pathAttr + '"' +
+    ' style="padding-left:' + pad + 'px" role="treeitem" aria-level="' + ((item.depth || 0) + 1) + '">' +
+    '<span class="tree-arrow"></span>' +
+    fileIcon(entry.name, 'sm') +
+    '<span class="tree-name">' + escapeHTML(entry.name) + '</span>' +
+    usageBadgesHTML(
+      hasPathFile(pinned, entry.path),
+      !!usage.notePath[entry.path],
+      !!usage.checkPath[entry.path]
+    ) +
+  '</div>';
+}
+
+function fileTreeRender(projectId, opts) {
+  var container = document.getElementById('fileTree');
+  if (!container) return;
+  var st = fileTreeState;
+  if (st.projectId !== projectId) return;
+
+  var wasDirty = st.rowsDirty;
+  if (wasDirty) {
+    buildFileTreeRows();
+    st.rowsDirty = false;
+  }
+
+  if (st.rootError && !st.rootLoaded) {
+    container.innerHTML = '<p class="fp-empty tree-empty">' + escapeHTML(st.rootError) + '</p>';
+    return;
+  }
+  if (!st.rootLoaded) {
+    container.innerHTML = '<p class="fp-empty tree-empty">Загрузка…</p>';
+    return;
+  }
+  if (!st.rows.length) {
+    container.innerHTML = '<p class="fp-empty tree-empty">Пусто</p>';
     return;
   }
 
-  children.style.display = '';
-  children.innerHTML = '<p class="fp-empty tree-empty">Загрузка…</p>';
-  try {
-    const data = await api.getFileTree(projectId, row.dataset.path);
-    children.innerHTML = renderTreeEntries(data.entries);
-    children.dataset.loaded = '1';
-    row.classList.add('expanded');
-    if (arrow) arrow.innerHTML = svgIcon('chevron-down', 'sm');
-    bindTreeEvents(projectId);
-  } catch (err) {
-    children.innerHTML = '<p class="fp-empty tree-empty">Ошибка</p>';
+  var viewportHeight = Math.max(container.clientHeight || 0, 460);
+  var savedScroll = container.scrollTop;
+  var scrollTop = (opts && typeof opts.scrollTop === 'number') ? opts.scrollTop : savedScroll;
+  var first = Math.floor(Math.max(0, scrollTop - 4) / FILE_ROW_HEIGHT) - FILE_TREE_OVERSCAN;
+  first = Math.max(0, first);
+  var last = Math.ceil((scrollTop + viewportHeight) / FILE_ROW_HEIGHT) + FILE_TREE_OVERSCAN;
+  last = Math.min(st.rows.length, last);
+  if (last <= first) {
+    first = 0;
+    last = Math.min(st.rows.length, 30);
+  }
+
+  var sameRange = st.renderedFirst === first && st.renderedLast === last;
+  if (!wasDirty && sameRange && !(opts && typeof opts.scrollTop === 'number')) return;
+  st.renderedFirst = first;
+  st.renderedLast = last;
+
+  var proj = currentProjectData || st.project || {};
+  if (st.metaProject !== proj || st.metaMindmap !== proj.mindmap_files) {
+    st.metaProject = proj;
+    st.metaMindmap = proj.mindmap_files;
+    st.metaPinned = parseMindmapFiles(proj.mindmap_files);
+    st.metaUsage = fileUsageIndex(proj);
+  }
+  var pinned = st.metaPinned || [];
+  var usage = st.metaUsage || { notePath: {}, checkPath: {} };
+  var rowsHTML = '';
+  for (var i = first; i < last; i++) {
+    rowsHTML += fileTreeRowHTML(st.rows[i], pinned, usage);
+  }
+
+  container.innerHTML =
+    '<div class="tree-spacer" style="height:' + (st.rows.length * FILE_ROW_HEIGHT) + 'px">' +
+      '<div class="tree-window" style="transform:translateY(' + (first * FILE_ROW_HEIGHT) + 'px)">' +
+        rowsHTML +
+      '</div>' +
+    '</div>';
+
+  if (opts && typeof opts.scrollTop === 'number') {
+    if (container.scrollTop !== opts.scrollTop) container.scrollTop = opts.scrollTop;
+  } else if (container.scrollTop !== savedScroll) {
+    container.scrollTop = savedScroll;
   }
 }
 
-async function openFilePreview(projectId, row) {
+function fileTreeBind(projectId) {
+  var container = document.getElementById('fileTree');
+  if (!container || container.dataset.treeBound === '1') return;
+  container.dataset.treeBound = '1';
+  fileTreeState.renderedFirst = -1;
+  fileTreeState.renderedLast = -1;
+
+  container.addEventListener('click', function(e) {
+    var row = e.target.closest ? e.target.closest('.tree-row') : null;
+    if (!row || !container.contains(row)) return;
+    var type = row.dataset.type;
+    if (type === 'dir') fileTreeToggleDir(projectId, row.dataset.path);
+    else if (type === 'retry') fileTreeRetryDir(projectId, row.dataset.path);
+    else if (type === 'file') openFilePathPreview(projectId, row.dataset.path);
+  });
+
+  container.addEventListener('scroll', function() {
+    var st = fileTreeState;
+    if (st.projectId !== projectId) return;
+    st.scrollTop = container.scrollTop;
+    if (st.renderFrame) return;
+    st.renderFrame = requestAnimationFrame(function() {
+      st.renderFrame = 0;
+      if (!container.isConnected) return;
+      fileTreeRender(projectId);
+    });
+  }, { passive: true });
+}
+
+function fileTreeInit(projectId) {
+  var st = fileTreeState;
+  if (st.rootLoaded) return Promise.resolve(true);
+  if (st.rootLoading && st.rootPromise) return st.rootPromise;
+
+  st.rootLoading = true;
+  st.rootError = '';
+  st.rowsDirty = true;
+  fileTreeRender(projectId);
+
+  var promise = api.getFileTree(projectId, '').then(function(data) {
+    if (fileTreeState !== st) return false;
+    st.dirs.set('', data.entries || []);
+    st.sigs.set('', treeSignature(data.entries));
+    st.rootLoaded = true;
+    st.rootLoading = false;
+    st.rootPromise = null;
+    st.rowsDirty = true;
+    return true;
+  }).catch(function(err) {
+    if (fileTreeState !== st) return false;
+    st.rootError = (err && err.message === 'folder_missing')
+      ? 'Папка недоступна'
+      : ((err && err.message) || 'Ошибка');
+    st.rootLoading = false;
+    st.rootPromise = null;
+    return false;
+  });
+
+  st.rootPromise = promise;
+  return promise;
+}
+
+function fileTreeLoadDir(projectId, path) {
+  var st = fileTreeState;
+  if (!path) return Promise.resolve(true);
+  if (st.dirs.has(path)) return Promise.resolve(true);
+  if (st.loading.has(path)) return st.loadPromises.get(path) || Promise.resolve(false);
+
+  st.loading.add(path);
+  st.errors.delete(path);
+  st.rowsDirty = true;
+  fileTreeRender(projectId);
+
+  var promise = api.getFileTree(projectId, path).then(function(data) {
+    if (fileTreeState !== st) return false;
+    st.dirs.set(path, data.entries || []);
+    st.sigs.set(path, treeSignature(data.entries));
+    return true;
+  }).catch(function(err) {
+    if (fileTreeState !== st) return false;
+    st.errors.set(path, (err && err.message) || 'Ошибка');
+    return false;
+  }).then(function(ok) {
+    if (fileTreeState === st) {
+      st.loading.delete(path);
+      st.loadPromises.delete(path);
+      st.rowsDirty = true;
+      if (st.expanded.has(path) || st.errors.has(path)) fileTreeRender(projectId);
+    }
+    return ok;
+  });
+
+  st.loadPromises.set(path, promise);
+  return promise;
+}
+
+function fileTreeToggleDir(projectId, path) {
+  if (!path) return;
+  var st = fileTreeState;
+  if (st.expanded.has(path)) {
+    st.expanded.delete(path);
+    st.rowsDirty = true;
+    fileTreeRender(projectId);
+    return;
+  }
+  st.expanded.add(path);
+  st.errors.delete(path);
+  st.rowsDirty = true;
+  fileTreeRender(projectId);
+  if (!st.dirs.has(path)) fileTreeLoadDir(projectId, path);
+}
+
+function fileTreeRetryDir(projectId, path) {
+  var st = fileTreeState;
+  if (!path) return;
+  st.errors.delete(path);
+  st.expanded.add(path);
+  st.rowsDirty = true;
+  if (st.dirs.has(path)) {
+    fileTreeRender(projectId);
+    return;
+  }
+  fileTreeLoadDir(projectId, path);
+}
+
+async function fileTreeReveal(projectId, relPath, opts) {
+  var st = fileTreeState;
+  var segs = String(relPath || '').split('/').filter(Boolean);
+  if (!segs.length) return false;
+
+  var loaded = await fileTreeInit(projectId);
+  if (!loaded || fileTreeState !== st) return false;
+
+  var prefix = '';
+  for (var i = 0; i < segs.length - 1; i++) {
+    prefix = prefix ? prefix + '/' + segs[i] : segs[i];
+    st.expanded.add(prefix);
+    if (!st.dirs.has(prefix)) {
+      var ok = await fileTreeLoadDir(projectId, prefix);
+      if (!ok || fileTreeState !== st) return false;
+    }
+  }
+
+  buildFileTreeRows();
+  st.rowsDirty = false;
+  var index = -1;
+  for (var j = 0; j < st.rows.length; j++) {
+    var row = st.rows[j];
+    if (row.entry && row.entry.type === 'file' && row.entry.path === relPath) {
+      index = j;
+      break;
+    }
+  }
+  if (index === -1) return false;
+
+  st.activePath = relPath;
+  var container = document.getElementById('fileTree');
+  if (container) {
+    // Сначала перерисовываем список, чтобы высота spacer'а соответствовала
+    // новому набору строк — иначе scrollTop обрежется старым максимумом.
+    fileTreeRender(projectId);
+    var target = Math.max(0, index * FILE_ROW_HEIGHT - Math.round((container.clientHeight - FILE_ROW_HEIGHT) / 2));
+    container.scrollTop = target;
+    st.scrollTop = container.scrollTop;
+    fileTreeRender(projectId, { scrollTop: container.scrollTop });
+  } else {
+    fileTreeRender(projectId);
+  }
+
+  var opened = await openFilePathPreview(projectId, relPath, { silent: !!(opts && opts.silent) });
+  if (!opened && st.activePath === relPath) st.activePath = '';
+  if (fileTreeState === st) fileTreeRender(projectId);
+  return opened;
+}
+
+async function fileTreeAttach(proj) {
+  if (!proj || !proj.folder_path) return;
+  var folder = proj.folder_path;
+  var st = fileTreeProjectId(proj.id, folder, proj);
+  var container = document.getElementById('fileTree');
+  if (!container) return;
+
+  fileTreeBind(proj.id);
+
+  var loaded = await fileTreeInit(proj.id);
+  if (fileTreeState !== st) return;
+  // Рисуем сразу нужное окно по сохранённой прокрутке, чтобы не мигало «сверху».
+  fileTreeRender(proj.id, { scrollTop: st.scrollTop || 0 });
+  if (container.isConnected && container.scrollTop !== (st.scrollTop || 0)) {
+    container.scrollTop = st.scrollTop || 0;
+  }
+
+  // Приоритет: переход из Mind Map → открытый в этой сессии файл → сохранённый.
+  var pending = store.pendingFilePreview;
+  if (pending) store.pendingFilePreview = null;
+  var target = pending || st.activePath || loadLastFile(proj.id, folder);
+  var silent = !pending && !st.activePath;
+
+  if (target && loaded) {
+    var opened = await fileTreeReveal(proj.id, target, { silent: silent });
+    if (!opened) {
+      if (st.activePath === target) st.activePath = '';
+      if (silent) clearLastFile(proj.id);
+      fileTreeRender(proj.id);
+    }
+  }
+
+  startFilesWatch(proj.id);
+}
+
+async function openFilePathPreview(projectId, relPath, opts) {
   var panel = document.getElementById('filePreview');
-  if (!panel) return;
-  document.querySelectorAll('#fileTree .tree-row.active').forEach(function(r) { r.classList.remove('active'); });
-  row.classList.add('active');
-  var relPath = row.dataset.path;
-  var nameEl = row.querySelector('.tree-name');
-  var name = nameEl ? nameEl.textContent : relPath;
+  if (!panel) return false;
+  var st = fileTreeProjectId(projectId);
+  st.activePath = relPath || '';
+  var token = (st.previewToken || 0) + 1;
+  st.previewToken = token;
+  var container = document.getElementById('fileTree');
+  if (container) {
+    container.querySelectorAll('.tree-row.active').forEach(function(r) { r.classList.remove('active'); });
+    container.querySelectorAll('.tree-row[data-type="file"]').forEach(function(r) {
+      if (r.dataset.path === relPath) r.classList.add('active');
+    });
+  }
+
+  var name = String(relPath || '').split('/').pop() || relPath;
+  panel.classList.remove('preview-code-mode');
   panel.innerHTML = '<p class="fp-empty">Загрузка…</p>';
   try {
     const info = await api.readFile(projectId, relPath);
+    if (fileTreeState !== st || st.previewToken !== token) return false;
     renderFilePreview(panel, projectId, relPath, name, info);
+    var proj = currentProjectData || st.project || {};
+    saveLastFile(projectId, proj.folder_path || st.folder || '', relPath);
+    return true;
   } catch (err) {
-    panel.innerHTML = '<p class="fp-empty">' + escapeHTML(err.message || 'Ошибка') + '</p>';
+    if (fileTreeState !== st || st.previewToken !== token) return false;
+    if (opts && opts.silent) {
+      panel.innerHTML = '<p class="fp-empty">Выберите файл в дереве</p>';
+    } else {
+      panel.innerHTML = '<p class="fp-empty">' + escapeHTML((err && err.message) || 'Ошибка') + '</p>';
+    }
+    return false;
   }
 }
 
-async function renderFilePreview(panel, projectId, relPath, name, info) {
+function renderCodeBlock(text, lines, ext) {
+  var lineCount = lines.length;
+  var numbers = '';
+  for (var i = 1; i <= lineCount; i++) {
+    numbers += (i === 1 ? '' : '\n') + i;
+  }
+  return '<div class="preview-code-block">' +
+    '<pre class="preview-gutter" aria-hidden="true">' + numbers + '</pre>' +
+    '<div class="preview-code-scroll"><pre class="preview-code">' + highlightCode(text, ext) + '</pre></div>' +
+  '</div>';
+}
+
+// Номера строк живут в отдельной колонке: синхронизируем только вертикальный
+// скролл, чтобы при горизонтальной прокрутке код не заезжал под цифры.
+//
+// Ширина прокрутки считается один раз по самой широкой строке всего файла.
+// Раньше она пересчитывалась по видимым строкам, из-за чего горизонтальный
+// скроллбар появлялся на широких строках и пропадал на коротких — то есть
+// мелькал при вертикальной прокрутке. Теперь, если в файле есть широкие
+// строки, полоса видна сразу и всегда.
+function bindCodeScroll(panel, lines) {
+  var scroll = panel.querySelector('.preview-code-scroll');
+  if (!scroll) return;
+  var gutter = panel.querySelector('.preview-gutter');
+  var code = panel.querySelector('.preview-code');
+  if (!gutter || !code) return;
+
+  var sync = function() {
+    if (gutter.scrollTop !== scroll.scrollTop) gutter.scrollTop = scroll.scrollTop;
+  };
+
+  var cs = getComputedStyle(code);
+  var tabSize = parseInt(cs.tabSize, 10);
+  if (!tabSize || tabSize < 1) tabSize = 4;
+
+  var ctx = null;
+  try {
+    ctx = document.createElement('canvas').getContext('2d');
+    if (ctx) {
+      ctx.font = (cs.fontStyle && cs.fontStyle !== 'normal' ? cs.fontStyle + ' ' : '') +
+        (cs.fontWeight || '400') + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+    }
+  } catch (e) { ctx = null; }
+
+  // Ширина одного «столбца» моноширинного шрифта. measureText для каждой
+  // строки здесь не нужен: ширина строки = число колонок × ширина символа.
+  var charWidth = 0;
+  if (ctx) {
+    try { charWidth = ctx.measureText('M').width; } catch (e) { charWidth = 0; }
+  }
+  if (!charWidth || !isFinite(charWidth)) {
+    charWidth = (parseFloat(cs.fontSize) || 12) * 0.6;
+  }
+
+  // Символы CJK, эмодзи и прочие широкие глифы занимают две колонки.
+  function isWideCode(c) {
+    return (c >= 0x1100 && c <= 0x115f) ||
+      (c >= 0x2e80 && c <= 0xa4cf && c !== 0x303f) ||
+      (c >= 0xac00 && c <= 0xd7a3) ||
+      (c >= 0xf900 && c <= 0xfaff) ||
+      (c >= 0xfe10 && c <= 0xfe6f) ||
+      (c >= 0xff00 && c <= 0xff60) ||
+      (c >= 0xffe0 && c <= 0xffe6) ||
+      (c >= 0x1f000 && c <= 0x1faff);
+  }
+
+  var NON_ASCII = /[^\x00-\x7f]/;
+  var maxColumns = 0;
+  for (var i = 0; i < lines.length; i++) {
+    var line = String(lines[i] == null ? '' : lines[i]).replace(/\r$/, '');
+    var cols;
+    if (line.indexOf('\t') === -1 && !NON_ASCII.test(line)) {
+      cols = line.length;
+    } else {
+      cols = 0;
+      for (var k = 0; k < line.length; k++) {
+        var c = line.charCodeAt(k);
+        if (c === 9) cols += tabSize - (cols % tabSize);
+        else cols += isWideCode(c) ? 2 : 1;
+      }
+    }
+    if (cols > maxColumns) maxColumns = cols;
+  }
+
+  // 1px запаса, чтобы последний символ не обрезался округлением.
+  var maxContent = Math.ceil(maxColumns * charWidth);
+
+  var lastBar = -1;
+  var raf = 0;
+
+  function updateLimit() {
+    if (!scroll.isConnected) return;
+    var limit = Math.max(scroll.clientWidth, maxContent + 21);
+    if (code._limitWidth !== limit) {
+      code._limitWidth = limit;
+      code.style.width = limit + 'px';
+    }
+
+    // Классический горизонтальный скроллбар забирает высоту у кода. Даём
+    // номерам такую же «подложку», чтобы в конце файла они не отставали.
+    var bar = scroll.offsetHeight - scroll.clientHeight;
+    if (bar !== lastBar) {
+      lastBar = bar;
+      gutter.style.paddingBottom = bar > 0 ? bar + 'px' : '0px';
+    }
+
+    var maxLeft = Math.max(0, limit - scroll.clientWidth);
+    if (scroll.scrollLeft > maxLeft) scroll.scrollLeft = maxLeft;
+    sync();
+  }
+
+  function scheduleLimit() {
+    if (raf) return;
+    raf = requestAnimationFrame(function() {
+      raf = 0;
+      updateLimit();
+    });
+  }
+
+  // Ширина больше не зависит от вертикальной позиции — при скролле нужно
+  // только синхронизировать номера строк.
+  scroll.addEventListener('scroll', sync, { passive: true });
+
+  // Колесо над номерами должно прокручивать сам код.
+  gutter.addEventListener('wheel', function(e) {
+    scroll.scrollTop += e.deltaY;
+    scroll.scrollLeft += e.deltaX;
+    e.preventDefault();
+  }, { passive: false });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    var ro = new ResizeObserver(function() {
+      if (!scroll.isConnected) {
+        ro.disconnect();
+        ro = null;
+        return;
+      }
+      scheduleLimit();
+    });
+    try { ro.observe(scroll, { box: 'border-box' }); } catch (e) { ro.observe(scroll); }
+  }
+
+  updateLimit();
+  scheduleLimit();
+}
+
+async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
+  var hideName = !!(opts && opts.hideName);
+  var isCode = info.type === 'text' && !info.tooLarge;
+  panel.classList.toggle('preview-code-mode', isCode);
+  var browserBtn = isHtmlExt(name)
+    ? '<button class="btn btn-xs btn-secondary" data-act="browser" title="Открыть в браузере">' + svgIcon('globe', 'sm') + ' Браузер</button>'
+    : '';
+
   var head = '<div class="preview-head">' +
-    '<span class="preview-name">' + svgIcon('file', 'sm') + ' ' + escapeHTML(name) + '</span>' +
+    (hideName ? '' : '<span class="preview-name">' + fileIcon(name, 'sm') + ' ' + escapeHTML(name) + '</span>') +
     '<span class="preview-size">' + formatFileSize(info.size) + '</span>' +
     '<div class="preview-actions">' +
+      browserBtn +
       '<button class="btn btn-xs btn-secondary btn-dropdown" data-act="editor" title="Открыть в редакторе">' + svgIcon('code', 'sm') + ' Редактор ' + svgIcon('chevron-down', 'sm') + '</button>' +
       '<button class="btn btn-xs btn-secondary" data-act="explorer" title="Открыть в проводнике">' + svgIcon('external-link', 'sm') + '</button>' +
     '</div>' +
@@ -1649,7 +3460,10 @@ async function renderFilePreview(panel, projectId, relPath, name, info) {
     if (info.tooLarge) {
       panel.innerHTML = head + '<p class="fp-empty">Файл слишком большой для предпросмотра (' + formatFileSize(info.size) + ')</p>';
     } else {
-      panel.innerHTML = head + '<pre class="preview-code">' + highlightCode(info.content || '', info.ext) + '</pre>';
+      var codeText = String(info.content || '');
+      var codeLines = codeText.split('\n');
+      panel.innerHTML = head + '<div class="preview-code-body">' + renderCodeBlock(codeText, codeLines, info.ext) + '</div>';
+      bindCodeScroll(panel, codeLines);
     }
   } else if (info.type === 'image') {
     panel.innerHTML = head + '<div class="preview-image"><p class="fp-empty">Загрузка…</p></div>';
@@ -1676,6 +3490,7 @@ async function renderFilePreview(panel, projectId, relPath, name, info) {
       }
     });
   });
+
 }
 
 var _editorsCache = null;
@@ -1701,16 +3516,36 @@ async function showEditorMenu(anchor, projectId, relPath) {
 
   var rect = anchor.getBoundingClientRect();
   var place = function() {
+    if (!_editorMenuEl) return;
     var margin = 8;
+    var viewportW = window.innerWidth;
+    var viewportH = window.innerHeight;
+
+    // Меню не должно быть уже своей кнопки, но обязано помещаться в окно.
+    var minW = Math.min(Math.max(rect.width, 180), viewportW - margin * 2);
+    menu.style.minWidth = Math.round(minW) + 'px';
+
     var w = menu.offsetWidth || 200;
     var h = menu.offsetHeight || 0;
-    // если справа не хватает места — выравниваем меню по правому краю кнопки
-    var left = (rect.left + w > window.innerWidth - margin) ? (rect.right - w) : rect.left;
-    left = Math.max(margin, Math.min(left, Math.max(margin, window.innerWidth - w - margin)));
-    var top = rect.bottom + 6;
-    if (top + h > window.innerHeight - margin) top = Math.max(margin, rect.top - h - 6);
-    menu.style.left = left + 'px';
-    menu.style.top = top + 'px';
+    var spaceBelow = viewportH - rect.bottom - 6 - margin;
+    var spaceAbove = rect.top - 6 - margin;
+    var openUp = h > spaceBelow && spaceAbove > spaceBelow;
+    var available = Math.max(80, openUp ? spaceAbove : spaceBelow);
+    menu.style.maxHeight = Math.min(320, available) + 'px';
+
+    // Пересчитываем высоту после ограничения, чтобы меню не вылезло за край.
+    h = menu.offsetHeight || h;
+    var top = openUp ? (rect.top - h - 6) : (rect.bottom + 6);
+    top = Math.max(margin, Math.min(top, Math.max(margin, viewportH - h - margin)));
+
+    // Если справа не хватает места — прижимаем к правому краю кнопки,
+    // затем ограничиваем меню границами окна (учитываем все четыре угла).
+    var left = rect.left;
+    if (left + w > viewportW - margin) left = rect.right - w;
+    left = Math.max(margin, Math.min(left, Math.max(margin, viewportW - w - margin)));
+
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
   };
 
   var onDocClick = function(e) {
@@ -1766,7 +3601,7 @@ async function showEditorMenu(anchor, projectId, relPath) {
         try {
           var d = await api.getEditors(true);
           _editorsCache = d;
-          if (_editorMenuEl === menu) { renderList((d && d.editors) || []); place(); }
+          if (_editorMenuEl === menu) { renderList((d && d.editors) || []); place(); requestAnimationFrame(place); }
         } catch (e) {
           if (_editorMenuEl === menu) menu.innerHTML = '<div class="editor-menu-empty">Ошибка</div>';
         }
@@ -1780,6 +3615,15 @@ async function showEditorMenu(anchor, projectId, relPath) {
   }
 
   place();
+  requestAnimationFrame(place);
+}
+
+function openProjectFileInBrowser(projectId, relPath) {
+  api.openPath(projectId, relPath, 'browser').then(function(r) {
+    showToast((r && r.message) || 'Открыто в браузере');
+  }).catch(function(err) {
+    showToast((err && err.message) || 'Не удалось открыть в браузере', true);
+  });
 }
 
 function showFilesContextMenu(e, items) {
@@ -1789,6 +3633,16 @@ function showFilesContextMenu(e, items) {
   if (old) old.remove();
   var menu = document.createElement('div');
   menu.className = 'context-menu';
+  var closing = false;
+  function close(immediate) {
+    document.removeEventListener('click', close);
+    document.removeEventListener('keydown', onKey);
+    if (immediate === true) { menu.remove(); return; }
+    if (closing) return;
+    closing = true;
+    menu.classList.add('closing');
+    setTimeout(function() { menu.remove(); }, 140);
+  }
   items.forEach(function(it) {
     if (it.separator) {
       var s = document.createElement('div');
@@ -1801,7 +3655,7 @@ function showFilesContextMenu(e, items) {
     el.innerHTML = (it.icon ? svgIcon(it.icon, 'sm') + ' ' : '') + escapeHTML(it.label);
     el.addEventListener('click', function(ev) {
       ev.stopPropagation();
-      menu.remove();
+      close();
       it.action();
     });
     menu.appendChild(el);
@@ -1809,13 +3663,8 @@ function showFilesContextMenu(e, items) {
   menu.style.left = Math.min(e.clientX, window.innerWidth - 240) + 'px';
   menu.style.top = Math.min(e.clientY, window.innerHeight - items.length * 40 - 20) + 'px';
   document.body.appendChild(menu);
+  function onKey(ev) { if (ev.key === 'Escape') close(); }
   setTimeout(function() {
-    function close() {
-      menu.remove();
-      document.removeEventListener('click', close);
-      document.removeEventListener('keydown', onKey);
-    }
-    function onKey(ev) { if (ev.key === 'Escape') close(); }
     document.addEventListener('click', close);
     document.addEventListener('keydown', onKey);
   }, 0);
@@ -1856,90 +3705,9 @@ function applyRowUsageBadges(row) {
   if (html) row.insertAdjacentHTML('beforeend', html);
 }
 
-function setRowUsageBadges(row, u) {
-  row.dataset.usageMap = u.map ? '1' : '';
-  row.dataset.usageNote = u.note ? '1' : '';
-  row.dataset.usageCheck = u.check ? '1' : '';
-  applyRowUsageBadges(row);
-}
-
 function setRowMapBadge(row, on) {
   row.dataset.usageMap = on ? '1' : '';
   applyRowUsageBadges(row);
-}
-
-async function openFilePathPreview(projectId, relPath) {
-  var panel = document.getElementById('filePreview');
-  if (!panel) return;
-  document.querySelectorAll('#fileTree .tree-row.active').forEach(function(r) { r.classList.remove('active'); });
-  document.querySelectorAll('#fileTree .tree-row').forEach(function(r) {
-    if (r.dataset.path === relPath && r.dataset.type === 'file') {
-      r.classList.add('active');
-      if (r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
-    }
-  });
-  var name = relPath.split('/').pop() || relPath;
-  panel.innerHTML = '<p class="fp-empty">Загрузка…</p>';
-  try {
-    const info = await api.readFile(projectId, relPath);
-    renderFilePreview(panel, projectId, relPath, name, info);
-  } catch (err) {
-    panel.innerHTML = '<p class="fp-empty">' + escapeHTML(err.message || 'Ошибка') + '</p>';
-  }
-}
-
-function findTreeRow(container, path, type) {
-  var rows = container.querySelectorAll('.tree-row');
-  for (var i = 0; i < rows.length; i++) {
-    if (rows[i].dataset.path === path && rows[i].dataset.type === type) return rows[i];
-  }
-  return null;
-}
-
-async function expandTreeNode(projectId, row) {
-  var children = row.nextElementSibling;
-  if (!children || !children.classList.contains('tree-children')) return;
-  var arrow = row.querySelector('.tree-arrow');
-  if (children.dataset.loaded !== '1') {
-    children.style.display = '';
-    children.innerHTML = '<p class="fp-empty tree-empty">Загрузка…</p>';
-    try {
-      const data = await api.getFileTree(projectId, row.dataset.path);
-      children.innerHTML = renderTreeEntries(data.entries);
-      children.dataset.loaded = '1';
-      bindTreeEvents(projectId);
-    } catch (err) {
-      children.innerHTML = '<p class="fp-empty tree-empty">Ошибка</p>';
-      return;
-    }
-  } else {
-    children.style.display = '';
-  }
-  row.classList.add('expanded');
-  if (arrow) arrow.innerHTML = svgIcon('chevron-down', 'sm');
-}
-
-// Разворачивает папки по пути и открывает файл в просмотре
-async function revealAndPreview(projectId, relPath) {
-  var treeEl = document.getElementById('fileTree');
-  if (!treeEl) return;
-  var segs = relPath.split('/').filter(Boolean);
-  if (!segs.length) return;
-
-  var container = treeEl;
-  var prefix = '';
-  for (var i = 0; i < segs.length - 1; i++) {
-    prefix = prefix ? prefix + '/' + segs[i] : segs[i];
-    var dirRow = findTreeRow(container, prefix, 'dir');
-    if (!dirRow) return openFilePathPreview(projectId, relPath);
-    var children = dirRow.nextElementSibling;
-    var isOpen = children && children.classList.contains('tree-children') && children.style.display !== 'none';
-    if (!isOpen) await expandTreeNode(projectId, dirRow);
-    container = dirRow.nextElementSibling;
-    if (!container) return openFilePathPreview(projectId, relPath);
-  }
-
-  await openFilePathPreview(projectId, relPath);
 }
 
 async function toggleMapFile(proj, entry) {
@@ -2008,7 +3776,7 @@ function openAttachmentPreview(projectId, relPath, name) {
   overlay.innerHTML =
     '<div class="attach-preview-card">' +
       '<div class="attach-preview-bar">' +
-        '<span class="attach-preview-title">' + svgIcon('file', 'sm') + ' ' + escapeHTML(name || relPath) + '</span>' +
+        '<span class="attach-preview-title">' + fileIcon(name || relPath, 'sm') + ' ' + escapeHTML(name || relPath) + '</span>' +
         '<button type="button" class="btn btn-icon attach-preview-close">' + svgIcon('x', 'sm') + '</button>' +
       '</div>' +
       '<div class="file-preview attach-preview-body"><p class="fp-empty">Загрузка…</p></div>' +
@@ -2026,15 +3794,123 @@ function openAttachmentPreview(projectId, relPath, name) {
 
   var panel = overlay.querySelector('.attach-preview-body');
   api.readFile(projectId, relPath)
-    .then(function(info) { renderFilePreview(panel, projectId, relPath, name || relPath, info); })
+    .then(function(info) { renderFilePreview(panel, projectId, relPath, name || relPath, info, { hideName: true }); })
     .catch(function(err) { panel.innerHTML = '<p class="fp-empty">' + escapeHTML(err.message || 'Ошибка') + '</p>'; });
 }
 
+function setupFilesResizer() {
+  var layout = document.getElementById('filesLayout');
+  var resizer = document.getElementById('filesResizer');
+  var tree = document.getElementById('fileTree');
+  if (!layout || !resizer || !tree) return;
+
+  var clampWidth = function(px) {
+    var total = layout.getBoundingClientRect().width;
+    var divider = resizer.offsetWidth || 10;
+    var max = Math.max(FILES_TREE_MIN_WIDTH, total - FILES_PREVIEW_MIN_WIDTH - divider);
+    return Math.min(Math.max(px, FILES_TREE_MIN_WIDTH), max);
+  };
+
+  var setWidth = function(px, persist) {
+    var width = clampWidth(px);
+    layout.style.setProperty('--file-tree-w', Math.round(width) + 'px');
+    if (persist) saveFilesTreeWidth(width);
+    return width;
+  };
+
+  var saved = loadFilesTreeWidth();
+  if (saved) setWidth(saved, false);
+
+  var dragging = false;
+  var startX = 0;
+  var startWidth = 0;
+  var lastWidth = saved || tree.getBoundingClientRect().width;
+
+  var stopDrag = function() {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    document.body.classList.remove('files-resizing');
+    saveFilesTreeWidth(lastWidth);
+  };
+
+  resizer.addEventListener('pointerdown', function(e) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    dragging = true;
+    startX = e.clientX;
+    startWidth = tree.getBoundingClientRect().width;
+    lastWidth = startWidth;
+    resizer.classList.add('dragging');
+    document.body.classList.add('files-resizing');
+    try { resizer.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+
+  resizer.addEventListener('pointermove', function(e) {
+    if (!dragging) return;
+    lastWidth = setWidth(startWidth + (e.clientX - startX), false);
+  });
+
+  resizer.addEventListener('pointerup', stopDrag);
+  resizer.addEventListener('pointercancel', stopDrag);
+  resizer.addEventListener('lostpointercapture', stopDrag);
+
+  resizer.addEventListener('dblclick', function() {
+    try { localStorage.removeItem(FILES_TREE_WIDTH_KEY); } catch (e) {}
+    layout.style.removeProperty('--file-tree-w');
+  });
+
+  resizer.addEventListener('keydown', function(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    var step = e.shiftKey ? 60 : 20;
+    lastWidth = setWidth(tree.getBoundingClientRect().width + (e.key === 'ArrowRight' ? step : -step), true);
+  });
+
+  var onResize = function() {
+    if (!layout.isConnected) {
+      window.removeEventListener('resize', onResize);
+      return;
+    }
+    if (layout.style.getPropertyValue('--file-tree-w')) {
+      setWidth(tree.getBoundingClientRect().width, false);
+    }
+  };
+  window.addEventListener('resize', onResize);
+}
+
 function bindFilesTab(proj) {
+  stopFilesWatch();
+  setupFilesResizer();
+
   var pick = document.getElementById('btnPickFolder');
   if (pick) pick.addEventListener('click', async () => {
-    const { openFolderPicker } = await import('./folder-picker.js');
-    openFolderPicker(proj.id, proj.folder_path || '', async () => { await refreshDetail(); });
+    const bridge = window.nexhub;
+    if (!bridge || typeof bridge.pickFolder !== 'function') {
+      // В браузере нативного диалога нет — оставляем старый выбор папки.
+      const { openFolderPicker } = await import('./folder-picker.js');
+      openFolderPicker(proj.id, proj.folder_path || '', async () => {
+        clearLastFile(proj.id);
+        await refreshDetail();
+      });
+      return;
+    }
+    let selected = null;
+    try {
+      selected = await bridge.pickFolder(proj.folder_path || '');
+    } catch (err) {
+      showToast('Не удалось открыть диалог выбора папки');
+      return;
+    }
+    if (!selected) return;
+    try {
+      await api.setFolder(proj.id, selected);
+      clearLastFile(proj.id);
+      showToast('Папка проекта обновлена');
+      await refreshDetail();
+    } catch (err) {
+      showToast(err.message || 'Не удалось сохранить папку');
+    }
   });
 
   var openVs = document.getElementById('btnOpenVscode');
@@ -2046,9 +3922,6 @@ function bindFilesTab(proj) {
     catch (err) { showToast(err.message || 'Ошибка', true); }
   });
 
-  var refresh = document.getElementById('btnRefreshTree');
-  if (refresh) refresh.addEventListener('click', function() { loadFileTree(proj.id, ''); });
-
   // ПКМ по загруженным файлам
   document.querySelectorAll('.uploaded-file-row').forEach(function(row) {
     row.addEventListener('contextmenu', function(e) {
@@ -2056,15 +3929,26 @@ function bindFilesTab(proj) {
       var file = (proj.files || []).filter(function(x) { return x.id === fileId; })[0];
       if (!file) return;
       var onMap = hasUploadFile(parseMindmapFiles(proj.mindmap_files), fileId);
-      showFilesContextMenu(e, [
+      var items = [
         { label: onMap ? 'Убрать с карты' : 'Добавить на карту', icon: 'mindmap',
           action: function() { toggleMapFile(proj, { kind: 'upload', id: fileId }); } },
         { label: 'Открыть в новой вкладке', icon: 'external-link',
-          action: function() { window.open('/uploads/files/' + file.filename, '_blank'); } },
-        { separator: true },
-        { label: 'Удалить', icon: 'trash', danger: true,
-          action: function() { deleteUploadedFile(proj, fileId, file.original_name); } }
-      ]);
+          action: function() { window.open('/uploads/files/' + file.filename, '_blank'); } }
+      ];
+      if (isHtmlExt(file.original_name)) {
+        items.push({ label: 'Открыть в браузере', icon: 'globe',
+          action: function() {
+            api.openUploadInBrowser('/uploads/files/' + file.filename).then(function(ok) {
+              showToast(ok ? 'Открыто в браузере' : 'Не удалось открыть в браузере', !ok);
+            }).catch(function() {
+              showToast('Не удалось открыть в браузере', true);
+            });
+          } });
+      }
+      items.push({ separator: true });
+      items.push({ label: 'Удалить', icon: 'trash', danger: true,
+        action: function() { deleteUploadedFile(proj, fileId, file.original_name); } });
+      showFilesContextMenu(e, items);
     });
   });
 
@@ -2079,26 +3963,98 @@ function bindFilesTab(proj) {
       var nameEl = row.querySelector('.tree-name');
       var name = nameEl ? nameEl.textContent : path;
       var onMap = hasPathFile(parseMindmapFiles(proj.mindmap_files), path);
-      showFilesContextMenu(e, [
+      var items = [
         { label: onMap ? 'Убрать с карты' : 'Добавить на карту', icon: 'mindmap',
           action: function() { toggleMapFile(proj, { kind: 'path', path: path }); } },
         { label: 'Открыть', icon: 'external-link',
-          action: function() { openFilePreview(proj.id, row); } }
-      ]);
+          action: function() { openFilePathPreview(proj.id, path); } }
+      ];
+      if (isHtmlExt(name) || isHtmlExt(path)) {
+        items.push({ label: 'Открыть в браузере', icon: 'globe',
+          action: function() { openProjectFileInBrowser(proj.id, path); } });
+      }
+      showFilesContextMenu(e, items);
     });
   }
 
-  // Открыть файл из Mind Map во вкладке «Файлы»
+  // Дерево: ленивая загрузка, восстановление последнего файла и переход из Mind Map
   if (proj.folder_path) {
-    var treePromise = loadFileTree(proj.id, '');
-    if (store.pendingFilePreview) {
-      var pendingPath = store.pendingFilePreview;
-      store.pendingFilePreview = null;
-      treePromise.then(function() { revealAndPreview(proj.id, pendingPath); });
-    }
+    fileTreeAttach(proj);
   } else if (store.pendingFilePreview) {
     store.pendingFilePreview = null;
   }
+}
+
+// Автообновление дерева файлов: следим за папкой проекта и подгружаем
+// изменения без кнопки «Обновить».
+function treeSignature(entries) {
+  return JSON.stringify((entries || []).map(function(e) {
+    return [e.name, e.type, e.hasChildren ? 1 : 0, e.size || 0];
+  }));
+}
+
+function stopFilesWatch() {
+  if (filesWatch.timer) clearInterval(filesWatch.timer);
+  filesWatch.timer = null;
+  filesWatch.projectId = null;
+  filesWatch.busy = false;
+}
+
+function startFilesWatch(projectId) {
+  stopFilesWatch();
+  if (!projectId || !document.getElementById('fileTree')) return;
+  filesWatch.projectId = projectId;
+  filesWatch.timer = setInterval(function() {
+    var tree = document.getElementById('fileTree');
+    if (!tree || !tree.isConnected) { stopFilesWatch(); return; }
+    if (document.hidden || filesWatch.busy) return;
+    filesWatch.busy = true;
+    refreshFileTree(projectId).catch(function() {}).then(function() {
+      filesWatch.busy = false;
+    });
+  }, FILES_WATCH_INTERVAL);
+}
+
+async function refreshFileTree(projectId) {
+  var container = document.getElementById('fileTree');
+  if (!container || !container.isConnected) return;
+  var st = fileTreeState;
+  if (st.projectId !== projectId) return;
+
+  if (!st.rootLoaded) {
+    await fileTreeInit(projectId);
+    if (fileTreeState === st) fileTreeRender(projectId);
+    return;
+  }
+
+  // Проверяем корень и все уже загруженные папки (как и раньше — только их).
+  var paths = [''];
+  st.dirs.forEach(function(_entries, path) {
+    if (path !== '') paths.push(path);
+  });
+
+  var changed = false;
+  for (var i = 0; i < paths.length; i++) {
+    var path = paths[i];
+    var data;
+    try {
+      data = await api.getFileTree(projectId, path);
+    } catch (err) {
+      if (path === '') return; // папка проекта недоступна — ждём следующего тика
+      continue;
+    }
+    if (fileTreeState !== st) return;
+    var sig = treeSignature(data.entries);
+    if (st.sigs.get(path) !== sig) {
+      st.sigs.set(path, sig);
+      st.dirs.set(path, data.entries || []);
+      changed = true;
+    }
+  }
+
+  if (!changed) return;
+  st.rowsDirty = true;
+  fileTreeRender(projectId);
 }
 
 function formatFileSize(bytes) {

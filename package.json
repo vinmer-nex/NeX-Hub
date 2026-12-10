@@ -1,17 +1,22 @@
 {
   "name": "nex-hub",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "NeX Hub — оффлайн менеджер проектов",
   "main": "electron/main.js",
   "scripts": {
+    "prestart": "node scripts/patch-dev-icon.js",
     "start": "electron .",
+    "predev": "node scripts/patch-dev-icon.js",
     "dev": "electron .",
+    "predist": "node scripts/prepare-dist.js",
     "dist": "electron-builder",
+    "prerelease": "node scripts/prepare-dist.js",
+    "release": "electron-builder --publish always",
     "postinstall": "node scripts/fetch-native.js"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vinmer-nex/NeX-Hub.git"
@@ -24,6 +29,7 @@
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.11.1",
+    "electron-updater": "^6.8.11",
     "uuid": "^14.0.1"
   },
   "devDependencies": {
@@ -37,10 +43,19 @@
     "directories": {
       "output": "release"
     },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "vinmer-nex",
+        "repo": "NeX-Hub",
+        "releaseType": "release"
+      }
+    ],
     "files": [
       "electron/**/*",
       "client/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"

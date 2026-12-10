@@ -128,16 +128,23 @@ async function dispatch(mounts, method, fullUrl, ctx) {
   const routes = mount.router._routes || [];
   const middlewares = mount.router._middlewares || [];
 
-  const candidates = [];
-  for (const route of routes) {
-    if (route.method !== httpMethod) continue;
-    const match = matchRoute(route.pattern, sub);
-    if (match) candidates.push({ route, match, isDynamic: route.pattern.includes(':') });
-  }
+  let found = null;
+  try {
+    const candidates = [];
+    for (const route of routes) {
+      if (route.method !== httpMethod) continue;
+      const match = matchRoute(route.pattern, sub);
+      if (match) candidates.push({ route, match, isDynamic: route.pattern.includes(':') });
+    }
 
-  // Сначала литеральные (без ':'), потом параметрические
-  candidates.sort((a, b) => (a.isDynamic === b.isDynamic ? 0 : a.isDynamic ? 1 : -1));
-  const found = candidates[0] || null;
+    // Сначала литеральные (без ':'), потом параметрические
+    candidates.sort((a, b) => (a.isDynamic === b.isDynamic ? 0 : a.isDynamic ? 1 : -1));
+    found = candidates[0] || null;
+  } catch (e) {
+    // decodeURIComponent бросает URIError на некорректном %-кодировании.
+    // Это ошибка клиента, а не сервера — отвечаем 400.
+    return { status: 400, body: { error: 'Некорректный URL' } };
+  }
 
   if (!found) {
     return { status: 404, body: { error: 'Не найдено' } };

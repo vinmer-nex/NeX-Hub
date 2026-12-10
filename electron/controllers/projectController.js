@@ -3,12 +3,14 @@ const path = require('path');
 const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { Worker } = require('worker_threads');
 const { shell } = require('electron');
 const refsService = require('../lib/refs');
 const { ensureThumbnail, thumbName } = require('../lib/thumbnails');
 const runner = require('../scripts/runner');
+const { getUploadsDir } = require('../paths');
 
 function logActivity(userId, projectId, type, detail) {
   db.prepare(
@@ -33,6 +35,106 @@ function parseJsonObject(value) {
   } catch (e) {
     return {};
   }
+}
+
+// Универсальный разбор JSON-значения (строка, объект или null)
+function parseJsonValue(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'object') return value;
+  try {
+    return JSON.parse(value);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+// При импорте id заметок/чеклиста/вех могут измениться — пересчитываем ключи Mind Map
+function remapMindmapNodeKey(key, maps) {
+  if (key === null || key === undefined || key === '') return null;
+  const id = String(key);
+  if (id === 'root') return 'root';
+
+  const remap = (prefix, map) => {
+    if (id.indexOf(prefix) !== 0) return undefined;
+    const oldId = id.slice(prefix.length);
+    if (!Object.prototype.hasOwnProperty.call(map, oldId)) return null;
+    return prefix + map[oldId];
+  };
+
+  let mapped = remap('note_', maps.notes);
+  if (mapped !== undefined) return mapped;
+  mapped = remap('ver_', maps.versions);
+  if (mapped !== undefined) return mapped;
+  mapped = remap('chk_', maps.checklists);
+  if (mapped !== undefined) return mapped;
+  mapped = remap('ms_', maps.milestones);
+  if (mapped !== undefined) return mapped;
+
+  // Загруженные файлы при импорте не переносятся, их узлы на карте не нужны
+  if (id.indexOf('file_') === 0) return null;
+  return id;
+}
+
+function remapMindmapPositions(raw, maps) {
+  const src = parseJsonValue(raw, null);
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return null;
+
+  const out = {};
+  Object.keys(src).forEach(key => {
+    const pos = src[key];
+    const mapped = remapMindmapNodeKey(key, maps);
+    if (!mapped || !pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') return;
+    out[mapped] = { x: pos.x, y: pos.y };
+  });
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
+function remapMindmapHeadings(raw, maps) {
+  const src = parseJsonValue(raw, null);
+  if (!Array.isArray(src)) return null;
+
+  const out = [];
+  src.forEach(h => {
+    if (!h || !h.id || !h.label) return;
+    const children = [];
+    (Array.isArray(h.children) ? h.children : []).forEach(cid => {
+      const mapped = remapMindmapNodeKey(cid, maps);
+      if (mapped && mapped !== 'root' && children.indexOf(mapped) < 0) children.push(mapped);
+    });
+    out.push({ id: h.id, label: h.label, collapsed: !!h.collapsed, children });
+  });
+  return out.length ? JSON.stringify(out) : null;
+}
+
+function remapMindmapGraph(raw, maps) {
+  const src = parseJsonValue(raw, []);
+  if (!Array.isArray(src)) return null;
+
+  const out = [];
+  src.forEach(e => {
+    if (!e) return;
+    const from = remapMindmapNodeKey(e.from, maps);
+    const to = remapMindmapNodeKey(e.to, maps);
+    if (!from || !to || from === to) return;
+    const edge = { from, to };
+    if (typeof e.mx === 'number') edge.mx = e.mx;
+    if (typeof e.my === 'number') edge.my = e.my;
+    out.push(edge);
+  });
+  return out.length ? JSON.stringify(out) : null;
+}
+
+function remapMindmapFiles(raw) {
+  const src = parseJsonValue(raw, []);
+  if (!Array.isArray(src)) return null;
+
+  const out = [];
+  src.forEach(entry => {
+    // Загруженные в проект файлы не импортируются, остаются только закреплённые пути
+    if (!entry || entry.kind !== 'path' || !entry.path) return;
+    out.push({ kind: 'path', path: entry.path });
+  });
+  return out.length ? JSON.stringify(out) : null;
 }
 
 const MAX_ATTACHMENTS = 100;
@@ -439,7 +541,8 @@ const EDITOR_KEYWORDS = /(sublime|vs ?code|vscode|microsoft vs code|cursor|winds
 
 // exe-файлы редакторов, которые ищем при сканировании диска
 const EDITOR_EXE_NAMES = new Set([
-  'sublime_text.exe', 'subl.exe', 'code.exe', 'cursor.exe', 'windsurf.exe',
+  'sublime_text.exe', 'subl.exe', 'code.exe', 'code - insiders.exe',
+  'cursor.exe', 'windsurf.exe',
   'notepad++.exe', 'idea64.exe', 'webstorm64.exe', 'pycharm64.exe',
   'phpstorm64.exe', 'goland64.exe', 'clion64.exe', 'rider64.exe', 'studio64.exe'
 ]);
@@ -546,8 +649,10 @@ function makeEditorCollector() {
   const seenPaths = new Set();
   const seenNames = new Set();
 
-  const add = function(cmdPath) {
-    if (!cmdPath) return;
+  const add = function(rawPath) {
+    if (!rawPath) return;
+    // .cmd/.bat-обёртки заменяем на настоящий exe: список чище, запуск надёжнее
+    const cmdPath = findEditorExe(rawPath) || rawPath;
     let isFile = false;
     try { isFile = fs.existsSync(cmdPath) && fs.statSync(cmdPath).isFile(); } catch (e) { isFile = false; }
     if (!isFile) return;
@@ -627,6 +732,51 @@ async function getEditors(req, res) {
   }
 }
 
+// .cmd/.bat-обёртка редактора -> настоящий .exe.
+// VS Code и Cursor кладут обёртки в bin/, а сам exe лежит на 1-4 уровня выше.
+function findEditorExe(cmdPath) {
+  if (!/\.(cmd|bat)$/i.test(cmdPath)) return null;
+  try {
+    const base = path.basename(cmdPath).replace(/\.(cmd|bat)$/i, '').toLowerCase();
+    let dir = path.dirname(cmdPath);
+    for (let i = 0; i < 4; i++) {
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+      let entries;
+      try { entries = fs.readdirSync(dir); } catch (e) { entries = null; }
+      if (!entries) continue;
+      // сначала точное совпадение по имени обёртки (code.cmd -> Code.exe)
+      const exact = entries.find(function(n) { return n.toLowerCase() === base + '.exe'; });
+      if (exact) return path.join(dir, exact);
+      const known = entries.find(function(n) { return EDITOR_EXE_NAMES.has(n.toLowerCase()); });
+      if (known) return path.join(dir, known);
+    }
+  } catch (e) { /* */ }
+  return null;
+}
+
+// Команда запуска редактора: { file, args, verbatim }.
+// .exe запускаем напрямую — Node сам экранирует аргументы (важно для путей с пробелами).
+// shell: true использовать нельзя: Node не экранирует ни путь к .cmd, ни аргументы.
+function buildEditorLaunch(cmdPath, targetPath) {
+  const isWin = process.platform === 'win32';
+  if (!isWin || /\.(exe|com)$/i.test(cmdPath)) {
+    return { file: cmdPath, args: [targetPath], verbatim: false };
+  }
+
+  const exe = findEditorExe(cmdPath);
+  if (exe) return { file: exe, args: [targetPath], verbatim: false };
+
+  // .cmd/.bat без найденного exe — запускаем через cmd.exe с явными кавычками
+  const comspec = process.env.ComSpec || 'cmd.exe';
+  return {
+    file: comspec,
+    args: ['/d', '/s', '/c', '""' + cmdPath + '" "' + targetPath + '""'],
+    verbatim: true
+  };
+}
+
 async function openProjectPath(req, res) {
   try {
     const project = getOwnedProject(req);
@@ -654,7 +804,21 @@ async function openProjectPath(req, res) {
     try { stat = fs.statSync(fsPath); } catch (e) { stat = null; }
     const isFile = !!(stat && stat.isFile());
 
-    const target = req.body.target === 'explorer' ? 'explorer' : 'editor';
+    const rawTarget = String(req.body.target || '');
+    const target = rawTarget === 'explorer' ? 'explorer' : (rawTarget === 'browser' ? 'browser' : 'editor');
+
+    if (target === 'browser') {
+      if (!isFile) return res.status(400).json({ error: 'Выберите файл' });
+      try {
+        const url = require('url').pathToFileURL(fsPath).toString();
+        if (!require('../browser').openLink(url)) {
+          return res.status(400).json({ error: 'Не удалось открыть в браузере' });
+        }
+      } catch (e) {
+        return res.status(500).json({ error: 'Не удалось открыть в браузере' });
+      }
+      return res.json({ message: 'Открыто в браузере' });
+    }
 
     if (target === 'editor') {
       // Список редакторов, реально найденных на машине (из кеша)
@@ -681,17 +845,39 @@ async function openProjectPath(req, res) {
         });
       }
 
-      const useShell = /\.(cmd|bat)$/i.test(found);
+      const launch = buildEditorLaunch(found, fsPath);
       try {
-        const child = spawn(found, [fsPath], {
+        const child = spawn(launch.file, launch.args, {
           detached: true,
           stdio: 'ignore',
-          shell: useShell,
-          windowsHide: true
+          windowsHide: true,
+          windowsVerbatimArguments: launch.verbatim
         });
-        child.on('error', function() { /* процесс мог уже стартовать */ });
-        child.unref();
+
+        // Дожидаемся фактического старта, чтобы не отвечать "Открыто" при сбое запуска
+        const started = await new Promise(function(resolve) {
+          let settled = false;
+          let timer = null;
+          const done = function(ok, message) {
+            if (settled) return;
+            settled = true;
+            if (timer) clearTimeout(timer);
+            resolve({ ok: ok, message: message || '' });
+          };
+          timer = setTimeout(function() { done(true); }, 1500);
+          child.once('spawn', function() { done(true); });
+          child.once('error', function(err) {
+            console.error('openProjectPath spawn error:', launch.file, err && err.message);
+            done(false, (err && err.message) || 'неизвестная ошибка');
+          });
+        });
+
+        if (!started.ok) {
+          return res.status(500).json({ error: 'Не удалось запустить редактор: ' + started.message });
+        }
+        try { child.unref(); } catch (e) { /* */ }
       } catch (e) {
+        console.error('openProjectPath spawn throw:', e);
         return res.status(500).json({ error: 'Не удалось запустить редактор' });
       }
       return res.json({ message: 'Открыто: ' + editorLabel(found) });
@@ -851,7 +1037,7 @@ function exportAll(req, res) {
 const PROJECT_LIST_COLUMNS = [
   'id', 'user_id', 'name', 'description', 'logo', 'tags', 'status', 'priority',
   'color', 'favorite', 'pinned', 'deadline', 'start_date', 'estimated_hours',
-  'folder_path', 'created_at', 'deleted_at'
+  'folder_path', 'created_at', 'deleted_at', 'archived_at', 'archived_from'
 ].join(', ');
 
 function groupMilestones(rows) {
@@ -870,7 +1056,10 @@ function getAll(req, res) {
     const userId = req.user.id;
 
     let sql = `SELECT ${PROJECT_LIST_COLUMNS},
-      (SELECT number FROM versions v WHERE v.project_id = projects.id ORDER BY v.date DESC LIMIT 1) AS latest_version
+      (SELECT number FROM versions v WHERE v.project_id = projects.id ORDER BY v.date DESC LIMIT 1) AS latest_version,
+      (SELECT COUNT(*) FROM notes n WHERE n.project_id = projects.id) AS stat_notes,
+      (SELECT COUNT(*) FROM checklist_items ci WHERE ci.project_id = projects.id AND ci.done = 1) AS stat_checklist_done,
+      (SELECT COUNT(*) FROM checklist_items ci WHERE ci.project_id = projects.id) AS stat_checklist_total
       FROM projects WHERE user_id = ?`;
     const params = [userId];
 
@@ -903,14 +1092,22 @@ function getAll(req, res) {
     const milestonesByProject = groupMilestones(allMilestones);
 
     const parsed = projects.map(p => {
-      const { latest_version, ...rest } = p;
+      const {
+        latest_version, stat_notes, stat_checklist_done, stat_checklist_total,
+        ...rest
+      } = p;
       return {
         ...rest,
         tags: JSON.parse(p.tags || '[]'),
         favorite: !!p.favorite,
         pinned: !!p.pinned,
         latestVersion: latest_version == null ? null : latest_version,
-        milestones: milestonesByProject.get(p.id) || []
+        milestones: milestonesByProject.get(p.id) || [],
+        stats: {
+          notes: stat_notes,
+          checklistDone: stat_checklist_done,
+          checklistTotal: stat_checklist_total
+        }
       };
     });
 
@@ -929,6 +1126,7 @@ function getBoard(req, res) {
       SELECT p.id, p.user_id, p.name, p.description, p.logo, p.tags, p.status,
         p.priority, p.color, p.favorite, p.pinned, p.deadline, p.start_date,
         p.estimated_hours, p.folder_path, p.created_at, p.deleted_at,
+        p.archived_at, p.archived_from,
         (SELECT number FROM versions v WHERE v.project_id = p.id ORDER BY v.date DESC LIMIT 1) AS latest_version,
         (SELECT COUNT(*) FROM notes n WHERE n.project_id = p.id) AS stat_notes,
         (SELECT COUNT(*) FROM checklist_items ci WHERE ci.project_id = p.id AND ci.done = 1) AS stat_checklist_done,
@@ -1036,6 +1234,7 @@ function create(req, res) {
     }
 
     const id = 'proj_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    const initialStatus = status || 'active';
 
     db.prepare(`
       INSERT INTO projects (id, user_id, name, description, logo, tags, status, priority, color, deadline, start_date, estimated_hours, folder_path)
@@ -1044,10 +1243,14 @@ function create(req, res) {
       id, req.user.id, name.trim(),
       description || '', logo || null,
       JSON.stringify(tags || []),
-      status || 'active', priority || 'p3', color || '#0071e3',
+      initialStatus, priority || 'p3', color || '#0071e3',
       deadline || null, startDate || null,
       estimatedHours || null, folderPath || ''
     );
+
+    if (initialStatus === 'archive') {
+      db.prepare("UPDATE projects SET archived_at = CURRENT_TIMESTAMP, archived_from = 'active' WHERE id = ?").run(id);
+    }
 
     // Начальная версия
     const verId = 'ver_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
@@ -1075,11 +1278,31 @@ function update(req, res) {
       favorite, pinned, deadline, startDate, estimatedHours, folderPath, logo, mindmap_positions, mindmap_graph, mindmap_files, mindmap_headings
     } = req.body;
 
+    const nextStatus = status || project.status;
+    const wasArchived = project.status === 'archive';
+    const willArchive = nextStatus === 'archive';
+    let archivedAt = project.archived_at || null;
+    let archivedFrom = project.archived_from || null;
+
+    if (willArchive) {
+      if (!wasArchived) archivedFrom = project.status || 'active';
+      if (!archivedAt) archivedAt = new Date().toISOString();
+    } else if (wasArchived) {
+      archivedAt = null;
+      archivedFrom = null;
+    }
+
+    // При уходе в архив останавливаем запущенные скрипты проекта
+    if (willArchive && !wasArchived) {
+      try { runner.stopProject(project.id); } catch (e) { /* */ }
+    }
+
     db.prepare(`
       UPDATE projects SET
         name = ?, description = ?, logo = ?, tags = ?,
         status = ?, priority = ?, color = ?, favorite = ?, pinned = ?,
         deadline = ?, start_date = ?, estimated_hours = ?, folder_path = ?,
+        archived_at = ?, archived_from = ?,
         mindmap_positions = ?, mindmap_graph = ?, mindmap_files = ?, mindmap_headings = ?
       WHERE id = ?
     `).run(
@@ -1087,7 +1310,7 @@ function update(req, res) {
       description !== undefined ? description : project.description,
       logo !== undefined ? logo : project.logo,
       tags !== undefined ? JSON.stringify(tags) : project.tags,
-      status || project.status,
+      nextStatus,
       priority || project.priority,
       color || project.color,
       favorite !== undefined ? (favorite ? 1 : 0) : project.favorite,
@@ -1096,6 +1319,8 @@ function update(req, res) {
       startDate !== undefined ? startDate : project.start_date,
       estimatedHours !== undefined ? estimatedHours : project.estimated_hours,
       folderPath !== undefined ? folderPath : project.folder_path,
+      archivedAt,
+      archivedFrom,
       mindmap_positions !== undefined ? mindmap_positions : project.mindmap_positions,
       mindmap_graph !== undefined ? mindmap_graph : project.mindmap_graph,
       mindmap_files !== undefined ? mindmap_files : project.mindmap_files,
@@ -1103,7 +1328,13 @@ function update(req, res) {
       project.id
     );
 
-    logActivity(req.user.id, project.id, 'edited', 'Проект изменён');
+    if (willArchive && !wasArchived) {
+      logActivity(req.user.id, project.id, 'archived', 'Проект в архиве');
+    } else if (!willArchive && wasArchived) {
+      logActivity(req.user.id, project.id, 'unarchived', 'Проект возвращён из архива');
+    } else {
+      logActivity(req.user.id, project.id, 'edited', 'Проект изменён');
+    }
 
     const updated = db.prepare('SELECT * FROM projects WHERE id = ?').get(project.id);
     res.json({ project: { ...updated, tags: JSON.parse(updated.tags || '[]'), favorite: !!updated.favorite, pinned: !!updated.pinned } });
@@ -1126,7 +1357,7 @@ function remove(req, res) {
       // Сначала удаляем файлы с диска
       const photos = db.prepare('SELECT filename FROM photos WHERE project_id = ?').all(project.id);
       const files = db.prepare('SELECT filename FROM files WHERE project_id = ?').all(project.id);
-      const uploadsPath = process.env.UPLOADS_PATH || './uploads';
+      const uploadsPath = getUploadsDir();
 
       photos.forEach(p => {
         const filePath = path.join(uploadsPath, 'photos', p.filename);
@@ -1381,7 +1612,7 @@ function addChecklistItem(req, res) {
       const result = db.prepare('INSERT INTO checklist_items (project_id, text, priority, done, position, attachments, category_id) VALUES (?, ?, ?, 0, ?, ?, ?)').run(project.id, text.trim(), priority || 'p3', position, JSON.stringify(clean), categoryId);
       itemId = result.lastInsertRowid;
       cleanRefs = refsService.setRefs(project.id, 'checklist', itemId, { note_ids, checklist_ids });
-      logActivity(req.user.id, project.id, 'checklist_add', `Задача: ${text.trim().slice(0, 40)}`);
+      logActivity(req.user.id, project.id, 'checklist_add', `Задача: ${text.trim()}`);
     })();
 
     const item = db.prepare('SELECT * FROM checklist_items WHERE id = ?').get(itemId);
@@ -1420,7 +1651,7 @@ function updateChecklistItem(req, res) {
         item.id
       );
 
-      logActivity(req.user.id, item.project_id, 'checklist_toggle', `Задача: ${item.text.slice(0, 40)}`);
+      logActivity(req.user.id, item.project_id, 'checklist_toggle', `Задача: ${item.text}`);
     })();
 
     const updated = db.prepare('SELECT * FROM checklist_items WHERE id = ?').get(item.id);
@@ -1711,7 +1942,7 @@ function addPhotos(req, res) {
 
     const filenames = req.files.map(file => file.filename);
     setImmediate(() => {
-      const photosDir = path.join(process.env.UPLOADS_PATH || './uploads', 'photos');
+      const photosDir = path.join(getUploadsDir(), 'photos');
       filenames.forEach(filename => {
         try { ensureThumbnail(photosDir, filename); } catch (e) { /* thumbnails are best-effort */ }
       });
@@ -1728,11 +1959,11 @@ function deletePhoto(req, res) {
     if (!photo) return res.status(404).json({ error: 'Фото не найдено' });
 
     // Удаляем файл с диска
-    const filePath = path.join(process.env.UPLOADS_PATH || './uploads', 'photos', photo.filename);
+    const filePath = path.join(getUploadsDir(), 'photos', photo.filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     const thumb = thumbName(photo.filename);
     if (thumb) {
-      const thumbPath = path.join(process.env.UPLOADS_PATH || './uploads', 'photos', thumb);
+      const thumbPath = path.join(getUploadsDir(), 'photos', thumb);
       if (fs.existsSync(thumbPath)) fs.unlinkSync(thumbPath);
     }
 
@@ -1778,7 +2009,7 @@ function deleteFile(req, res) {
     const file = db.prepare('SELECT f.* FROM files f JOIN projects p ON f.project_id = p.id WHERE f.id = ? AND p.user_id = ?').get(req.params.fileId, req.user.id);
     if (!file) return res.status(404).json({ error: 'Файл не найден' });
 
-    const filePath = path.join(process.env.UPLOADS_PATH || './uploads', 'files', file.filename);
+    const filePath = path.join(getUploadsDir(), 'files', file.filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 
     db.prepare('DELETE FROM files WHERE id = ?').run(file.id);
@@ -1797,11 +2028,85 @@ function getActivity(req, res) {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
     if (!project) return res.status(404).json({ error: 'Проект не найден' });
 
-    const activity = db.prepare(
-      'SELECT * FROM activity_log WHERE project_id = ? ORDER BY timestamp DESC LIMIT 50'
-    ).all(project.id);
+    let limit = parseInt(req.query.limit, 10);
+    if (!Number.isFinite(limit) || limit < 1) limit = 50;
+    if (limit > 200) limit = 200;
 
-    res.json({ activity });
+    // Фильтр по типам событий (категории в интерфейсе) и поиск по тексту.
+    const types = typeof req.query.types === 'string'
+      ? req.query.types.split(',').map(function(t) { return t.trim(); }).filter(Boolean).slice(0, 60)
+      : [];
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+
+    let where = 'project_id = ?';
+    const whereParams = [project.id];
+    if (types.length) {
+      where += ' AND type IN (' + types.map(function() { return '?'; }).join(',') + ')';
+      whereParams.push.apply(whereParams, types);
+    }
+    if (q) {
+      // contains_ci зарегистрирован в db.js: SQLite LIKE без ICU не умеет
+      // регистронезависимый поиск по кириллице.
+      where += ' AND contains_ci(detail, ?) = 1';
+      whereParams.push(q);
+    }
+
+    // Постраничная загрузка старых записей. Курсор — timestamp + id последней
+    // полученной строки: у нескольких действий может совпасть время (секунда),
+    // а id стабильно упорядочивает их и не даёт потерять записи.
+    const before = typeof req.query.before === 'string' ? req.query.before : '';
+    const beforeId = parseInt(req.query.beforeId, 10);
+    const hasCursor = before && Number.isFinite(beforeId);
+
+    let sql = 'SELECT * FROM activity_log WHERE ' + where;
+    const params = whereParams.slice();
+    if (hasCursor) {
+      sql += ' AND (timestamp < ? OR (timestamp = ? AND id < ?))';
+      params.push(before, before, beforeId);
+    }
+    sql += ' ORDER BY timestamp DESC, id DESC LIMIT ?';
+    params.push(limit + 1);
+
+    const rows = db.prepare(sql).all(...params);
+    const hasMore = rows.length > limit;
+    const activity = hasMore ? rows.slice(0, limit) : rows;
+
+    // Раньше текст задачи в логе обрезался до 40 символов. Для старых записей
+    // восстанавливаем полный текст по текущим задачам проекта, если префикс
+    // однозначно указывает на одну задачу.
+    const legacyRows = activity.filter(function(row) {
+      return (row.type === 'checklist_add' || row.type === 'checklist_toggle') &&
+        typeof row.detail === 'string' &&
+        row.detail.indexOf('Задача: ') === 0 &&
+        row.detail.length === 48;
+    });
+    if (legacyRows.length) {
+      const findTask = db.prepare(
+        'SELECT DISTINCT text FROM checklist_items WHERE project_id = ? AND substr(text, 1, 40) = ?'
+      );
+      const resolved = {};
+      legacyRows.forEach(function(row) {
+        const prefix = row.detail.slice('Задача: '.length);
+        if (!(prefix in resolved)) {
+          const matches = findTask.all(project.id, prefix);
+          resolved[prefix] = matches.length === 1 ? matches[0].text : null;
+        }
+        const full = resolved[prefix];
+        if (full && full.length > prefix.length) row.detail = 'Задача: ' + full;
+      });
+    }
+
+    const total = db.prepare('SELECT COUNT(*) AS c FROM activity_log WHERE ' + where).get(...whereParams).c;
+
+    // Счётчики по типам для фильтров — всегда по всему проекту,
+    // независимо от выбранной категории и поискового запроса.
+    const typeCounts = {};
+    const countRows = db.prepare(
+      'SELECT type, COUNT(*) AS c FROM activity_log WHERE project_id = ? GROUP BY type'
+    ).all(project.id);
+    countRows.forEach(function(row) { typeCounts[row.type] = row.c; });
+
+    res.json({ activity, hasMore, total, typeCounts });
   } catch (err) {
     console.error('getActivity error:', err);
     res.status(500).json({ error: 'Ошибка сервера' });
@@ -1850,6 +2155,34 @@ function getLastActivity(req, res) {
 
 // ==================== ИМПОРТ ====================
 
+// ID проектов и сущностей непрозрачны для клиента, но при импорте приходят
+// из внешнего JSON. Разрешаем только безопасный для URL/SQL набор символов.
+const IMPORT_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+function makeImportId(prefix) {
+  return prefix + crypto.randomUUID().replace(/-/g, '');
+}
+
+function uniqueProjectId() {
+  let id;
+  do {
+    id = makeImportId('proj_');
+  } while (db.prepare('SELECT 1 FROM projects WHERE id = ?').get(id));
+  return id;
+}
+
+function importProjectId(rawId, userId) {
+  const id = String(rawId);
+  if (!IMPORT_ID_RE.test(id)) return uniqueProjectId();
+
+  // ID может принадлежать другому аккаунту (или совпасть случайно) — такой
+  // проект нельзя перезаписывать: импорт получит новый ID.
+  const owner = db.prepare('SELECT user_id FROM projects WHERE id = ?').get(id);
+  if (owner && Number(owner.user_id) !== Number(userId)) return uniqueProjectId();
+
+  return id;
+}
+
 function importProjects(req, res) {
   try {
     const { projects } = req.body;
@@ -1859,11 +2192,13 @@ function importProjects(req, res) {
 
     let imported = 0;
     let failed = 0;
+    let renamed = 0;
     const errors = [];
+    const renamedProjects = [];
 
     const insertProject = db.prepare(`
-      INSERT OR REPLACE INTO projects (id, user_id, name, description, logo, tags, status, priority, color, favorite, pinned, deadline, start_date, estimated_hours, folder_path, created_at, deleted_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT OR REPLACE INTO projects (id, user_id, name, description, logo, tags, status, priority, color, favorite, pinned, deadline, start_date, estimated_hours, folder_path, created_at, deleted_at, archived_at, archived_from)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const insertNote = db.prepare(`
@@ -1907,6 +2242,12 @@ function importProjects(req, res) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
+    const updateProjectMindmap = db.prepare(`
+      UPDATE projects
+      SET mindmap_positions = ?, mindmap_graph = ?, mindmap_files = ?, mindmap_headings = ?
+      WHERE id = ?
+    `);
+
     const deleteScripts = db.prepare('DELETE FROM project_scripts WHERE project_id = ?');
     const deleteChecklist = db.prepare('DELETE FROM checklist_items WHERE project_id = ?');
     const deleteChecklistCategories = db.prepare('DELETE FROM checklist_categories WHERE project_id = ?');
@@ -1921,7 +2262,14 @@ function importProjects(req, res) {
         if (p.id === undefined || p.id === null || p.id === '') {
           throw new Error('У проекта отсутствует id');
         }
-        p.id = String(p.id);
+
+        const sourceId = String(p.id);
+        const targetId = importProjectId(sourceId, req.user.id);
+        if (targetId !== sourceId) {
+          renamed++;
+          renamedProjects.push({ name: p.name || 'Без названия', originalId: sourceId, newId: targetId });
+        }
+        p.id = targetId;
 
         db.transaction(() => {
         // Вставляем или обновляем проект
@@ -1941,7 +2289,9 @@ function importProjects(req, res) {
           p.estimatedHours || p.estimated_hours || null,
           p.folderPath || p.folder_path || '',
           p.createdAt || p.created_at || new Date().toISOString(),
-          p.deletedAt || p.deleted_at || null
+          p.deletedAt || p.deleted_at || null,
+          p.archivedAt || p.archived_at || (p.status === 'archive' ? (p.createdAt || p.created_at || new Date().toISOString()) : null),
+          p.archivedFrom || p.archived_from || null
         );
 
         // Очищаем старые связанные данные
@@ -1955,14 +2305,18 @@ function importProjects(req, res) {
         deleteEntityLinks.run(p.id);
 
         const noteMap = {};
+        const versionMap = {};
         const itemMap = {};
+        const milestoneMap = {};
         const deferredLinks = [];
 
         // Заметки
         if (p.notes && Array.isArray(p.notes)) {
           p.notes.forEach(n => {
             try {
-              const noteId = n.id || ('note_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+              // Заметки всегда получают новый id: id из файла мог совпасть
+              // с заметкой другого проекта/пользователя и затереть её.
+              const noteId = makeImportId('note_');
               if (n.id !== undefined && n.id !== null) noteMap[String(n.id)] = noteId;
               insertNote.run(
                 noteId,
@@ -1990,7 +2344,8 @@ function importProjects(req, res) {
         if (p.versions && Array.isArray(p.versions)) {
           p.versions.forEach(v => {
             try {
-              const versionId = v.id || ('ver_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
+              const versionId = makeImportId('ver_');
+              if (v.id !== undefined && v.id !== null) versionMap[String(v.id)] = versionId;
               insertVersion.run(
                 versionId,
                 p.id,
@@ -2086,12 +2441,13 @@ function importProjects(req, res) {
         if (p.milestones && Array.isArray(p.milestones)) {
           p.milestones.forEach(m => {
             try {
-              insertMilestone.run(
+              const result = insertMilestone.run(
                 p.id,
                 m.title || '',
                 m.date || null,
                 m.description || ''
               );
+              if (m.id !== undefined && m.id !== null) milestoneMap[String(m.id)] = result.lastInsertRowid;
             } catch (e) { throw e; }
           });
         }
@@ -2114,7 +2470,8 @@ function importProjects(req, res) {
         if (p.scripts && Array.isArray(p.scripts)) {
           p.scripts.forEach((s, idx) => {
             try {
-              const scriptId = s.id || ('scr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6));
+              // Скрипты тоже перегенерируем: id — глобальный PRIMARY KEY.
+              const scriptId = makeImportId('script_');
               const env = s.env && typeof s.env === 'object' && !Array.isArray(s.env) ? s.env : {};
               const importedAutoStart = s.auto_start ? 1 : 0;
               const autoStart = 0;
@@ -2138,7 +2495,23 @@ function importProjects(req, res) {
           });
         }
 
+        // Mind Map переносим после создания сущностей — id чеклиста и вех меняются
+        const mmMaps = {
+          notes: noteMap,
+          versions: versionMap,
+          checklists: itemMap,
+          milestones: milestoneMap
+        };
+        updateProjectMindmap.run(
+          remapMindmapPositions(p.mindmap_positions, mmMaps),
+          remapMindmapGraph(p.mindmap_graph, mmMaps),
+          remapMindmapFiles(p.mindmap_files),
+          remapMindmapHeadings(p.mindmap_headings, mmMaps),
+          p.id
+        );
+
         })();
+
         imported++;
       } catch (e) {
         failed++;
@@ -2152,6 +2525,8 @@ function importProjects(req, res) {
       message: 'Импортировано ' + imported + ' проектов' + (failed ? ', ошибок: ' + failed : ''),
       imported,
       failed,
+      renamed,
+      renamedProjects,
       errors
     });
   } catch (err) {

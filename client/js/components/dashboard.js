@@ -19,6 +19,8 @@ const ACTIVITY_MAP = {
   folder_set: { icon: 'folder-open', cls: '', label: 'выбрана папка' },
   trashed: { icon: 'trash', cls: 'red', label: 'перемещён в корзину' },
   restored: { icon: 'refresh', cls: 'green', label: 'восстановлен из корзины' },
+  archived: { icon: 'archive', cls: '', label: 'перемещён в архив' },
+  unarchived: { icon: 'undo', cls: 'green', label: 'возвращён из архива' },
   deleted_permanent: { icon: 'trash', cls: 'red', label: 'удалён навсегда' },
   note_add: { icon: 'note', cls: 'green', label: 'добавлена заметка' },
   note_edit: { icon: 'note', cls: '', label: 'изменена заметка' },
@@ -26,6 +28,10 @@ const ACTIVITY_MAP = {
   version_add: { icon: 'git-branch', cls: '', label: 'добавлена версия' },
   checklist_add: { icon: 'check', cls: '', label: 'добавлена задача' },
   checklist_toggle: { icon: 'check', cls: 'green', label: 'изменена задача' },
+  checklist_delete: { icon: 'trash', cls: 'red', label: 'удалена задача' },
+  category_add: { icon: 'folder', cls: 'green', label: 'создана папка задач' },
+  category_edit: { icon: 'folder', cls: '', label: 'изменена папка задач' },
+  category_delete: { icon: 'trash', cls: 'red', label: 'удалена папка задач' },
   milestone_add: { icon: 'flag', cls: 'orange', label: 'добавлена веха' },
   comment_add: { icon: 'message-square', cls: '', label: 'добавлен комментарий' },
   photos_add: { icon: 'image', cls: 'purple', label: 'загружены фото' },
@@ -74,7 +80,8 @@ function daysWord(n) {
 }
 
 export async function renderDashboard() {
-  const projects = store.projects.filter(p => !p.deleted_at);
+  const allProjects = store.projects.filter(p => !p.deleted_at);
+  const projects = allProjects.filter(p => p.status !== 'archive');
   const total = projects.length;
 
   let stats = null;
@@ -105,7 +112,9 @@ export async function renderDashboard() {
     </div>
   `;
 
-  const body = total === 0 ? renderEmpty() : renderBody(projects, stats, activity);
+  const body = total === 0
+    ? (allProjects.length ? renderAllArchived() : renderEmpty())
+    : renderBody(projects, stats, activity, allProjects);
 
   setTimeout(() => bindDashboardEvents(), 0);
 
@@ -137,7 +146,26 @@ function renderEmpty() {
   `;
 }
 
-function renderBody(projects, stats, activity) {
+function renderAllArchived() {
+  return `
+    <div class="dash-empty">
+      ${svgIcon('archive', 'xl')}
+      <div class="dash-empty-title">Все проекты в архиве</div>
+      <div class="dash-empty-sub">В работе нет проектов. Загляните в архив или создайте новый проект.</div>
+      <div class="dash-empty-actions">
+        <button class="btn btn-primary" id="btnQuickCreate">
+          ${svgIcon('plus', 'sm')} Создать проект
+        </button>
+        <button class="btn btn-secondary" id="btnQuickArchive">
+          ${svgIcon('archive', 'sm')} Открыть архив
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBody(projects, stats, activity, allProjects) {
+  const all = Array.isArray(allProjects) ? allProjects : projects;
   const total = projects.length;
   const activeCount = projects.filter(p => p.status === 'active').length;
   const doneCount = projects.filter(p => p.status === 'done').length;
@@ -169,8 +197,8 @@ function renderBody(projects, stats, activity) {
     : `<div class="dash-hint" style="margin-top:10px">Файлы и фото пока не загружены.</div>`;
 
   const legend = STATUS_ORDER.map(s => {
-    const count = projects.filter(p => p.status === s).length;
-    const pct = total ? Math.round(count / total * 100) : 0;
+    const count = all.filter(p => p.status === s).length;
+    const pct = all.length ? Math.round(count / all.length * 100) : 0;
     return `
       <button class="dash-legend-row" data-status="${s}" title="Показать «${CONFIG.STATUS_LABELS[s]}»">
         <span class="dash-legend-dot" style="background:${STATUS_COLORS[s]}"></span>
@@ -219,7 +247,7 @@ function renderBody(projects, stats, activity) {
       <div class="stat-card dash-status-card">
         <h3>Проекты по статусам</h3>
         <div class="dash-donut-wrap">
-          ${donut(projects, total)}
+          ${donut(all, all.length)}
           <div class="dash-legend">${legend}</div>
         </div>
         <div class="dash-divider"></div>
@@ -514,8 +542,19 @@ function bindDashboardEvents() {
 
   // Статусы в легенде
   document.querySelectorAll('.dash-legend-row[data-status]').forEach(row => {
-    row.addEventListener('click', () => goList(s => { s.filterStatus = row.dataset.status; }));
+    row.addEventListener('click', () => {
+      if (row.dataset.status === 'archive') {
+        goArchive();
+        return;
+      }
+      goList(s => { s.filterStatus = row.dataset.status; });
+    });
   });
+
+  const btnQuickArchive = document.getElementById('btnQuickArchive');
+  if (btnQuickArchive) {
+    btnQuickArchive.addEventListener('click', () => goArchive());
+  }
 
   // Приоритеты
   document.querySelectorAll('.dash-chip[data-priority]').forEach(chip => {
@@ -532,6 +571,7 @@ async function goList(setup) {
   store.currentView = 'list';
   store.currentProjectId = null;
   store.showTrash = false;
+  store.showArchive = false;
   store.selectionMode = false;
   store.selectedIds = [];
   store.searchQuery = '';
@@ -544,10 +584,27 @@ async function goList(setup) {
   render();
 }
 
+async function goArchive() {
+  store.currentView = 'list';
+  store.currentProjectId = null;
+  store.showTrash = false;
+  store.showArchive = true;
+  store.selectionMode = false;
+  store.selectedIds = [];
+  store.searchQuery = '';
+  store.filterTag = '';
+  store.filterFavorite = false;
+  store.filterStatus = '';
+  store.filterPriority = '';
+  const { render } = await import('../app.js');
+  render();
+}
+
 async function goView(view) {
   store.currentView = view;
   store.currentProjectId = null;
   store.showTrash = false;
+  store.showArchive = false;
   const { render } = await import('../app.js');
   render();
 }

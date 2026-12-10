@@ -2,6 +2,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const db = require('../db');
 const runner = require('../scripts/runner');
+const discover = require('../scripts/discover');
 const shells = require('../lib/shells');
 const session = require('../session');
 
@@ -9,6 +10,7 @@ const MAX_NAME = 80;
 const MAX_COMMAND = 4000;
 const MAX_ENV_KEYS = 50;
 const MAX_ENV_VALUE = 2000;
+const MAX_IMPORT = 500;
 
 function logActivity(userId, projectId, type, detail) {
   db.prepare(
@@ -114,9 +116,6 @@ function sendError(res, err) {
   if (code === 'ALREADY_RUNNING') {
     return res.status(409).json({ error: err.message, runId: err.runId || null });
   }
-  if (code === 'TOO_MANY_RUNS') {
-    return res.status(429).json({ error: err.message });
-  }
   if (code === 'FOLDER_MISSING' || code === 'INVALID_WORKDIR' || code === 'INVALID_COMMAND' ||
       code === 'SHELL_MISSING' || code === 'VALIDATION' || code === 'SPAWN_FAILED' ||
       code === 'STOP_TIMEOUT') {
@@ -136,6 +135,133 @@ function list(req, res) {
     ).all(project.id).map(serializeScript);
 
     res.json({ scripts: rows });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+function getExistingCommandKeys(projectId) {
+  const rows = db.prepare('SELECT command, workdir FROM project_scripts WHERE project_id = ?').all(projectId);
+  const keys = new Set();
+  rows.forEach(function(row) {
+    keys.add(discover.normalizeKey(row.command, row.workdir));
+  });
+  return keys;
+}
+
+function discoverCommands(req, res) {
+  try {
+    const project = getOwnedProject(req);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+
+    if (!project.folder_path) {
+      return res.status(400).json({ error: 'Сначала выберите папку проекта во вкладке «Файлы»' });
+    }
+
+    const result = discover.scanFolder(project.folder_path);
+    const existing = getExistingCommandKeys(project.id);
+    const commands = result.commands.map(function(item) {
+      return {
+        ...item,
+        duplicate: existing.has(discover.normalizeKey(item.command, item.workdir))
+      };
+    });
+
+    res.json({
+      folder: result.folder,
+      commands: commands,
+      scanned: result.scanned
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+function importMany(req, res) {
+  try {
+    const project = getOwnedProject(req);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+
+    const input = req.body && Array.isArray(req.body.scripts) ? req.body.scripts : null;
+    if (!input) {
+      const err = new Error('Не передан список команд');
+      err.code = 'VALIDATION';
+      throw err;
+    }
+    if (!input.length) {
+      const err = new Error('Выберите хотя бы одну команду');
+      err.code = 'VALIDATION';
+      throw err;
+    }
+    if (input.length > MAX_IMPORT) {
+      const err = new Error('За один раз можно импортировать не более ' + MAX_IMPORT + ' команд');
+      err.code = 'VALIDATION';
+      throw err;
+    }
+
+    const existing = getExistingCommandKeys(project.id);
+    let position = db.prepare(
+      'SELECT COALESCE(MAX(position), -1) + 1 AS pos FROM project_scripts WHERE project_id = ?'
+    ).get(project.id).pos;
+
+    const insert = db.prepare(`
+      INSERT INTO project_scripts
+        (id, project_id, name, command, workdir, shell, env, confirm, auto_start, favorite, position)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const createdIds = [];
+    let skipped = 0;
+
+    db.transaction(function() {
+      for (const raw of input) {
+        const item = raw && typeof raw === 'object' ? raw : {};
+        const name = sanitizeName(item.name);
+        const command = sanitizeCommand(item.command);
+        if (!name || !command) {
+          skipped += 1;
+          continue;
+        }
+
+        let workdir = '';
+        let shell = '';
+        try {
+          workdir = sanitizeWorkdir(item.workdir);
+          shell = sanitizeShell(item.shell);
+        } catch (e) {
+          skipped += 1;
+          continue;
+        }
+
+        const key = discover.normalizeKey(command, workdir);
+        if (existing.has(key)) {
+          skipped += 1;
+          continue;
+        }
+
+        const id = uuidv4();
+        insert.run(
+          id, project.id, name, command, workdir, shell,
+          '{}', 1, 0, 0, position
+        );
+        position += 1;
+        existing.add(key);
+        createdIds.push(id);
+      }
+    })();
+
+    if (createdIds.length) {
+      logActivity(req.user.id, project.id, 'script_add', 'Импортировано команд: ' + createdIds.length);
+    }
+
+    const created = createdIds.map(function(id) {
+      return serializeScript(db.prepare('SELECT * FROM project_scripts WHERE id = ?').get(id));
+    });
+
+    res.status(created.length ? 201 : 200).json({
+      scripts: created,
+      skipped: skipped
+    });
   } catch (err) {
     sendError(res, err);
   }
@@ -256,6 +382,52 @@ function run(req, res) {
   }
 }
 
+// Команда из встроенного терминала в консоли скриптов.
+function runConsole(req, res) {
+  try {
+    const project = getOwnedProject(req);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project.folder_path) {
+      return res.status(400).json({ error: 'Сначала выберите папку проекта во вкладке «Файлы»' });
+    }
+
+    const body = req.body || {};
+    const command = sanitizeCommand(body.command);
+    if (!command) return res.status(400).json({ error: 'Укажите команду' });
+
+    const workdir = sanitizeWorkdir(body.workdir);
+    const shell = sanitizeShell(body.shell);
+    const scriptId = body.scriptId ? String(body.scriptId) : null;
+
+    const result = runner.sendConsoleCommand(project, {
+      command: command,
+      workdir: workdir,
+      shell: shell,
+      scriptId: scriptId,
+      defaultShell: session.getDefaultShellId()
+    });
+
+    res.json(result);
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
+function resetConsole(req, res) {
+  try {
+    const project = getOwnedProject(req);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+
+    const body = req.body || {};
+    const scriptId = body.scriptId ? String(body.scriptId) : null;
+    const stopped = runner.stopTerminal(project.id, scriptId);
+
+    res.json({ ok: true, stopped: stopped });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 function reorder(req, res) {
   try {
     const project = getOwnedProject(req);
@@ -369,6 +541,40 @@ function status(req, res) {
   }
 }
 
+async function ports(req, res) {
+  try {
+    const project = getOwnedProject(req);
+    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+
+    const list = await runner.getPorts(project.id);
+    res.json({ ports: list });
+  } catch (err) {
+    console.error('ports detection error:', err);
+    res.json({ ports: [] });
+  }
+}
+
+function active(req, res) {
+  try {
+    const projects = db.prepare('SELECT id, name FROM projects WHERE user_id = ?').all(req.user.id);
+    const byId = new Map(projects.map(function(project) {
+      return [String(project.id), project];
+    }));
+
+    const runs = runner.getAllActive()
+      .filter(function(run) { return byId.has(String(run.projectId)); })
+      .map(function(run) {
+        const project = byId.get(String(run.projectId));
+        return { ...run, projectName: project ? project.name : '' };
+      })
+      .sort(function(a, b) { return (a.startedAt || 0) - (b.startedAt || 0); });
+
+    res.json({ runs: runs, maxRuns: runner.getMaxRuns() });
+  } catch (err) {
+    sendError(res, err);
+  }
+}
+
 function autostart(req, res) {
   try {
     const project = getOwnedProject(req);
@@ -400,14 +606,20 @@ function autostart(req, res) {
 
 module.exports = {
   list,
+  discover: discoverCommands,
+  importMany,
   create,
   update,
   remove,
   reorder,
   run,
+  runConsole,
+  resetConsole,
   restart,
   stop,
   stopAll,
   status,
+  ports,
+  active,
   autostart
 };

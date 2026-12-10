@@ -39,15 +39,15 @@ export function escapeHTML(s) {
   return div.innerHTML;
 }
 
-// Аватар проекта: логотип, либо первая буква названия на цветном градиенте (как в Telegram)
+// Аватар проекта: логотип, либо первая буква названия на плоской цветной плитке
 const AVATAR_GRADIENTS = [
-  ['#ff885e', '#ff516a'],
-  ['#ffcd6a', '#ffa85c'],
-  ['#82b1ff', '#665fff'],
-  ['#a0de7e', '#54cb68'],
-  ['#53edd6', '#28c9b7'],
-  ['#72d5fd', '#2a9ef1'],
-  ['#e0a2f3', '#d669ed']
+  ['#8a6248', '#a97a58'],
+  ['#7c6a3f', '#9a8654'],
+  ['#5d6f7a', '#7a8d99'],
+  ['#5f7a63', '#7d9a80'],
+  ['#5f7a72', '#7d9a92'],
+  ['#77667f', '#95839c'],
+  ['#8c5f5a', '#a97d76']
 ];
 
 function avatarGradient(key) {
@@ -67,8 +67,21 @@ export function projectAvatar(proj) {
   var name = (proj.name || '').trim();
   var initial = name ? name.charAt(0).toUpperCase() : '?';
   var pair = avatarGradient(proj.id != null ? proj.id : name);
-  var bg = 'linear-gradient(135deg, ' + pair[0] + ', ' + pair[1] + ')';
+  var bg = pair[0];
   return '<span class="avatar-initial" style="background:' + bg + '">' + escapeHTML(initial) + '</span>';
+}
+
+// Аватар пользователя: загруженное изображение либо первая буква имени
+export function userAvatar(user, opts) {
+  opts = opts || {};
+  var name = String((user && user.username) || '').trim();
+  var initial = name ? name.charAt(0).toUpperCase() : '?';
+  var cls = 'avatar' + (opts.className ? ' ' + opts.className : '');
+  var style = opts.style ? ' style="' + opts.style + '"' : '';
+  if (user && user.avatar) {
+    return '<img class="' + cls + '" src="' + escapeHTML(user.avatar) + '" alt=""' + style + '>';
+  }
+  return '<span class="' + cls + '"' + style + '>' + escapeHTML(initial) + '</span>';
 }
 
 export function formatDate(iso) {
@@ -102,6 +115,40 @@ export function formatDateShort(iso) {
   if (diff < 86400000) return 'Сегодня';
   if (diff < 172800000) return 'Вчера';
   return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' });
+}
+
+// Относительное время для индикаторов активности: «только что», «2 мин назад».
+export function formatRelativeTime(value) {
+  if (!value) return '';
+  var time = typeof value === 'number' ? value : new Date(value).getTime();
+  if (!isFinite(time)) return '';
+  var diff = Date.now() - time;
+  if (diff < 0) diff = 0;
+  if (diff < 60000) return 'только что';
+  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
+  if (diff < 86400000) return Math.floor(diff / 3600000) + ' ч назад';
+  return Math.floor(diff / 86400000) + ' дн назад';
+}
+
+// Абсолютная дата без относительных формулировок: «14 нояб.»
+// Год добавляется только если дата не в текущем году.
+export function formatDateAbsolute(iso) {
+  if (!iso) return '';
+  var d = parseDate(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('ru', {
+    day: 'numeric',
+    month: 'short',
+    year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
+  });
+}
+
+// Полная дата для подсказки: «14 ноября 2026 г.»
+export function formatDateFull(iso) {
+  if (!iso) return '';
+  var d = parseDate(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 // Парсит дату корректно, учитывая что SQLite хранит даты как строки без часового пояса

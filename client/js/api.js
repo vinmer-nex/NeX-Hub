@@ -1,4 +1,38 @@
+// ID проектов и сущностей непрозрачны и могут содержать символы вроде '%',
+// поэтому в URL их всегда кодируем (сервер декодирует сегменты обратно).
+const enc = (value) => encodeURIComponent(String(value));
+
+// Один 401 должен один раз вернуть на экран входа, а не рендерить его
+// повторно из каждого параллельного/фонового запроса.
+let authRedirectInFlight = false;
+
+async function handleUnauthorized() {
+  if (authRedirectInFlight) return;
+  const authMod = (await import('./auth.js')).default;
+  // Пользователь уже разлогинен (например, идёт вход) — не трогаем экран.
+  if (!authMod || !authMod.isLoggedIn()) return;
+  authRedirectInFlight = true;
+  try {
+    authMod.logoutLocal();
+    const { renderLoginScreen } = await import('./components/login.js');
+    renderLoginScreen();
+  } finally {
+    authRedirectInFlight = false;
+  }
+}
+
 class API {
+  // Ждём, пока main зарегистрирует IPC-хендлеры. Нужно потому, что окно
+  // стартует раньше бэкенда и renderer может обратиться к IPC первым.
+  async whenReady() {
+    if (!window.nexhub || typeof window.nexhub.whenReady !== 'function') return;
+    try {
+      await window.nexhub.whenReady();
+    } catch (e) {
+      // Бэкенд сообщил об ошибке старта — дальше обычные запросы вернут её же.
+    }
+  }
+
   async request(method, path, body = null, upload = null) {
     if (!window.nexhub || !window.nexhub.request) {
       throw new Error('Приложение запущено вне Electron');
@@ -9,10 +43,7 @@ class API {
     if (status >= 400) {
       const msg = (data && data.error) || 'Ошибка сервера';
       if (status === 401) {
-        const authMod = (await import('./auth.js')).default;
-        if (authMod && authMod.logoutLocal) authMod.logoutLocal();
-        const { renderLoginScreen } = await import('./components/login.js');
-        renderLoginScreen();
+        await handleUnauthorized();
       }
       throw new Error(msg);
     }
@@ -30,7 +61,7 @@ class API {
   }
 
   getProject(id) {
-    return this.request('GET', `/projects/${id}`);
+    return this.request('GET', `/projects/${enc(id)}`);
   }
 
   exportProjects() {
@@ -42,101 +73,134 @@ class API {
   }
 
   updateProject(id, projectData) {
-    return this.request('PUT', `/projects/${id}`, projectData);
+    return this.request('PUT', `/projects/${enc(id)}`, projectData);
   }
 
   deleteProject(id, permanent = false) {
-    return this.request('DELETE', `/projects/${id}?permanent=${permanent}`);
+    return this.request('DELETE', `/projects/${enc(id)}?permanent=${permanent}`);
+  }
+
+  // Папки
+  getFolders() {
+    return this.request('GET', '/folders');
+  }
+
+  createFolder(folderData) {
+    return this.request('POST', '/folders', folderData);
+  }
+
+  updateFolder(id, folderData) {
+    return this.request('PUT', `/folders/${enc(id)}`, folderData);
+  }
+
+  deleteFolder(id) {
+    return this.request('DELETE', `/folders/${enc(id)}`);
+  }
+
+  addProjectsToFolder(id, projectIds) {
+    return this.request('POST', `/folders/${enc(id)}/projects`, { projectIds });
+  }
+
+  setFolderProjects(id, projectIds) {
+    return this.request('PUT', `/folders/${enc(id)}/projects`, { projectIds });
+  }
+
+  removeProjectFromFolder(id, projectId) {
+    return this.request('DELETE', `/folders/${enc(id)}/projects/${enc(projectId)}`);
+  }
+
+  updateFolderProject(id, projectId, data) {
+    return this.request('PUT', `/folders/${enc(id)}/projects/${enc(projectId)}`, data || {});
   }
 
   // Заметки
   addNote(projectId, noteData) {
-    return this.request('POST', `/projects/${projectId}/notes`, noteData);
+    return this.request('POST', `/projects/${enc(projectId)}/notes`, noteData);
   }
 
   updateNote(projectId, noteId, noteData) {
-    return this.request('PUT', `/projects/${projectId}/notes/${noteId}`, noteData);
+    return this.request('PUT', `/projects/${enc(projectId)}/notes/${enc(noteId)}`, noteData);
   }
 
   deleteNote(projectId, noteId) {
-    return this.request('DELETE', `/projects/${projectId}/notes/${noteId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/notes/${enc(noteId)}`);
   }
 
   // Версии
   addVersion(projectId, versionData) {
-    return this.request('POST', `/projects/${projectId}/versions`, versionData);
+    return this.request('POST', `/projects/${enc(projectId)}/versions`, versionData);
   }
 
   updateVersion(projectId, versionId, versionData) {
-    return this.request('PUT', `/projects/${projectId}/versions/${versionId}`, versionData);
+    return this.request('PUT', `/projects/${enc(projectId)}/versions/${enc(versionId)}`, versionData);
   }
 
   deleteVersion(projectId, versionId) {
-    return this.request('DELETE', `/projects/${projectId}/versions/${versionId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/versions/${enc(versionId)}`);
   }
 
   // Категории чеклиста
   addChecklistCategory(projectId, categoryData) {
-    return this.request('POST', `/projects/${projectId}/checklist-categories`, categoryData);
+    return this.request('POST', `/projects/${enc(projectId)}/checklist-categories`, categoryData);
   }
 
   updateChecklistCategory(projectId, categoryId, categoryData) {
-    return this.request('PUT', `/projects/${projectId}/checklist-categories/${categoryId}`, categoryData);
+    return this.request('PUT', `/projects/${enc(projectId)}/checklist-categories/${enc(categoryId)}`, categoryData);
   }
 
   deleteChecklistCategory(projectId, categoryId) {
-    return this.request('DELETE', `/projects/${projectId}/checklist-categories/${categoryId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/checklist-categories/${enc(categoryId)}`);
   }
 
   // Чеклист
   addChecklistItem(projectId, itemData) {
-    return this.request('POST', `/projects/${projectId}/checklist`, itemData);
+    return this.request('POST', `/projects/${enc(projectId)}/checklist`, itemData);
   }
 
   updateChecklistItem(projectId, itemId, itemData) {
-    return this.request('PUT', `/projects/${projectId}/checklist/${itemId}`, itemData);
+    return this.request('PUT', `/projects/${enc(projectId)}/checklist/${enc(itemId)}`, itemData);
   }
 
   deleteChecklistItem(projectId, itemId) {
-    return this.request('DELETE', `/projects/${projectId}/checklist/${itemId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/checklist/${enc(itemId)}`);
   }
 
   addSubtask(projectId, checklistItemId, subtaskData) {
-    return this.request('POST', `/projects/${projectId}/checklist/${checklistItemId}/subtasks`, subtaskData);
+    return this.request('POST', `/projects/${enc(projectId)}/checklist/${enc(checklistItemId)}/subtasks`, subtaskData);
   }
 
   updateSubtask(projectId, checklistItemId, subtaskId, subtaskData) {
-    return this.request('PUT', `/projects/${projectId}/checklist/${checklistItemId}/subtasks/${subtaskId}`, subtaskData);
+    return this.request('PUT', `/projects/${enc(projectId)}/checklist/${enc(checklistItemId)}/subtasks/${enc(subtaskId)}`, subtaskData);
   }
 
   deleteSubtask(projectId, checklistItemId, subtaskId) {
-    return this.request('DELETE', `/projects/${projectId}/checklist/${checklistItemId}/subtasks/${subtaskId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/checklist/${enc(checklistItemId)}/subtasks/${enc(subtaskId)}`);
   }
 
   // Вехи
   addMilestone(projectId, milestoneData) {
-    return this.request('POST', `/projects/${projectId}/milestones`, milestoneData);
+    return this.request('POST', `/projects/${enc(projectId)}/milestones`, milestoneData);
   }
 
   updateMilestone(projectId, milestoneId, milestoneData) {
-    return this.request('PUT', `/projects/${projectId}/milestones/${milestoneId}`, milestoneData);
+    return this.request('PUT', `/projects/${enc(projectId)}/milestones/${enc(milestoneId)}`, milestoneData);
   }
 
   deleteMilestone(projectId, milestoneId) {
-    return this.request('DELETE', `/projects/${projectId}/milestones/${milestoneId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/milestones/${enc(milestoneId)}`);
   }
 
   // Комментарии
   addComment(projectId, commentData) {
-    return this.request('POST', `/projects/${projectId}/comments`, commentData);
+    return this.request('POST', `/projects/${enc(projectId)}/comments`, commentData);
   }
 
   updateComment(projectId, commentId, commentData) {
-    return this.request('PUT', `/projects/${projectId}/comments/${commentId}`, commentData);
+    return this.request('PUT', `/projects/${enc(projectId)}/comments/${enc(commentId)}`, commentData);
   }
 
   deleteComment(projectId, commentId) {
-    return this.request('DELETE', `/projects/${projectId}/comments/${commentId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/comments/${enc(commentId)}`);
   }
 
   // Фото
@@ -145,11 +209,11 @@ class API {
       name: f.name, type: f.type || '', size: f.size,
       data: new Uint8Array(await f.arrayBuffer())
     })));
-    return this.request('POST', `/projects/${projectId}/photos`, null, { field: 'photos', files: items });
+    return this.request('POST', `/projects/${enc(projectId)}/photos`, null, { field: 'photos', files: items });
   }
 
   deletePhoto(projectId, photoId) {
-    return this.request('DELETE', `/projects/${projectId}/photos/${photoId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/photos/${enc(photoId)}`);
   }
 
   // Файлы
@@ -158,11 +222,11 @@ class API {
       name: f.name, type: f.type || '', size: f.size,
       data: new Uint8Array(await f.arrayBuffer())
     })));
-    return this.request('POST', `/projects/${projectId}/files`, null, { field: 'files', files: items });
+    return this.request('POST', `/projects/${enc(projectId)}/files`, null, { field: 'files', files: items });
   }
 
   deleteFile(projectId, fileId) {
-    return this.request('DELETE', `/projects/${projectId}/files/${fileId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/files/${enc(fileId)}`);
   }
 
   // Папка проекта / дерево файлов
@@ -176,20 +240,20 @@ class API {
   }
 
   setFolder(projectId, folderPath) {
-    return this.request('PUT', `/projects/${projectId}/folder`, { folderPath });
+    return this.request('PUT', `/projects/${enc(projectId)}/folder`, { folderPath });
   }
 
   getFileTree(projectId, relPath) {
     const q = relPath ? '?path=' + encodeURIComponent(relPath) : '';
-    return this.request('GET', `/projects/${projectId}/tree${q}`);
+    return this.request('GET', `/projects/${enc(projectId)}/tree${q}`);
   }
 
   readFile(projectId, relPath) {
-    return this.request('GET', `/projects/${projectId}/file?path=${encodeURIComponent(relPath)}`);
+    return this.request('GET', `/projects/${enc(projectId)}/file?path=${encodeURIComponent(relPath)}`);
   }
 
   async readFileRaw(projectId, relPath) {
-    const res = await window.nexhub.request('GET', `/projects/${projectId}/file?raw=1&path=${encodeURIComponent(relPath)}`);
+    const res = await window.nexhub.request('GET', `/projects/${enc(projectId)}/file?raw=1&path=${encodeURIComponent(relPath)}`);
     if (!res || res.status >= 400) throw new Error((res && res.body && res.body.error) || 'Не удалось прочитать файл');
     const b = res.body;
     const bytes = b.buffer instanceof Uint8Array ? b.buffer : new Uint8Array(b.buffer);
@@ -197,56 +261,108 @@ class API {
   }
 
   openPath(projectId, relPath, target, editor) {
-    return this.request('POST', `/projects/${projectId}/open`, {
+    return this.request('POST', `/projects/${enc(projectId)}/open`, {
       path: relPath || '',
       target: target || 'explorer',
       editor: editor || ''
     });
   }
 
+  openUploadInBrowser(url) {
+    if (!window.nexhub || typeof window.nexhub.openUploadInBrowser !== 'function') {
+      return Promise.resolve(false);
+    }
+    return window.nexhub.openUploadInBrowser(url);
+  }
+
   // Скрипты проекта
+  getActiveScripts() {
+    return this.request('GET', '/projects/scripts/active');
+  }
+
   getScripts(projectId) {
-    return this.request('GET', `/projects/${projectId}/scripts`);
+    return this.request('GET', `/projects/${enc(projectId)}/scripts`);
+  }
+
+  discoverScripts(projectId) {
+    return this.request('GET', `/projects/${enc(projectId)}/scripts/discover`);
+  }
+
+  importScripts(projectId, scripts) {
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/import`, { scripts });
   }
 
   createScript(projectId, script) {
-    return this.request('POST', `/projects/${projectId}/scripts`, script);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts`, script);
   }
 
   updateScript(projectId, scriptId, script) {
-    return this.request('PUT', `/projects/${projectId}/scripts/${scriptId}`, script);
+    return this.request('PUT', `/projects/${enc(projectId)}/scripts/${enc(scriptId)}`, script);
   }
 
   deleteScript(projectId, scriptId) {
-    return this.request('DELETE', `/projects/${projectId}/scripts/${scriptId}`);
+    return this.request('DELETE', `/projects/${enc(projectId)}/scripts/${enc(scriptId)}`);
   }
 
   runScript(projectId, scriptId) {
-    return this.request('POST', `/projects/${projectId}/scripts/${scriptId}/run`);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/${enc(scriptId)}/run`);
   }
 
   restartScript(projectId, scriptId) {
-    return this.request('POST', `/projects/${projectId}/scripts/${scriptId}/restart`);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/${enc(scriptId)}/restart`);
   }
 
   stopScript(projectId, scriptId) {
-    return this.request('POST', `/projects/${projectId}/scripts/${scriptId}/stop`);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/${enc(scriptId)}/stop`);
   }
 
   reorderScripts(projectId, order) {
-    return this.request('PUT', `/projects/${projectId}/scripts/reorder`, { order });
+    return this.request('PUT', `/projects/${enc(projectId)}/scripts/reorder`, { order });
   }
 
   stopAllScripts(projectId) {
-    return this.request('POST', `/projects/${projectId}/scripts/stop-all`);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/stop-all`);
+  }
+
+  runConsoleCommand(projectId, payload) {
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/console`, payload);
+  }
+
+  resetConsoleTerminal(projectId, scriptId) {
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/console/reset`, { scriptId });
   }
 
   autostartScripts(projectId) {
-    return this.request('POST', `/projects/${projectId}/scripts/autostart`);
+    return this.request('POST', `/projects/${enc(projectId)}/scripts/autostart`);
   }
 
   getScriptStatus(projectId) {
-    return this.request('GET', `/projects/${projectId}/scripts/status`);
+    return this.request('GET', `/projects/${enc(projectId)}/scripts/status`);
+  }
+
+  getScriptPorts(projectId) {
+    return this.request('GET', `/projects/${enc(projectId)}/scripts/ports`);
+  }
+
+  // Трей, быстрый захват и локальный API
+  getDesktopSettings() {
+    return this.request('GET', '/api/desktop');
+  }
+
+  updateDesktopSettings(data) {
+    return this.request('PUT', '/api/desktop', data);
+  }
+
+  getApiSettings() {
+    return this.request('GET', '/api/settings');
+  }
+
+  updateApiSettings(data) {
+    return this.request('PUT', '/api/settings', data);
+  }
+
+  regenerateApiToken() {
+    return this.request('POST', '/api/settings/token');
   }
 
   // Терминал
@@ -258,9 +374,26 @@ class API {
     return this.request('PUT', '/auth/terminal', { shell });
   }
 
-  // Активность
-  getActivity(projectId) {
-    return this.request('GET', `/projects/${projectId}/activity`);
+  // Ссылки и мини-браузер
+  getBrowserSettings(refresh) {
+    return this.request('GET', '/auth/browser' + (refresh ? '?refresh=1' : ''));
+  }
+
+  updateBrowserSettings(target) {
+    return this.request('PUT', '/auth/browser', { target });
+  }
+
+  // Активность (limit + курсор для подгрузки старых записей)
+  getActivity(projectId, options) {
+    options = options || {};
+    const params = new URLSearchParams();
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.before) params.set('before', options.before);
+    if (options.beforeId != null) params.set('beforeId', String(options.beforeId));
+    if (options.q) params.set('q', options.q);
+    if (Array.isArray(options.types) && options.types.length) params.set('types', options.types.join(','));
+    const qs = params.toString();
+    return this.request('GET', `/projects/${enc(projectId)}/activity` + (qs ? '?' + qs : ''));
   }
 
   // Глобальная лента активности (все проекты) — для дашборда
@@ -276,10 +409,6 @@ class API {
   // Импорт
   importProjects(projects) {
     return this.request('POST', '/projects/import', { projects });
-  }
-
-  updateProject(id, projectData) {
-    return this.request('PUT', `/projects/${id}`, projectData);
   }
 }
 

@@ -1,16 +1,22 @@
 import store from '../store.js';
 import api from '../api.js';
+import CONFIG from '../config.js';
 import { svgIcon, showToast, escapeHTML } from '../utils/dom.js';
+import { isProjectPinned, isProjectFavorite, isFolderView, setProjectPinned, setProjectFavorite } from '../utils/pins.js';
 import { openModal } from './modal.js';
 
 let contextMenuEl = null;
+let contextMenuOnClose = null;
 
-export function showMenu(e, items) {
+export function showMenu(e, items, options) {
   if (!e || !Array.isArray(items) || !items.length) return;
 
   e.preventDefault();
   e.stopPropagation();
-  hideContextMenu();
+  hideContextMenu(true);
+  document.querySelectorAll('.context-menu.closing').forEach(el => el.remove());
+
+  contextMenuOnClose = options && typeof options.onClose === 'function' ? options.onClose : null;
 
   document.body.style.userSelect = 'none';
   setTimeout(() => { document.body.style.userSelect = ''; }, 100);
@@ -26,56 +32,102 @@ export function showMenu(e, items) {
     } else if (item.children) {
       const parent = document.createElement('div');
       parent.className = 'context-menu-item';
-      parent.innerHTML = `${item.icon ? svgIcon(item.icon, 'sm') : ''} ${item.label} ▸`;
-      parent.style.position = 'relative';
+      parent.innerHTML = `${item.icon ? svgIcon(item.icon, 'sm') : ''} <span class="context-menu-label">${item.label}</span><span class="context-menu-arrow">▸</span>`;
 
+      // Подменю кладём в корень меню, а не внутрь пункта: у .context-menu-item
+      // стоит overflow:hidden, из-за которого подменю обрезалось и не было видно.
       const submenu = document.createElement('div');
-      submenu.className = 'context-menu';
+      submenu.className = 'context-menu context-submenu';
       submenu.style.position = 'absolute';
-      submenu.style.left = '100%';
-      submenu.style.top = '0';
+      submenu.style.zIndex = '1';
       submenu.style.display = 'none';
 
+      // Если хотя бы у одного пункта есть иконка, резервируем колонку под
+      // иконки у всех пунктов — тогда подписи выстроены ровно.
+      const hasIcons = item.children.some(child => child && child.icon);
+
       item.children.forEach(child => {
+        if (!child || child.separator) {
+          const sep = document.createElement('div');
+          sep.className = 'context-menu-separator';
+          submenu.appendChild(sep);
+          return;
+        }
+
         const childEl = document.createElement('div');
-        childEl.className = 'context-menu-item';
-        childEl.textContent = child.label;
+        childEl.className = 'context-menu-item' + (child.danger ? ' danger' : '');
+
+        // Галочка стоит в отдельной колонке у правого края, поэтому она не
+        // сдвигает текст и не «прыгает» от пункта к пункту.
+        childEl.innerHTML =
+          (hasIcons ? `<span class="context-menu-icon">${child.icon ? svgIcon(child.icon, 'sm') : ''}</span>` : '') +
+          `<span class="context-menu-label">${child.label}</span>` +
+          (child.checked ? '<span class="context-menu-check">✓</span>' : '');
+
         childEl.addEventListener('click', (ev) => {
           ev.stopPropagation();
           hideContextMenu();
-          child.action();
+          if (child.action) child.action();
         });
         submenu.appendChild(childEl);
       });
 
-      parent.addEventListener('mouseenter', () => {
-        submenu.style.display = 'block';
-        const pad = 8;
-        // Ориентируемся на позицию родительского пункта, а не на текущее
-        // положение подменю — иначе при повторном наведении сторона
-        // переключается каждый раз и меню уходит за экран.
-        const parentRect = parent.getBoundingClientRect();
-        const subWidth = submenu.offsetWidth;
-        if (parentRect.right + subWidth > window.innerWidth - pad) {
-          submenu.style.left = 'auto';
-          submenu.style.right = '100%';
-        } else {
-          submenu.style.left = '100%';
-          submenu.style.right = 'auto';
-        }
-        const subHeight = submenu.offsetHeight;
-        if (parentRect.top + subHeight > window.innerHeight - pad) {
-          submenu.style.top = 'auto';
-          submenu.style.bottom = '0';
-        } else {
-          submenu.style.top = '0';
-          submenu.style.bottom = 'auto';
-        }
-      });
-      parent.addEventListener('mouseleave', () => { submenu.style.display = 'none'; });
+      let closeTimer = null;
 
-      parent.appendChild(submenu);
+      const positionSubmenu = () => {
+        const pad = 8;
+        const menuRect = contextMenuEl.getBoundingClientRect();
+        submenu.style.maxHeight = Math.max(80, window.innerHeight - pad * 2) + 'px';
+        submenu.style.overflowY = 'auto';
+
+        const subWidth = submenu.offsetWidth;
+        const subHeight = submenu.offsetHeight;
+
+        // Позиция считается от корневого меню (оно position:fixed и является
+        // offsetParent для абсолютного подменю).
+        let left = parent.offsetLeft + parent.offsetWidth - 4;
+        let top = parent.offsetTop;
+
+        if (menuRect.left + left + subWidth > window.innerWidth - pad) {
+          left = parent.offsetLeft - subWidth + 4;
+          if (menuRect.left + left < pad) left = pad - menuRect.left;
+        }
+        if (menuRect.top + top + subHeight > window.innerHeight - pad) {
+          top = parent.offsetTop + parent.offsetHeight - subHeight;
+          if (menuRect.top + top < pad) top = pad - menuRect.top;
+        }
+
+        submenu.style.left = Math.round(left) + 'px';
+        submenu.style.top = Math.round(top) + 'px';
+      };
+
+      const openSubmenu = () => {
+        clearTimeout(closeTimer);
+        // Одновременно показываем только одно подменю, иначе при быстром
+        // переведении курсора «Статус» и «Ещё» накладываются друг на друга.
+        contextMenuEl.querySelectorAll('.context-submenu').forEach(other => {
+          if (other !== submenu) other.style.display = 'none';
+        });
+        submenu.style.display = 'block';
+        positionSubmenu();
+      };
+      const scheduleClose = () => {
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => { submenu.style.display = 'none'; }, 140);
+      };
+
+      parent.addEventListener('mouseenter', openSubmenu);
+      parent.addEventListener('mouseleave', scheduleClose);
+      parent.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (submenu.style.display === 'none') openSubmenu();
+        else submenu.style.display = 'none';
+      });
+      submenu.addEventListener('mouseenter', openSubmenu);
+      submenu.addEventListener('mouseleave', scheduleClose);
+
       contextMenuEl.appendChild(parent);
+      contextMenuEl.appendChild(submenu);
     } else {
       const mi = document.createElement('div');
       mi.className = 'context-menu-item' + (item.danger ? ' danger' : '');
@@ -112,14 +164,17 @@ export function showMenu(e, items) {
   }, 0);
 }
 
-export function showContextMenu(e, projectId) {
+export function showContextMenu(e, projectId, options) {
   let proj = null;
   if (store.showTrash) {
     proj = store.trashProjects.find(p => p.id === projectId);
   } else {
     proj = store.projects.find(p => p.id === projectId);
   }
-  if (!proj) return;
+  if (!proj) {
+    if (options && typeof options.onClose === 'function') options.onClose();
+    return;
+  }
 
   let items = [];
 
@@ -131,35 +186,79 @@ export function showContextMenu(e, projectId) {
       { separator: true },
       { label: 'Удалить навсегда', icon: 'trash', danger: true, action: () => permanentlyDelete(projectId, proj) }
     ];
-  } else {
-    // Обычное меню
+  } else if (store.showArchive) {
+    // Меню для архива
     items = [
       { label: 'Открыть', icon: 'folder', action: () => openProjectFromMenu(projectId) },
       { label: 'Редактировать', icon: 'edit', action: () => editProjectFromMenu(projectId) },
-      { label: 'Дублировать', icon: 'duplicate', action: () => duplicateProjectFromMenu(projectId) },
-      { label: proj.favorite ? 'Убрать из избранного' : 'В избранное', icon: proj.favorite ? 'star-filled' : 'star', action: () => toggleFavoriteFromMenu(projectId) },
-      { label: proj.pinned ? 'Открепить' : 'Закрепить', icon: 'pin', action: () => togglePinnedFromMenu(projectId) },
+      { label: 'Вернуть из архива', icon: 'undo', action: () => restoreFromArchive(projectId) },
       { label: 'Выделить', icon: 'check', action: () => startSelection(projectId) },
       { separator: true },
-      { label: 'Изменить статус', icon: 'clock', children: [
-        { label: '→ В работе', action: () => changeStatusFromMenu(projectId, 'active') },
-        { label: '→ На паузе', action: () => changeStatusFromMenu(projectId, 'paused') },
-        { label: '→ Завершён', action: () => changeStatusFromMenu(projectId, 'done') },
-        { label: '→ Архив', action: () => changeStatusFromMenu(projectId, 'archive') }
+      { label: 'В корзину', icon: 'trash', danger: true, action: () => moveToTrash(projectId, proj) }
+    ];
+  } else {
+    // Обычное меню: основные действия держим на виду, остальное — в подменю.
+    const folderContext = isFolderView();
+    const favorite = isProjectFavorite(proj);
+    const pinned = isProjectPinned(proj);
+
+    const extraItems = [
+      {
+        label: favorite ? 'Убрать из избранного' : 'В избранное',
+        icon: favorite ? 'star-filled' : 'star',
+        action: () => toggleFavoriteFromMenu(projectId)
+      },
+      { label: 'В папку', icon: 'folder', action: () => openProjectFoldersMenu(projectId) }
+    ];
+
+    if (store.currentFolderId) {
+      extraItems.push({ label: 'Убрать из этой папки', icon: 'x', action: () => removeFromCurrentFolder(projectId) });
+    }
+
+    extraItems.push(
+      { label: 'В архив', icon: 'archive', action: () => archiveProject(projectId) },
+      { label: 'Дублировать', icon: 'duplicate', action: () => duplicateProjectFromMenu(projectId) },
+      { label: 'Выделить', icon: 'check', action: () => startSelection(projectId) }
+    );
+
+    items = [
+      { label: 'Открыть', icon: 'folder', action: () => openProjectFromMenu(projectId) },
+      { label: 'Редактировать', icon: 'edit', action: () => editProjectFromMenu(projectId) },
+      {
+        label: pinned ? (folderContext ? 'Открепить в папке' : 'Открепить') : (folderContext ? 'Закрепить в папке' : 'Закрепить'),
+        icon: 'pin',
+        action: () => togglePinnedFromMenu(projectId)
+      },
+      { label: 'Статус', icon: 'clock', children: [
+        { label: 'В работе', checked: proj.status === 'active', action: () => changeStatusFromMenu(projectId, 'active') },
+        { label: 'На паузе', checked: proj.status === 'paused', action: () => changeStatusFromMenu(projectId, 'paused') },
+        { label: 'Завершён', checked: proj.status === 'done', action: () => changeStatusFromMenu(projectId, 'done') }
       ]},
+      { label: 'Ещё', icon: 'ellipsis', children: extraItems },
       { separator: true },
       { label: 'В корзину', icon: 'trash', danger: true, action: () => moveToTrash(projectId, proj) }
     ];
   }
 
-  showMenu(e, items);
+  showMenu(e, items, options);
 }
 
-function hideContextMenu() {
-  if (contextMenuEl) {
-    contextMenuEl.remove();
-    contextMenuEl = null;
+function hideContextMenu(immediate) {
+  const el = contextMenuEl;
+  const onClose = contextMenuOnClose;
+  contextMenuEl = null;
+  contextMenuOnClose = null;
+  if (onClose) {
+    try { onClose(); } catch (err) { /* */ }
   }
+  if (!el) return;
+  if (immediate === true) {
+    el.remove();
+    return;
+  }
+  if (el.classList.contains('closing')) return;
+  el.classList.add('closing');
+  setTimeout(() => el.remove(), 140);
 }
 
 // ============ ОБЫЧНЫЕ ДЕЙСТВИЯ ============
@@ -215,8 +314,9 @@ async function duplicateProjectFromMenu(id) {
 async function toggleFavoriteFromMenu(id) {
   const proj = store.projects.find(p => p.id === id);
   if (!proj) return;
+  const next = !isProjectFavorite(proj);
   try {
-    await api.updateProject(id, { favorite: !proj.favorite });
+    await setProjectFavorite(proj, next);
     const { loadProjects, render } = await import('../app.js');
     await loadProjects();
     render();
@@ -228,12 +328,37 @@ async function toggleFavoriteFromMenu(id) {
 async function togglePinnedFromMenu(id) {
   const proj = store.projects.find(p => p.id === id);
   if (!proj) return;
+  const next = !isProjectPinned(proj);
+  const inFolder = isFolderView();
   try {
-    await api.updateProject(id, { pinned: !proj.pinned });
+    await setProjectPinned(proj, next);
     const { loadProjects, render } = await import('../app.js');
     await loadProjects();
     render();
-    showToast(proj.pinned ? 'Проект откреплён' : 'Проект закреплён');
+    if (inFolder) {
+      showToast(next ? 'Проект закреплён в папке' : 'Проект откреплён в папке');
+    } else {
+      showToast(next ? 'Проект закреплён' : 'Проект откреплён');
+    }
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function openProjectFoldersMenu(id) {
+  const { openProjectFoldersModal } = await import('./folders.js');
+  openProjectFoldersModal(id);
+}
+
+async function removeFromCurrentFolder(id) {
+  const folderId = store.currentFolderId;
+  if (!folderId) return;
+  try {
+    await api.removeProjectFromFolder(folderId, id);
+    const { loadProjects, render } = await import('../app.js');
+    await loadProjects();
+    render();
+    showToast('Проект убран из папки');
   } catch (err) {
     showToast('Ошибка', true);
   }
@@ -246,6 +371,35 @@ async function changeStatusFromMenu(id, status) {
     await loadProjects();
     render();
     showToast('Статус изменён');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function archiveProject(id) {
+  try {
+    await api.updateProject(id, { status: 'archive' });
+    const { loadProjects, render } = await import('../app.js');
+    await loadProjects();
+    store.showArchive = false;
+    render();
+    showToast('Проект в архиве');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function restoreFromArchive(id) {
+  const proj = store.projects.find(p => p.id === id);
+  const prev = proj && proj.archived_from;
+  const status = (prev && prev !== 'archive' && CONFIG.STATUSES.indexOf(prev) !== -1) ? prev : 'active';
+  try {
+    await api.updateProject(id, { status });
+    const { loadProjects, render } = await import('../app.js');
+    await loadProjects();
+    store.showArchive = true;
+    render();
+    showToast('Проект возвращён из архива');
   } catch (err) {
     showToast('Ошибка', true);
   }
@@ -285,6 +439,7 @@ async function restoreFromTrash(id) {
     const { loadProjects, render } = await import('../app.js');
     await loadProjects();
     store.showTrash = true;
+    store.showArchive = false;
     render();
     showToast('Проект восстановлен');
   } catch (err) {
@@ -311,6 +466,7 @@ async function permanentlyDelete(id, proj) {
       const { loadProjects, render } = await import('../app.js');
       await loadProjects();
       store.showTrash = true;
+      store.showArchive = false;
       render();
       showToast('Проект удалён');
     } catch (err) {

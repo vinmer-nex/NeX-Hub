@@ -1,23 +1,41 @@
 import store from '../store.js';
 import auth from '../auth.js';
 import api from '../api.js';
-import { svgIcon, escapeHTML, showToast, formatDate } from '../utils/dom.js';
+import { svgIcon, escapeHTML, showToast, formatDate, formatRelativeTime, userAvatar } from '../utils/dom.js';
 import {
-  ACCENTS, CORNERS, DENSITIES, SCALES, FONTS,
-  setThemeMode, setAccent, setCorners, setDensity, setScale, setFont
+  ACCENTS, CORNERS, DENSITIES, SCALES, FONTS, PROJECT_TABS,
+  setThemeMode, setAccent, setCustomAccent, setCorners, setDensity, setScale, setFont,
+  getCustomAccentColor, normalizeHex,
+  getVisibleProjectTabs, setVisibleProjectTabs, resetVisibleProjectTabs
 } from '../appearance.js';
 import security from '../security.js';
 import { openModal } from './modal.js';
+import { getApiPresence } from '../api-presence.js';
+import { renderAboutUpdateBlock } from './update.js';
+import {
+  getNotificationSettings, updateNotificationSettings,
+  getNotificationHistory, clearNotificationHistory
+} from '../notifications.js';
+import {
+  HOTKEY_ACTIONS, HOTKEY_GROUPS, SYSTEM_SHORTCUTS,
+  getShortcutMap, setShortcut, resetShortcut, resetAllShortcuts, isShortcutChanged,
+  comboFromEvent, formatComboTokens, validateCombo, findConflict,
+  setHotkeysRecording
+} from '../hotkeys.js';
 
 const SECTIONS = [
   { id: 'profile', label: 'Профиль', icon: 'user', desc: 'Личные данные и аватар' },
   { id: 'account', label: 'Аккаунт', icon: 'shield', desc: 'Аккаунты и пароль' },
   { id: 'security', label: 'Безопасность', icon: 'lock', desc: 'PIN, автоблокировка и защита' },
-  { id: 'notifications', label: 'Уведомления', icon: 'bell', desc: 'Оповещения и напоминания' },
+  { id: 'desktop', label: 'Трей и захват', icon: 'tray', desc: 'Значок в трее и быстрые заметки' },
+  { id: 'notifications', label: 'Уведомления', icon: 'bell', desc: 'События приложения и рабочего стола' },
   { id: 'appearance', label: 'Оформление', icon: 'palette', desc: 'Тема и внешний вид' },
+  { id: 'hotkeys', label: 'Горячие клавиши', icon: 'keyboard', desc: 'Сочетания клавиш для быстрых действий' },
+  { id: 'browser', label: 'Браузер', icon: 'globe', desc: 'Ссылки и NeX Browser' },
+  { id: 'integrations', label: 'MCP и API', icon: 'code', desc: 'Локальный API и интеграция с ИИ' },
   { id: 'scripts', label: 'Скрипты', icon: 'terminal', desc: 'Оболочка и запуск команд' },
   { id: 'data', label: 'Данные', icon: 'database', desc: 'Экспорт, импорт и хранилище' },
-  { id: 'about', label: 'О программе', icon: 'info', desc: 'Версия и информация' }
+  { id: 'about', label: 'О нас', icon: 'info', desc: 'Версия, ссылки и обновления' }
 ];
 
 function escapeAttr(value) {
@@ -25,6 +43,7 @@ function escapeAttr(value) {
 }
 
 export function renderSettings() {
+  stopHotkeyRecording();
   const active = store.currentSettingsTab || 'profile';
 
   let html = '';
@@ -56,7 +75,12 @@ function renderSection(id) {
   if (id === 'profile') body = renderProfile();
   else if (id === 'account') body = renderAccount();
   else if (id === 'security') body = renderSecurity();
+  else if (id === 'desktop') body = renderDesktopSettings();
+  else if (id === 'notifications') body = renderNotificationSettings();
   else if (id === 'appearance') body = renderAppearance();
+  else if (id === 'hotkeys') body = renderHotkeys();
+  else if (id === 'browser') body = renderBrowser();
+  else if (id === 'integrations') body = renderIntegrations();
   else if (id === 'scripts') body = renderScriptsSettings();
   else if (id === 'data') body = renderData();
   else if (id === 'about') body = renderAbout();
@@ -93,7 +117,6 @@ function switchRow(id, label, desc, checked) {
 function renderProfile() {
   const user = auth.user || {};
   const name = user.username || 'Пользователь';
-  const initial = (name.charAt(0) || 'U').toUpperCase();
 
   const meta = [];
   if (user.id != null) meta.push('ID: ' + String(user.id));
@@ -101,11 +124,22 @@ function renderProfile() {
 
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">';
-  html += '<span class="avatar" style="width:72px;height:72px;font-size:28px">' + escapeHTML(initial) + '</span>';
-  html += '<div style="min-width:0">';
+  html += '<div class="avatar-editor">';
+  html += '<button type="button" class="avatar-pick" id="avatarPick" title="Изменить аватар">';
+  html += userAvatar(user, { style: 'width:72px;height:72px;font-size:28px' });
+  html += '<span class="avatar-pick-overlay">' + svgIcon('camera', 'lg') + '</span>';
+  html += '</button>';
+  html += '<input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="display:none">';
+  html += '<div class="avatar-editor-info">';
   html += '<div style="font-size:18px;font-weight:720;letter-spacing:-.02em">' + escapeHTML(name) + '</div>';
   html += '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px">' + escapeHTML(meta.length ? meta.join(' · ') : 'Локальный аккаунт') + '</div>';
+  html += '<div class="avatar-actions">';
+  html += '<button class="btn btn-secondary btn-sm" id="btnUploadAvatar" type="button">' + svgIcon('upload', 'sm') + ' Загрузить фото</button>';
+  if (user.avatar) {
+    html += '<button class="btn btn-secondary btn-sm" id="btnRemoveAvatar" type="button">' + svgIcon('trash', 'sm') + ' Удалить</button>';
+  }
+  html += '</div>';
+  html += '<p class="avatar-hint">PNG, JPG или WebP. Нажмите на аватар, чтобы заменить фото.</p>';
   html += '</div>';
   html += '</div>';
   html += '<div style="margin-top:18px">';
@@ -135,6 +169,90 @@ function renderProfile() {
   return html;
 }
 
+const AVATAR_MAX_SIDE = 512;
+let avatarBusy = false;
+
+function loadImageElement(url) {
+  return new Promise(function(resolve, reject) {
+    const img = new Image();
+    img.onload = function() { resolve(img); };
+    img.onerror = function() { reject(new Error('Не удалось открыть изображение')); };
+    img.src = url;
+  });
+}
+
+async function prepareAvatarFile(file) {
+  if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+    throw new Error('Выберите файл изображения');
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    throw new Error('Файл слишком большой (максимум 20 МБ)');
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImageElement(url);
+    const width = img.naturalWidth || img.width;
+    const height = img.naturalHeight || img.height;
+    if (!width || !height) throw new Error('Не удалось прочитать изображение');
+
+    const scale = Math.min(1, AVATAR_MAX_SIDE / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Не удалось обработать изображение');
+
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise(function(resolve) {
+      canvas.toBlob(resolve, 'image/webp', 0.9);
+    });
+    if (!blob) throw new Error('Не удалось обработать изображение');
+
+    return new File([blob], 'avatar.webp', { type: 'image/webp' });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function applyAvatar(file) {
+  if (avatarBusy) return;
+  avatarBusy = true;
+  try {
+    const prepared = await prepareAvatarFile(file);
+    await auth.updateAvatar(prepared);
+    await rerenderProfile();
+    showToast('Аватар обновлён');
+  } catch (err) {
+    showToast(err.message || 'Не удалось обновить аватар', true);
+  } finally {
+    avatarBusy = false;
+  }
+}
+
+async function removeAvatar() {
+  if (avatarBusy) return;
+  avatarBusy = true;
+  try {
+    await auth.removeAvatar();
+    await rerenderProfile();
+    showToast('Аватар удалён');
+  } catch (err) {
+    showToast(err.message || 'Не удалось удалить аватар', true);
+  } finally {
+    avatarBusy = false;
+  }
+}
+
+async function rerenderProfile() {
+  store.currentSettingsTab = 'profile';
+  const app = await import('../app.js');
+  await app.render();
+}
+
 function bindProfileEvents() {
   const btn = document.getElementById('btnSwitchAccount');
   if (btn) btn.addEventListener('click', function() {
@@ -142,6 +260,24 @@ function bindProfileEvents() {
       return import('./login.js');
     }).then(function(m) { m.renderLoginScreen(); });
   });
+
+  const pick = document.getElementById('avatarPick');
+  const input = document.getElementById('avatarInput');
+  const uploadBtn = document.getElementById('btnUploadAvatar');
+  const removeBtn = document.getElementById('btnRemoveAvatar');
+
+  const chooseFile = function() {
+    if (input) input.click();
+  };
+
+  if (pick) pick.addEventListener('click', chooseFile);
+  if (uploadBtn) uploadBtn.addEventListener('click', chooseFile);
+  if (input) input.addEventListener('change', function() {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (file) applyAvatar(file);
+  });
+  if (removeBtn) removeBtn.addEventListener('click', removeAvatar);
 
   const remember = document.getElementById('profileRemember');
   if (remember) remember.addEventListener('change', function() {
@@ -244,12 +380,11 @@ function renderAccount() {
 
 function renderAccountRow(acc) {
   const name = acc.username || 'Аккаунт';
-  const initial = (name.charAt(0) || 'U').toUpperCase();
   const isCurrent = !!(auth.user && Number(acc.id) === Number(auth.user.id));
 
   let html = '';
   html += '<div class="account-row" data-id="' + escapeHTML(String(acc.id)) + '" style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid ' + (isCurrent ? 'var(--accent)' : 'var(--border)') + ';border-radius:var(--radius);background:var(--surface-2)">';
-  html += '<span class="avatar" style="width:40px;height:40px;font-size:16px">' + escapeHTML(initial) + '</span>';
+  html += userAvatar(acc, { style: 'width:40px;height:40px;font-size:16px' });
   html += '<div style="flex:1;min-width:0">';
   html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
   html += '<span style="font-size:13.5px;font-weight:650">' + escapeHTML(name) + '</span>';
@@ -507,9 +642,20 @@ function optChip(group, value, label, active, style) {
     (style ? ' style="' + style + '"' : '') + '>' + label + '</button>';
 }
 
+// Тёмная или светлая иконка поверх выбранного пользователем цвета.
+function customSwatchInk(hex) {
+  const c = normalizeHex(hex);
+  if (!c) return null;
+  const r = parseInt(c.slice(1, 3), 16);
+  const g = parseInt(c.slice(3, 5), 16);
+  const b = parseInt(c.slice(5, 7), 16);
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return lum > 0.6 ? 'dark' : 'light';
+}
+
 function renderAppearance() {
   const themeMode = store.themeMode || 'light';
-  const accent = store.accent || 'blue';
+  const accent = store.accent || 'clay';
   const corners = store.corners || 'default';
   const density = store.density || 'default';
   const scale = Number(store.uiScale) || 100;
@@ -533,7 +679,17 @@ function renderAppearance() {
   ACCENTS.forEach(function(a) {
     html += '<button type="button" class="accent-swatch' + (a.id === accent ? ' active' : '') + '" data-accent="' + a.id + '" title="' + a.label + '" style="background:' + a.light.accent + '"></button>';
   });
-  html += '</div></div>';
+  const customColor = getCustomAccentColor();
+  const isCustom = accent === 'custom' && !!customColor;
+  const customInk = customColor ? customSwatchInk(customColor) : null;
+  html += '<div class="accent-cell-custom">';
+  html += '<button type="button" class="accent-swatch accent-swatch-custom' + (isCustom ? ' active' : '') +
+    '" data-accent-custom="1" title="Свой цвет"' +
+    (customColor ? ' data-filled="1" data-ink="' + customInk + '" style="background:' + customColor + '"' : '') + '>' +
+    svgIcon('pencil', 'sm') + '</button>';
+  html += '<input type="color" class="accent-color-input" id="accentColorInput" value="' + (customColor || '#a45f2c') + '" tabindex="-1" aria-label="Свой акцентный цвет">';
+  html += '</div>';
+  html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
   html += '<div class="settings-block-label">Форма и плотность</div>';
@@ -559,7 +715,234 @@ function renderAppearance() {
   html += '</div></div>';
   html += '</div>';
 
+  const visibleTabs = getVisibleProjectTabs();
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-head">';
+  html += '<div class="settings-block-label">Вкладки проекта</div>';
+  html += '<button type="button" class="btn btn-xs btn-tertiary" id="btnShowAllTabs">Показать все</button>';
+  html += '</div>';
+  html += '<p class="settings-block-hint">Нажмите на раздел, чтобы скрыть или показать его. Скрытые вкладки не отображаются во всех проектах, но данные сохраняются.</p>';
+  html += '<div class="tab-visibility-grid" id="projectTabsGrid">';
+  PROJECT_TABS.forEach(function(tab) {
+    const on = visibleTabs.indexOf(tab.id) !== -1;
+    html += '<button type="button" class="tab-visibility-item' + (on ? ' active' : '') +
+      '" data-tab="' + tab.id + '" aria-pressed="' + on + '"' +
+      ' title="' + (on ? 'Скрыть вкладку' : 'Показать вкладку') + '">' +
+      '<span class="tab-visibility-icon">' + svgIcon(tab.icon, 'sm') + '</span>' +
+      '<span class="tab-visibility-name">' + escapeHTML(tab.label) + '</span>' +
+      '<span class="tab-visibility-check">' + svgIcon('check', 'sm') + '</span>' +
+      '</button>';
+  });
+  html += '</div>';
+  html += '</div>';
+
   return html;
+}
+
+/* ============================= Горячие клавиши ============================= */
+
+let hotkeyRecorderCleanup = null;
+
+function renderCombo(combo) {
+  if (!combo) return '<span class="hotkey-empty">Не назначено</span>';
+  return formatComboTokens(combo).map(function(token) {
+    return '<kbd>' + escapeHTML(token) + '</kbd>';
+  }).join('<span class="hotkey-plus">+</span>');
+}
+
+function hotkeyRow(action, combo) {
+  const changed = isShortcutChanged(action.id);
+  let html = '<div class="hotkey-row" data-action="' + action.id + '">';
+  html += '<div class="hotkey-info">';
+  html += '<span class="hotkey-label">' + escapeHTML(action.label) + '</span>';
+  html += '<span class="hotkey-desc">' + escapeHTML(action.desc) + '</span>';
+  html += '</div>';
+  html += '<div class="hotkey-controls">';
+  html += '<span class="hotkey-keys" data-keys="' + action.id + '">' + renderCombo(combo) + '</span>';
+  html += '<button type="button" class="btn btn-xs btn-secondary hotkey-edit" data-action="' + action.id + '">' + (combo ? 'Изменить' : 'Назначить') + '</button>';
+  if (changed) {
+    html += '<button type="button" class="btn btn-xs btn-tertiary hotkey-reset" data-action="' + action.id + '" title="Вернуть сочетание по умолчанию">Сбросить</button>';
+  }
+  html += '</div></div>';
+  return html;
+}
+
+function renderHotkeys() {
+  const map = getShortcutMap();
+  let html = '';
+
+  html += '<div class="settings-block">';
+  html += '<div class="settings-block-label">Сочетания клавиш</div>';
+  html += '<p class="settings-block-hint">Нажмите «Изменить» и введите новую комбинацию. Esc отменяет запись, Backspace отключает сочетание.</p>';
+
+  HOTKEY_GROUPS.forEach(function(group) {
+    const items = HOTKEY_ACTIONS.filter(function(action) { return action.group === group.id; });
+    if (!items.length) return;
+    html += '<div class="hotkeys-group">';
+    html += '<div class="hotkeys-group-title">' + escapeHTML(group.label) + '</div>';
+    items.forEach(function(action) {
+      html += hotkeyRow(action, map[action.id]);
+    });
+    html += '</div>';
+  });
+
+  html += '<div class="hotkeys-footer">';
+  html += '<button type="button" class="btn btn-secondary btn-sm" id="btnResetHotkeys">Сбросить все</button>';
+  html += '</div>';
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">Системные сочетания</div>';
+  html += '<p class="settings-block-hint">Эти клавиши зарезервированы приложением и не настраиваются.</p>';
+  html += '<div class="hotkeys-group">';
+  SYSTEM_SHORTCUTS.forEach(function(item) {
+    html += '<div class="hotkey-row hotkey-row-system">';
+    html += '<div class="hotkey-info">';
+    html += '<span class="hotkey-label">' + escapeHTML(item.label) + '</span>';
+    html += '<span class="hotkey-desc">' + escapeHTML(item.desc) + '</span>';
+    html += '</div>';
+    html += '<div class="hotkey-controls"><span class="hotkey-keys">' + renderCombo(item.combo) + '</span></div>';
+    html += '</div>';
+  });
+  html += '</div></div>';
+
+  return html;
+}
+
+function rerenderHotkeys() {
+  const content = document.querySelector('.settings-content');
+  if (content) content.innerHTML = renderSection('hotkeys');
+  bindHotkeyEvents();
+}
+
+function stopHotkeyRecording() {
+  if (hotkeyRecorderCleanup) {
+    const cleanup = hotkeyRecorderCleanup;
+    hotkeyRecorderCleanup = null;
+    cleanup();
+  }
+}
+
+function startHotkeyRecording(actionId) {
+  const hadRecording = !!hotkeyRecorderCleanup;
+  stopHotkeyRecording();
+  if (hadRecording) rerenderHotkeys();
+
+  const action = HOTKEY_ACTIONS.filter(function(item) { return item.id === actionId; })[0];
+  const row = document.querySelector('.hotkey-row[data-action="' + actionId + '"]');
+  if (!action || !row) return;
+
+  const keysEl = row.querySelector('[data-keys="' + actionId + '"]');
+  const editBtn = row.querySelector('.hotkey-edit');
+  row.classList.add('recording');
+  if (keysEl) keysEl.innerHTML = '<span class="hotkey-recording">Нажмите сочетание…</span>';
+  if (editBtn) editBtn.textContent = 'Отмена';
+  setHotkeysRecording(true);
+
+  function finish(save, combo) {
+    stopHotkeyRecording();
+    if (save) {
+      setShortcut(actionId, combo);
+      showToast(combo ? 'Сочетание сохранено' : 'Сочетание отключено');
+    }
+    rerenderHotkeys();
+  }
+
+  function onOutsidePointer(e) {
+    if (row.contains(e.target)) return;
+    if (e.target && e.target.closest && e.target.closest('.hotkey-edit, .hotkey-reset, #btnResetHotkeys')) return;
+    stopHotkeyRecording();
+    rerenderHotkeys();
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(false);
+      return;
+    }
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(true, '');
+      return;
+    }
+
+    const combo = comboFromEvent(e);
+    if (!combo) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const error = validateCombo(combo);
+    if (error) {
+      showToast(error, true);
+      return;
+    }
+    const conflict = findConflict(combo, actionId);
+    if (conflict) {
+      showToast('Уже используется: ' + conflict.label, true);
+      return;
+    }
+    finish(true, combo);
+  }
+
+  // Если пользователь ушёл с вкладки настроек, запись нужно остановить,
+  // иначе следующее нажатие в другом разделе молча перезапишет сочетание.
+  const observer = (typeof MutationObserver === 'function')
+    ? new MutationObserver(function() {
+        if (!row.isConnected) stopHotkeyRecording();
+      })
+    : null;
+  if (observer) observer.observe(document.body, { childList: true, subtree: true });
+
+  hotkeyRecorderCleanup = function() {
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('mousedown', onOutsidePointer, true);
+    if (observer) observer.disconnect();
+    setHotkeysRecording(false);
+  };
+
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('mousedown', onOutsidePointer, true);
+}
+
+function bindHotkeyEvents() {
+  document.querySelectorAll('.hotkey-edit').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      if (btn.closest('.hotkey-row.recording')) {
+        stopHotkeyRecording();
+        rerenderHotkeys();
+        return;
+      }
+      startHotkeyRecording(btn.dataset.action);
+    });
+  });
+
+  document.querySelectorAll('.hotkey-reset').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      stopHotkeyRecording();
+      resetShortcut(btn.dataset.action);
+      showToast('Сочетание сброшено');
+      rerenderHotkeys();
+    });
+  });
+
+  const resetAll = document.getElementById('btnResetHotkeys');
+  if (resetAll) {
+    resetAll.addEventListener('click', function() {
+      stopHotkeyRecording();
+      resetAllShortcuts();
+      showToast('Все сочетания сброшены');
+      rerenderHotkeys();
+    });
+  }
+
 }
 
 /* ============================= Безопасность ============================= */
@@ -776,15 +1159,86 @@ function bindDataEvents() {
   });
 }
 
-/* ============================= О программе ============================= */
+/* ============================= О нас ============================= */
+
+const ABOUT_REPO = 'https://github.com/vinmer-nex/NeX-Hub';
+
+function aboutLogo() {
+  return '<svg viewBox="0 0 40 40" role="img" aria-label="NeX Hub">' +
+    '<defs>' +
+      '<linearGradient id="aboutBrandBg" x1="0" y1="0" x2=".35" y2="1">' +
+        '<stop offset="0" stop-color="#1d1d21"/>' +
+        '<stop offset=".45" stop-color="#0b0b0d"/>' +
+        '<stop offset="1" stop-color="#000000"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="aboutBrandInk" x1="0" y1="0" x2="0" y2="1">' +
+        '<stop offset="0" stop-color="#ffffff"/>' +
+        '<stop offset=".55" stop-color="#f1efec"/>' +
+        '<stop offset="1" stop-color="#c3bfb6"/>' +
+      '</linearGradient>' +
+    '</defs>' +
+    '<rect width="40" height="40" fill="url(#aboutBrandBg)"/>' +
+    '<text x="20" y="25.6" text-anchor="middle" font-size="16" font-weight="600" letter-spacing=".35" fill="url(#aboutBrandInk)">NX</text>' +
+    '<rect x="17.8" y="29.8" width="4.4" height=".4" rx=".2" fill="#c9a96a" opacity=".85"/>' +
+  '</svg>';
+}
+
+function aboutLink(icon, title, desc, url) {
+  return '<a class="about-link" href="' + escapeAttr(url) + '" target="_blank" rel="noopener noreferrer">' +
+    '<span class="about-link-icon">' + svgIcon(icon) + '</span>' +
+    '<span class="about-link-body">' +
+      '<span class="about-link-title">' + escapeHTML(title) + svgIcon('external-link', 'sm') + '</span>' +
+      '<span class="about-link-desc">' + escapeHTML(desc) + '</span>' +
+    '</span>' +
+  '</a>';
+}
+
+function aboutMetaRow(label, value) {
+  return '<div class="about-meta-row">' +
+    '<span class="about-meta-key">' + escapeHTML(label) + '</span>' +
+    '<span class="about-meta-value">' + escapeHTML(value) + '</span>' +
+  '</div>';
+}
+
+function aboutPlatformLabel() {
+  const ua = navigator.userAgent || '';
+  let platform = '—';
+  if (/Windows/i.test(ua)) platform = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) platform = 'macOS';
+  else if (/Linux/i.test(ua)) platform = 'Linux';
+  else if (navigator.platform) platform = navigator.platform;
+
+  const isDesktop = !!(window.nexhub && window.nexhub.isElectron);
+  return platform + ' · ' + (isDesktop ? 'приложение' : 'браузер');
+}
 
 function renderAbout() {
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">NeX Hub</div>';
-  html += '<p class="settings-block-hint">Версия: <span id="aboutVersion">…</span></p>';
-  html += '<p class="settings-block-hint">Локальное оффлайн-приложение для управления проектами.</p>';
+  html += '<div class="about-hero">';
+  html += '<div class="about-logo">' + aboutLogo() + '</div>';
+  html += '<div class="about-hero-text">';
+  html += '<div class="about-name">NeX Hub</div>';
+  html += '<div class="about-tagline">Локальный оффлайн-менеджер проектов</div>';
+  html += '<div class="about-version">Версия <span id="aboutVersion">…</span></div>';
   html += '</div>';
+  html += '</div>';
+
+  html += '<div class="about-links">';
+  html += aboutLink('code', 'Исходный код', 'Репозиторий на GitHub — vinmer-nex/NeX-Hub', ABOUT_REPO);
+  html += aboutLink('download', 'Релизы', 'Установщик и portable-версия', ABOUT_REPO + '/releases');
+  html += aboutLink('message-square', 'Обратная связь', 'Сообщить о проблеме или предложить идею', ABOUT_REPO + '/issues');
+  html += '</div>';
+
+  html += '<div class="settings-block about-meta">';
+  html += '<div class="settings-block-label">Информация</div>';
+  html += '<div class="about-meta-list">';
+  html += aboutMetaRow('Разработчик', 'vinmer-nex');
+  html += aboutMetaRow('Лицензия', 'ISC');
+  html += aboutMetaRow('Платформа', aboutPlatformLabel());
+  html += '</div>';
+  html += '</div>';
+
+  html += '<div style="margin-top:22px">' + renderAboutUpdateBlock() + '</div>';
   return html;
 }
 
@@ -803,6 +1257,652 @@ async function loadVersion() {
   }
 }
 
+/* ============================= Браузер ============================= */
+
+let browserSettingsCache = null;
+
+function renderBrowser() {
+  let html = '';
+  html += '<div class="settings-block">';
+  html += '<div class="settings-block-label">Куда открывать ссылки</div>';
+  html += '<p class="settings-block-hint">Ссылки из вывода скриптов, заметок и других разделов приложения будут открываться в выбранном месте.</p>';
+  html += '<div id="browserTargetBox"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '</div>';
+
+  return html;
+}
+
+async function loadBrowserSettings(force) {
+  const box = document.getElementById('browserTargetBox');
+  if (!box) return;
+
+  if (force) {
+    const btn = document.getElementById('btnRefreshBrowsers');
+    if (btn) btn.disabled = true;
+  } else if (!browserSettingsCache) {
+    box.innerHTML = '<span class="settings-block-hint">Загрузка…</span>';
+  }
+
+  try {
+    const data = await api.getBrowserSettings(!!force);
+    browserSettingsCache = data;
+    paintBrowserSettings(data);
+  } catch (err) {
+    const current = document.getElementById('browserTargetBox');
+    if (!current) return;
+    current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
+      escapeHTML(err.message || 'Не удалось загрузить настройки браузера') + '</p>';
+  }
+}
+
+function paintBrowserSettings(data) {
+  const box = document.getElementById('browserTargetBox');
+  if (!box) return;
+
+  const list = Array.isArray(data.browsers) ? data.browsers : [];
+  const current = data.target || 'internal';
+  const installedIds = list.map(function(item) { return item.id; });
+
+  let options = '';
+  options += '<option value="internal"' + (current === 'internal' ? ' selected' : '') + '>NeX Browser</option>';
+  options += '<option value="system"' + (current === 'system' ? ' selected' : '') + '>Системный браузер по умолчанию</option>';
+  list.forEach(function(browser) {
+    options += '<option value="' + escapeAttr(browser.id) + '"' +
+      (current === browser.id ? ' selected' : '') + '>' +
+      escapeHTML(browser.label) + '</option>';
+  });
+
+  if (current !== 'internal' && current !== 'system' && installedIds.indexOf(current) === -1) {
+    options += '<option value="' + escapeAttr(current) + '" selected disabled>' +
+      escapeHTML(current) + ' — не найден</option>';
+  }
+
+  let rows = '';
+  list.forEach(function(browser) {
+    rows += '<div class="script-shell-item">';
+    rows += '<span class="script-shell-name">' + escapeHTML(browser.label) + '</span>';
+    rows += '<span class="script-shell-path" title="' + escapeAttr(browser.path || '') + '">' +
+      escapeHTML(browser.path || '') + '</span>';
+    rows += '</div>';
+  });
+
+  if (!list.length) {
+    rows = '<div class="script-shell-item"><span class="script-shell-name">Браузеры не найдены</span>' +
+      '<span class="script-shell-path">Будет доступен только NeX Browser</span></div>';
+  }
+
+  box.innerHTML = '' +
+    '<div class="form-group">' +
+      '<label class="form-label" for="settingsBrowserTarget">Открывать ссылки в</label>' +
+      '<select class="form-select" id="settingsBrowserTarget">' + options + '</select>' +
+      '<p class="form-hint">Изменение сохраняется сразу. «NeX Browser» открывает ссылки в отдельном окне приложения.</p>' +
+    '</div>' +
+    (data.missing ? '<p class="form-hint" style="color:var(--red)">Выбранный браузер не найден на компьютере. Выберите другой вариант.</p>' : '') +
+    '<div class="script-shell-list">' + rows + '</div>' +
+    '<div style="margin-top:12px">' +
+      '<button class="btn btn-secondary btn-sm" id="btnRefreshBrowsers">' + svgIcon('refresh', 'sm') + ' Обновить список</button>' +
+    '</div>';
+
+  const select = document.getElementById('settingsBrowserTarget');
+  if (select) {
+    select.addEventListener('change', async function() {
+      const value = select.value;
+      select.disabled = true;
+      try {
+        const next = await api.updateBrowserSettings(value);
+        browserSettingsCache = next;
+        paintBrowserSettings(next);
+        showToast('Настройка браузера сохранена');
+      } catch (err) {
+        select.disabled = false;
+        select.value = current;
+        showToast(err.message || 'Не удалось сохранить настройку', true);
+      }
+    });
+  }
+
+  const refresh = document.getElementById('btnRefreshBrowsers');
+  if (refresh) {
+    refresh.addEventListener('click', function() {
+      loadBrowserSettings(true);
+    });
+  }
+}
+
+/* ============================= Уведомления ============================= */
+
+const DESKTOP_SHORTCUTS = [
+  { id: 'CommandOrControl+Shift+Space', label: 'Ctrl + Shift + Space' },
+  { id: 'CommandOrControl+Alt+Space', label: 'Ctrl + Alt + Space' },
+  { id: 'CommandOrControl+Shift+N', label: 'Ctrl + Shift + N' }
+];
+
+let desktopStateCache = null;
+
+function renderDesktopSettings() {
+  let html = '';
+  html += '<div class="settings-block">';
+  html += '<div class="settings-block-label">Трей и быстрый захват</div>';
+  html += '<p class="settings-block-hint">Быстрый захват — небольшое окно для заметки или задачи без переключения на основное окно. Работает даже когда NeX Hub свёрнут в трей.</p>';
+  html += switchRow('desktopTrayEnabled', 'Значок в трее', 'Показывать NeX Hub в системном трее и держать быстрый захват доступным.', true);
+  html += switchRow('desktopMinimizeToTray', 'Сворачивать в трей при закрытии', 'Кнопка закрытия будет прятать окно, а не завершать приложение.', false);
+  html += switchRow('desktopQuickCapture', 'Глобальное сочетание', 'Открывать быстрый захват из любого приложения.', true);
+  html += '<div class="form-group" style="margin:16px 0 0;max-width:300px">';
+  html += '<label class="form-label" for="desktopShortcut">Сочетание быстрого захвата</label>';
+  html += '<select class="form-select" id="desktopShortcut">';
+  DESKTOP_SHORTCUTS.forEach(function(item) {
+    html += '<option value="' + escapeAttr(item.id) + '">' + escapeHTML(item.label) + '</option>';
+  });
+  html += '</select>';
+  html += '<p class="form-hint" id="desktopShortcutHint">Загрузка…</p>';
+  html += '</div>';
+  html += '</div>';
+  return html;
+}
+
+const NOTIFICATION_SWITCHES = [
+  ['notifEnabled', 'enabled'],
+  ['notifDesktop', 'desktop'],
+  ['notifScripts', 'scripts'],
+  ['notifCapture', 'capture'],
+  ['notifUpdates', 'updates'],
+  ['notifDeadlines', 'deadlines']
+];
+
+function renderNotificationSettings() {
+  let html = '';
+  html += '<div class="settings-block">';
+  html += '<div class="settings-block-label">Уведомления</div>';
+  html += '<p class="settings-block-hint">События NeX Hub появляются в колокольчике в боковом меню, а системные уведомления показываются поверх других окон.</p>';
+  html += switchRow('notifEnabled', 'Включить уведомления', 'Центр уведомлений и история событий.', true);
+  html += switchRow('notifDesktop', 'Уведомления на рабочем столе', 'Показывать системные уведомления Windows, когда окно свёрнуто.', true);
+  html += switchRow('notifScripts', 'Завершение скриптов', 'Сообщать об успешном завершении и ошибках запущенных скриптов.', true);
+  html += switchRow('notifCapture', 'Быстрый захват', 'Подтверждать сохранённые заметки и задачи.', true);
+  html += switchRow('notifUpdates', 'Обновления приложения', 'Сообщать о новых версиях NeX Hub.', true);
+  html += switchRow('notifDeadlines', 'Дедлайны проектов', 'Напоминать о сроках проектов накануне и в день дедлайна.', true);
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">История</div>';
+  html += '<p class="settings-block-hint">Последние события хранятся локально. Очистка не влияет на проекты и задачи.</p>';
+  html += '<div id="notifHistoryBox" class="notif-settings-state"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnClearNotifications" type="button" style="margin-top:12px">' + svgIcon('trash', 'sm') + ' Очистить историю</button>';
+  html += '</div>';
+
+  return html;
+}
+
+function paintNotificationSettings(data) {
+  const state = data || {};
+  NOTIFICATION_SWITCHES.forEach(function(pair) {
+    const el = document.getElementById(pair[0]);
+    if (el) el.checked = !!state[pair[1]];
+  });
+
+  const children = ['notifDesktop', 'notifScripts', 'notifCapture', 'notifUpdates', 'notifDeadlines'];
+  children.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.disabled = !state.enabled;
+  });
+
+  const desktop = document.getElementById('notifDesktop');
+  if (desktop) {
+    desktop.disabled = !state.enabled;
+    if (state.supported === false) {
+      desktop.checked = false;
+      desktop.disabled = true;
+      const row = desktop.closest('.switch-row');
+      if (row) row.title = 'Системные уведомления недоступны в этой системе';
+    }
+  }
+  return state;
+}
+
+function paintNotificationHistory(items) {
+  const box = document.getElementById('notifHistoryBox');
+  if (!box) return;
+  const list = Array.isArray(items) ? items : [];
+  const unread = list.filter(function(item) { return !item.read; }).length;
+  if (!list.length) {
+    box.innerHTML = '<span class="settings-block-hint">Уведомлений пока нет.</span>';
+    return;
+  }
+  box.innerHTML = '<div class="notif-settings-line">' +
+    '<span class="notif-settings-count">' + list.length + '</span>' +
+    '<span class="settings-block-hint">' + (list.length === 1 ? 'уведомление' : (list.length < 5 ? 'уведомления' : 'уведомлений')) +
+    ' · ' + unread + ' непрочитанных</span>' +
+    '</div>';
+}
+
+async function loadNotificationSettings() {
+  try {
+    const state = await getNotificationSettings();
+    paintNotificationSettings(state);
+    bindNotificationSettingsEvents();
+
+    const history = await getNotificationHistory();
+    paintNotificationHistory(history);
+  } catch (err) {
+    const box = document.getElementById('notifHistoryBox');
+    if (box) {
+      box.innerHTML = '<span class="settings-block-hint" style="color:var(--red)">' +
+        escapeHTML(err.message || 'Не удалось загрузить настройки уведомлений') + '</span>';
+    }
+  }
+}
+
+function bindNotificationSettingsEvents() {
+  NOTIFICATION_SWITCHES.forEach(function(pair) {
+    const el = document.getElementById(pair[0]);
+    if (!el) return;
+    el.addEventListener('change', async function() {
+      el.disabled = true;
+      const patch = {};
+      patch[pair[1]] = el.checked;
+      let nextState = null;
+      try {
+        nextState = await updateNotificationSettings(patch);
+        paintNotificationSettings(nextState);
+      } catch (err) {
+        el.checked = !el.checked;
+        showToast(err.message || 'Не удалось сохранить настройку', true);
+      } finally {
+        el.disabled = false;
+        if (nextState && nextState.enabled === false) {
+          const children = ['notifDesktop', 'notifScripts', 'notifCapture', 'notifUpdates', 'notifDeadlines'];
+          children.forEach(function(id) {
+            const child = document.getElementById(id);
+            if (child) child.disabled = true;
+          });
+        }
+      }
+    });
+  });
+
+  const clearBtn = document.getElementById('btnClearNotifications');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', async function() {
+      if (!window.confirm('Очистить историю уведомлений?')) return;
+      clearBtn.disabled = true;
+      try {
+        await clearNotificationHistory();
+        paintNotificationHistory([]);
+        showToast('История уведомлений очищена');
+      } catch (err) {
+        showToast(err.message || 'Не удалось очистить историю', true);
+      } finally {
+        clearBtn.disabled = false;
+      }
+    });
+  }
+}
+
+async function loadDesktopSettings() {
+  try {
+    const data = await api.getDesktopSettings();
+    desktopStateCache = data;
+    paintDesktopSettings(data);
+    bindDesktopEvents();
+  } catch (err) {
+    const hint = document.getElementById('desktopShortcutHint');
+    if (hint) {
+      hint.textContent = err.message || 'Не удалось загрузить настройки';
+      hint.style.color = 'var(--red)';
+    }
+  }
+}
+
+function paintDesktopSettings(data) {
+  const state = data || {};
+  const tray = document.getElementById('desktopTrayEnabled');
+  const minimize = document.getElementById('desktopMinimizeToTray');
+  const capture = document.getElementById('desktopQuickCapture');
+  const select = document.getElementById('desktopShortcut');
+  const hint = document.getElementById('desktopShortcutHint');
+
+  if (tray) tray.checked = !!state.trayEnabled;
+  if (minimize) minimize.checked = !!state.minimizeToTray;
+  if (capture) capture.checked = !!state.quickCaptureEnabled;
+
+  if (select) {
+    const list = Array.isArray(state.shortcuts) && state.shortcuts.length
+      ? state.shortcuts
+      : DESKTOP_SHORTCUTS.map(function(item) { return item.id; });
+    const current = state.quickCaptureShortcut || list[0];
+    select.innerHTML = list.map(function(id) {
+      const found = DESKTOP_SHORTCUTS.find(function(item) { return item.id === id; });
+      return '<option value="' + escapeAttr(id) + '">' + escapeHTML(found ? found.label : id) + '</option>';
+    }).join('');
+    select.value = current;
+  }
+
+  if (hint) {
+    if (state.shortcutError) {
+      hint.textContent = state.shortcutError;
+      hint.style.color = 'var(--red)';
+    } else if (!state.quickCaptureEnabled) {
+      hint.textContent = 'Сочетание отключено — быстрый захват можно открыть из меню трея.';
+      hint.style.color = '';
+    } else if (state.shortcutRegistered) {
+      hint.textContent = 'Сочетание активно и работает поверх других окон.';
+      hint.style.color = '';
+    } else {
+      hint.textContent = 'Сочетание пока не зарегистрировано.';
+      hint.style.color = 'var(--text-tertiary)';
+    }
+  }
+
+}
+
+function bindDesktopEvents() {
+  const tray = document.getElementById('desktopTrayEnabled');
+  const minimize = document.getElementById('desktopMinimizeToTray');
+  const capture = document.getElementById('desktopQuickCapture');
+  const select = document.getElementById('desktopShortcut');
+
+  if (tray) {
+    tray.addEventListener('change', function() {
+      saveDesktopSettings({ trayEnabled: tray.checked });
+    });
+  }
+  if (minimize) {
+    minimize.addEventListener('change', function() {
+      saveDesktopSettings({ minimizeToTray: minimize.checked });
+    });
+  }
+  if (capture) {
+    capture.addEventListener('change', function() {
+      saveDesktopSettings({ quickCaptureEnabled: capture.checked });
+    });
+  }
+  if (select) {
+    select.addEventListener('change', function() {
+      saveDesktopSettings({ quickCaptureShortcut: select.value });
+    });
+  }
+}
+
+async function saveDesktopSettings(patch) {
+  try {
+    const state = await api.updateDesktopSettings(patch);
+    desktopStateCache = state;
+    paintDesktopSettings(state);
+    if (state.shortcutError) showToast(state.shortcutError, true);
+  } catch (err) {
+    showToast(err.message || 'Не удалось сохранить настройку', true);
+    if (desktopStateCache) paintDesktopSettings(desktopStateCache);
+  }
+}
+
+/* ============================= MCP и API ============================= */
+
+let integrationState = null;
+
+function renderIntegrations() {
+  let html = '';
+  html += '<div class="settings-block">';
+  html += '<div class="settings-block-label">Локальный API и MCP</div>';
+  html += '<p class="settings-block-hint">Сервер слушает только 127.0.0.1 и требует токен. Через него ИИ-клиенты и другие программы могут читать проекты, создавать заметки и задачи, запускать скрипты.</p>';
+  html += '<div id="apiStateBox" class="api-state"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += switchRow('apiEnabled', 'Включить локальный API', 'Порт открывается только на этом компьютере. Снаружи доступ закрыт.', false);
+  html += '<div class="form-grid api-port-grid">';
+  html += '<div class="form-group" style="margin:0">';
+  html += '<label class="form-label" for="apiPort">Порт</label>';
+  html += '<input class="form-input" id="apiPort" type="number" min="1024" max="65535" step="1" inputmode="numeric">';
+  html += '<p class="form-hint">По умолчанию 45917. После смены порта сервер перезапустится.</p>';
+  html += '</div>';
+  html += '<div class="form-group" style="margin:0;display:flex;align-items:flex-start;padding-top:23px">';
+  html += '<button class="btn btn-secondary" id="btnApplyApiPort" type="button">Применить порт</button>';
+  html += '</div>';
+  html += '</div>';
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">Подключения</div>';
+  html += '<p class="settings-block-hint">Кто и когда обращался к MCP или REST API. HTTP не сообщает об отключении, поэтому здесь видна последняя активность.</p>';
+  html += '<div id="apiPresenceBox" class="api-state api-presence"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">Токен доступа</div>';
+  html += '<p class="settings-block-hint">Передавайте его в заголовке <code>Authorization: Bearer …</code>. Если токен попал не туда — создайте новый, старый перестанет работать.</p>';
+  html += '<div class="api-token-row">';
+  html += '<input class="form-input api-token-input" id="apiToken" type="text" readonly spellcheck="false">';
+  html += '<button class="btn btn-secondary btn-sm" id="btnCopyApiToken" type="button">' + svgIcon('copy', 'sm') + ' Копировать</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnRegenerateApiToken" type="button">' + svgIcon('refresh', 'sm') + ' Новый токен</button>';
+  html += '</div>';
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">Подключение MCP</div>';
+  html += '<p class="settings-block-hint">Добавьте этот фрагмент в конфигурацию MCP-клиента с поддержкой HTTP (Cursor, MCP Inspector, mcp-remote и другие).</p>';
+  html += '<pre class="api-snippet" id="apiMcpSnippet">Загрузка…</pre>';
+  html += '<div class="api-snippet-actions">';
+  html += '<button class="btn btn-secondary btn-sm" id="btnCopyMcpSnippet" type="button">' + svgIcon('copy', 'sm') + ' Копировать конфигурацию</button>';
+  html += '</div>';
+  html += '</div>';
+
+  html += '<div class="settings-block" style="margin-top:22px">';
+  html += '<div class="settings-block-label">REST API</div>';
+  html += '<p class="settings-block-hint">Те же данные доступны обычными HTTP-запросами. Например, список проектов:</p>';
+  html += '<pre class="api-snippet" id="apiRestSnippet">Загрузка…</pre>';
+  html += '<p class="settings-block-hint" style="margin-top:12px">Методы: <code>/v1/projects</code>, <code>/v1/projects/:id</code>, <code>/v1/search?q=</code>, <code>/v1/tasks</code>, <code>/v1/notes</code>, <code>/v1/scripts</code>, <code>/v1/scripts/ports</code>, <code>/v1/activity</code>.</p>';
+  html += '</div>';
+
+  return html;
+}
+
+async function loadIntegrations() {
+  const box = document.getElementById('apiStateBox');
+  if (box) box.innerHTML = '<span class="settings-block-hint">Загрузка…</span>';
+
+  try {
+    const data = await api.getApiSettings();
+    integrationState = data.api || data;
+    paintIntegrations(integrationState);
+    bindIntegrationEvents();
+  } catch (err) {
+    if (box) {
+      box.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
+        escapeHTML(err.message || 'Не удалось загрузить настройки API') + '</p>';
+    }
+  }
+}
+
+function paintIntegrations(state) {
+  const data = state || {};
+  const box = document.getElementById('apiStateBox');
+  const enabled = document.getElementById('apiEnabled');
+  const port = document.getElementById('apiPort');
+  const token = document.getElementById('apiToken');
+  const mcp = document.getElementById('apiMcpSnippet');
+  const rest = document.getElementById('apiRestSnippet');
+
+  if (enabled) enabled.checked = !!data.enabled;
+  if (port) port.value = data.port || 45917;
+  if (token) token.value = data.token || '';
+
+  if (box) {
+    const badge = data.running
+      ? '<span class="badge badge-success">работает</span>'
+      : data.enabled
+        ? '<span class="badge badge-warning">не запущен</span>'
+        : '<span class="badge badge-default">выключен</span>';
+    let html = '<div class="api-state-line">' + badge;
+    if (data.running) {
+      html += '<span class="api-state-url">' + escapeHTML(data.mcpUrl || '') + '</span>';
+    } else {
+      html += '<span class="api-state-url">' + escapeHTML((data.url || '') + '/mcp') + '</span>';
+    }
+    html += '</div>';
+    if (data.error) {
+      html += '<p class="api-state-error">' + escapeHTML(data.error) + '</p>';
+    }
+    box.innerHTML = html;
+  }
+
+  const mcpUrl = data.mcpUrl || ((data.url || 'http://127.0.0.1:45917') + '/mcp');
+  const auth = 'Bearer ' + (data.token || '');
+  const config = {
+    mcpServers: {
+      'nex-hub': {
+        type: 'http',
+        url: mcpUrl,
+        headers: { Authorization: auth }
+      }
+    }
+  };
+
+  if (mcp) mcp.textContent = JSON.stringify(config, null, 2);
+
+  if (rest) {
+    rest.textContent = 'curl -H "Authorization: ' + auth + '" ' +
+      ((data.url || 'http://127.0.0.1:45917') + '/v1/projects');
+  }
+
+  paintPresence(data.connections);
+}
+
+function paintPresence(connections) {
+  const box = document.getElementById('apiPresenceBox');
+  if (!box) return;
+
+  const data = connections || {};
+  if (!data.visible) {
+    box.innerHTML = '<span class="settings-block-hint">Пока никто не обращался. Индикатор появится в сайдбаре, когда MCP-клиент или программа подключится к API.</span>';
+    return;
+  }
+
+  const clients = Array.isArray(data.clients) ? data.clients : [];
+  let html = '<div class="api-presence-head">';
+  html += '<span class="api-presence-dot' + (data.active ? ' is-active' : '') + '"></span>';
+  html += '<span class="api-presence-title">' + (data.active ? 'Активность прямо сейчас' : 'Недавняя активность') + '</span>';
+  html += '<span class="api-presence-time">' + escapeHTML(formatRelativeTime(data.lastActivityAt)) + '</span>';
+  html += '</div>';
+
+  if (clients.length) {
+    html += '<div class="api-presence-clients">';
+    clients.forEach(function(client) {
+      const label = [client.name, client.version].filter(Boolean).join(' ') || 'MCP-клиент';
+      html += '<div class="api-presence-client">';
+      html += '<span class="api-presence-client-name">' + escapeHTML(label) + '</span>';
+      if (clients.length > 1) {
+        html += '<span class="api-presence-client-time">' + escapeHTML(formatRelativeTime(client.lastSeenAt)) + '</span>';
+      }
+      html += '</div>';
+    });
+    html += '</div>';
+  }
+
+  const mcpRequests = Number(data.mcp && data.mcp.requests) || 0;
+  const restRequests = Number(data.rest && data.rest.requests) || 0;
+  html += '<div class="api-presence-meta">MCP-запросов: ' + mcpRequests + ' · REST-запросов: ' + restRequests + '</div>';
+  box.innerHTML = html;
+}
+
+let presenceListenerBound = false;
+
+function bindPresenceListener() {
+  if (presenceListenerBound) return;
+  presenceListenerBound = true;
+  window.addEventListener('nexhub:api-presence-changed', function() {
+    paintPresence(getApiPresence());
+  });
+}
+
+function bindIntegrationEvents() {
+  bindPresenceListener();
+
+  const enabled = document.getElementById('apiEnabled');
+  const portButton = document.getElementById('btnApplyApiPort');
+  const portInput = document.getElementById('apiPort');
+  const copyToken = document.getElementById('btnCopyApiToken');
+  const regenerate = document.getElementById('btnRegenerateApiToken');
+  const copyMcp = document.getElementById('btnCopyMcpSnippet');
+
+  if (enabled) {
+    enabled.addEventListener('change', async function() {
+      enabled.disabled = true;
+      try {
+        const data = await api.updateApiSettings({ enabled: enabled.checked });
+        integrationState = data.api || data;
+        paintIntegrations(integrationState);
+        showToast(integrationState.error || (integrationState.running ? 'API запущен' : 'API выключен'), !!integrationState.error);
+      } catch (err) {
+        enabled.checked = !enabled.checked;
+        showToast(err.message || 'Не удалось изменить настройку', true);
+      } finally {
+        enabled.disabled = false;
+      }
+    });
+  }
+
+  if (portButton && portInput) {
+    portButton.addEventListener('click', async function() {
+      const value = parseInt(portInput.value, 10);
+      if (!value || value < 1024 || value > 65535) {
+        showToast('Порт должен быть от 1024 до 65535', true);
+        return;
+      }
+      portButton.disabled = true;
+      try {
+        const data = await api.updateApiSettings({ port: value });
+        integrationState = data.api || data;
+        paintIntegrations(integrationState);
+        showToast(integrationState.error || 'Порт сохранён', !!integrationState.error);
+      } catch (err) {
+        showToast(err.message || 'Не удалось сохранить порт', true);
+      } finally {
+        portButton.disabled = false;
+      }
+    });
+  }
+
+  if (copyToken) {
+    copyToken.addEventListener('click', function() {
+      const token = integrationState && integrationState.token ? integrationState.token : '';
+      copyText(token, 'Токен скопирован');
+    });
+  }
+
+  if (regenerate) {
+    regenerate.addEventListener('click', async function() {
+      if (!window.confirm('Создать новый токен? Старый токен перестанет работать.')) return;
+      regenerate.disabled = true;
+      try {
+        const data = await api.regenerateApiToken();
+        integrationState = data.api || data;
+        paintIntegrations(integrationState);
+        showToast('Новый токен создан');
+      } catch (err) {
+        showToast(err.message || 'Не удалось создать токен', true);
+      } finally {
+        regenerate.disabled = false;
+      }
+    });
+  }
+
+  if (copyMcp) {
+    copyMcp.addEventListener('click', function() {
+      const text = document.getElementById('apiMcpSnippet');
+      copyText(text ? text.textContent : '', 'Конфигурация скопирована');
+    });
+  }
+}
+
+function copyText(text, successMessage) {
+  if (!text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() {
+      showToast(successMessage || 'Скопировано');
+    }).catch(function() {
+      showToast('Не удалось скопировать', true);
+    });
+  } else {
+    showToast('Не удалось скопировать', true);
+  }
+}
+
 /* ============================= Заглушка ============================= */
 
 let terminalSettingsCache = null;
@@ -815,10 +1915,6 @@ function renderScriptsSettings() {
   html += '<div id="scriptShellBox"><span class="settings-block-hint">Загрузка…</span></div>';
   html += '</div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Как это работает</div>';
-  html += '<p class="settings-block-hint">Скрипты запускаются из карточки проекта на вкладке «Скрипты». Вывод отображается в реальном времени, процесс можно остановить. Скрипты с включённым автостартом запускаются при открытии проекта.</p>';
-  html += '</div>';
   return html;
 }
 
@@ -930,6 +2026,7 @@ function bindSettingsEvents() {
       item.addEventListener('click', function() {
         const tab = item.dataset.tab;
         if (tab === store.currentSettingsTab) return;
+        stopHotkeyRecording();
         store.currentSettingsTab = tab;
 
         document.querySelectorAll('.settings-nav-item').forEach(function(el) {
@@ -955,8 +2052,18 @@ function bindSectionEvents(tab) {
     loadAccounts();
   } else if (tab === 'security') {
     bindSecurityEvents();
+  } else if (tab === 'desktop') {
+    loadDesktopSettings();
+  } else if (tab === 'notifications') {
+    loadNotificationSettings();
   } else if (tab === 'appearance') {
     bindAppearanceEvents();
+  } else if (tab === 'hotkeys') {
+    bindHotkeyEvents();
+  } else if (tab === 'browser') {
+    loadBrowserSettings(false);
+  } else if (tab === 'integrations') {
+    loadIntegrations();
   } else if (tab === 'scripts') {
     loadTerminalSettings(false);
   } else if (tab === 'data') {
@@ -991,6 +2098,29 @@ function bindAppearanceEvents() {
     });
   });
 
+  const customSwatch = document.querySelector('.accent-swatch-custom');
+  const accentColorInput = document.getElementById('accentColorInput');
+  if (customSwatch && accentColorInput) {
+    customSwatch.addEventListener('click', function() {
+      accentColorInput.click();
+    });
+    accentColorInput.addEventListener('input', function() {
+      const color = accentColorInput.value;
+      setCustomAccent(color);
+      customSwatch.style.background = color;
+      customSwatch.dataset.filled = '1';
+      customSwatch.dataset.ink = customSwatchInk(color) || 'light';
+      customSwatch.classList.add('active');
+      document.querySelectorAll('.accent-swatch[data-accent]').forEach(function(el) {
+        el.classList.remove('active');
+      });
+    });
+    accentColorInput.addEventListener('change', function() {
+      setCustomAccent(accentColorInput.value);
+      rerenderAppearance();
+    });
+  }
+
   document.querySelectorAll('.opt-chip').forEach(function(chip) {
     chip.addEventListener('click', function() {
       const group = chip.dataset.group;
@@ -1002,6 +2132,42 @@ function bindAppearanceEvents() {
       rerenderAppearance();
     });
   });
+
+  document.querySelectorAll('.tab-visibility-item').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const isActive = btn.classList.contains('active');
+      if (isActive) {
+        const visible = PROJECT_TABS.filter(function(item) {
+          const el = document.querySelector('.tab-visibility-item[data-tab="' + item.id + '"]');
+          return el && el.classList.contains('active');
+        });
+        if (visible.length <= 1) {
+          showToast('Оставьте хотя бы одну вкладку', true);
+          return;
+        }
+      }
+      const nextActive = !isActive;
+      btn.classList.toggle('active', nextActive);
+      btn.setAttribute('aria-pressed', String(nextActive));
+      btn.title = nextActive ? 'Скрыть вкладку' : 'Показать вкладку';
+
+      const visible = PROJECT_TABS
+        .filter(function(item) {
+          const el = document.querySelector('.tab-visibility-item[data-tab="' + item.id + '"]');
+          return el && el.classList.contains('active');
+        })
+        .map(function(item) { return item.id; });
+      setVisibleProjectTabs(visible);
+    });
+  });
+
+  const showAllTabs = document.getElementById('btnShowAllTabs');
+  if (showAllTabs) {
+    showAllTabs.addEventListener('click', function() {
+      resetVisibleProjectTabs();
+      rerenderAppearance();
+    });
+  }
 }
 
 export { SECTIONS };

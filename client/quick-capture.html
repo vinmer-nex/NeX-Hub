@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Быстрый захват — NeX Hub</title>
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem('themeMode');
+        var legacy = localStorage.getItem('theme');
+        var dark;
+        if (mode === 'dark') dark = true;
+        else if (mode === 'light') dark = false;
+        else if (mode === 'system') {
+          dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } else {
+          dark = legacy === 'dark';
+        }
+        if (dark) document.documentElement.classList.add('dark-theme');
+        document.documentElement.style.backgroundColor = dark ? '#0b0b0c' : '#f2f0ea';
+      } catch (e) { /* localStorage может быть недоступен */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/unslop.css">
+  <link rel="stylesheet" href="/css/quick-capture.css">
+</head>
+<body>
+  <div class="qc-shell">
+    <header class="qc-head">
+      <div class="qc-brand">
+        <span class="qc-mark">N</span>
+        <span class="qc-title">Быстрый захват</span>
+      </div>
+      <button type="button" class="qc-close" id="qcClose" title="Закрыть (Esc)" aria-label="Закрыть">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </header>
+
+    <div class="qc-body">
+      <div class="qc-kinds" role="tablist" aria-label="Тип записи">
+        <button type="button" class="qc-kind active" data-kind="note" role="tab" aria-selected="true">Заметка</button>
+        <button type="button" class="qc-kind" data-kind="task" role="tab" aria-selected="false">Задача</button>
+      </div>
+
+      <textarea id="qcText" class="qc-text" rows="6" spellcheck="false"
+        placeholder="Что нужно запомнить?"></textarea>
+
+      <div class="qc-row">
+        <label class="qc-label" for="qcProject">Проект</label>
+        <select id="qcProject" class="qc-select"></select>
+      </div>
+
+      <div class="qc-row" id="qcFolderRow" hidden>
+        <label class="qc-label" for="qcFolder">Папка</label>
+        <select id="qcFolder" class="qc-select"></select>
+      </div>
+
+      <div class="qc-row" id="qcPriorityRow" hidden>
+        <label class="qc-label" for="qcPriority">Приоритет</label>
+        <select id="qcPriority" class="qc-select">
+          <option value="p0">P0 — Крит</option>
+          <option value="p1">P1 — Высокий</option>
+          <option value="p2">P2 — Средний</option>
+          <option value="p3" selected>P3 — Низкий</option>
+          <option value="p4">P4 — Фон</option>
+        </select>
+      </div>
+
+      <div class="qc-status" id="qcStatus" role="status" aria-live="polite"></div>
+    </div>
+
+    <footer class="qc-foot">
+      <span class="qc-hint">Enter — сохранить · Shift+Enter — новая строка</span>
+      <div class="qc-actions">
+        <button type="button" class="qc-btn qc-btn-ghost" id="qcOpen">Открыть</button>
+        <button type="button" class="qc-btn qc-btn-primary" id="qcSave">Сохранить</button>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/js/quick-capture.js"></script>
+</body>
+</html>

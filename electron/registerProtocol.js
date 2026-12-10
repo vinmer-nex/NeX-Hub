@@ -4,8 +4,35 @@ const path = require('path');
 const fs = require('fs');
 const { ensureThumbnail } = require('./lib/thumbnails');
 
+// Типы файлов клиента. Всё, что не перечислено, отдаётся через net.fetch —
+// Electron сам определит MIME и обработает range-запросы.
+const CLIENT_MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+};
+
 function register(paths, electronDir) {
   const clientDir = path.join(electronDir, '..', 'client');
+
+  // Клиентские файлы не меняются в течение жизни процесса: держим их в памяти,
+  // а актуальность сверяем по mtime+size, чтобы правки в dev подхватывались
+  // без перезапуска приложения.
+  const clientCache = new Map();
 
   function isInside(base, target) {
     const rel = path.relative(base, target);
@@ -18,6 +45,27 @@ function register(paths, electronDir) {
     } catch (e) {
       return null;
     }
+  }
+
+  async function readClientFile(target) {
+    const stat = await getStat(target);
+    if (!stat || !stat.isFile()) return null;
+
+    const key = stat.mtimeMs + ':' + stat.size;
+    const cached = clientCache.get(target);
+    if (cached && cached.key === key) {
+      return { body: cached.body, stat: stat };
+    }
+
+    let body;
+    try {
+      body = await fs.promises.readFile(target);
+    } catch (e) {
+      return null;
+    }
+
+    clientCache.set(target, { key: key, body: body });
+    return { body: body, stat: stat };
   }
 
   function etagFor(stat) {
@@ -67,27 +115,42 @@ function register(paths, electronDir) {
     }
 
     abs = path.join(clientDir, pathname === '/' ? 'index.html' : pathname.slice(1));
-    let stat = await getStat(abs);
-    if (!isInside(clientDir, abs) || !stat || stat.isDirectory()) {
+    let file = isInside(clientDir, abs) ? await readClientFile(abs) : null;
+    if (!file) {
       abs = path.join(clientDir, 'index.html');
-      stat = await getStat(abs);
+      file = await readClientFile(abs);
     }
 
-    if (!stat) {
+    if (!file) {
       return new Response('Not Found', { status: 404 });
     }
 
-    const etag = etagFor(stat);
+    const etag = etagFor(file.stat);
     const ifNoneMatch = request.headers.get('if-none-match');
     if (ifNoneMatch && ifNoneMatch.split(',').map(function(v) { return v.trim(); }).includes(etag)) {
       return new Response(null, { status: 304, headers: { ETag: etag } });
     }
 
-    const res = await net.fetch(pathToFileURL(abs).toString());
-    const headers = new Headers(res.headers);
-    headers.set('Cache-Control', 'no-cache');
-    headers.set('ETag', etag);
-    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    const mime = CLIENT_MIME[path.extname(abs).toLowerCase()];
+    if (!mime) {
+      const res = await net.fetch(pathToFileURL(abs).toString());
+      const headers = new Headers(res.headers);
+      headers.set('Cache-Control', 'no-cache');
+      headers.set('ETag', etag);
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers: headers });
+    }
+
+    const headers = {
+      'Content-Type': mime,
+      'Content-Length': String(file.body.length),
+      'Cache-Control': 'no-cache',
+      'ETag': etag
+    };
+
+    return new Response(request.method === 'HEAD' ? null : file.body, {
+      status: 200,
+      headers: headers
+    });
   });
 }
 

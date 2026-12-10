@@ -91,6 +91,8 @@ export function importProjectsFromFile() {
           if (result.failed) {
             console.error('Ошибки импорта:', result.errors);
             showToast('Загружено: ' + result.imported + ', ошибок: ' + result.failed, true);
+          } else if (result.renamed) {
+            showToast('Загружено: ' + result.imported + ' (новый ID у ' + result.renamed + ', старый был занят)');
           } else {
             showToast('Загружено: ' + result.imported + ' проектов');
           }

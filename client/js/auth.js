@@ -2,7 +2,23 @@ class Auth {
   constructor() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    this.user = JSON.parse(localStorage.getItem('nexhub_user') || 'null');
+    this.user = this._readUser();
+  }
+
+  _readUser() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem('nexhub_user') || 'null');
+    } catch (e) {
+      // Повреждённое значение — не роняем старт приложения.
+      localStorage.removeItem('nexhub_user');
+      return null;
+    }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      if (saved !== null) localStorage.removeItem('nexhub_user');
+      return null;
+    }
+    return saved;
   }
 
   isLoggedIn() {
@@ -68,6 +84,29 @@ class Auth {
 
   async updateAccount(id, data) {
     const b = await window.nexhub.request('POST', '/auth/accounts/' + id + '/update', data || {});
+    this._check(b);
+    const user = b.body && b.body.user;
+    if (user && this.user && Number(this.user.id) === Number(user.id)) this._set(user);
+    return user;
+  }
+
+  async updateAvatar(file) {
+    if (!file) throw new Error('Файл не выбран');
+    const items = [{
+      name: file.name || 'avatar.webp',
+      type: file.type || 'image/webp',
+      size: file.size,
+      data: new Uint8Array(await file.arrayBuffer())
+    }];
+    const b = await window.nexhub.request('POST', '/auth/avatar', null, { field: 'avatars', files: items });
+    this._check(b);
+    const user = b.body && b.body.user;
+    if (user && this.user && Number(this.user.id) === Number(user.id)) this._set(user);
+    return user;
+  }
+
+  async removeAvatar() {
+    const b = await window.nexhub.request('DELETE', '/auth/avatar');
     this._check(b);
     const user = b.body && b.body.user;
     if (user && this.user && Number(this.user.id) === Number(user.id)) this._set(user);

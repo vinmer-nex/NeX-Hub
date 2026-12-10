@@ -165,6 +165,37 @@ function buildInvocation(shellId, command) {
   };
 }
 
+// Долгоживущая оболочка для встроенного терминала. Команды пишутся в stdin,
+// поэтому cd/переменные окружения сохраняются между командами.
+function buildTerminalInvocation(shellId) {
+  const wanted = shellId && shellId !== 'auto' ? String(shellId) : DEFAULT_SHELL;
+  const shell = getShell(wanted);
+
+  if (!shell || !shell.available) {
+    const err = new Error('Оболочка «' + wanted + '» не найдена. Выберите другую в настройках.');
+    err.code = 'SHELL_MISSING';
+    throw err;
+  }
+
+  let args;
+  if (shell.kind === 'cmd') {
+    args = ['/d', '/q', '/k', 'chcp 65001>nul'];
+  } else if (shell.kind === 'powershell') {
+    args = ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', '-'];
+  } else {
+    args = ['-s'];
+  }
+
+  return {
+    id: shell.id,
+    label: shell.label,
+    path: shell.path,
+    kind: shell.kind,
+    file: shell.path,
+    args: args
+  };
+}
+
 module.exports = {
   DEFAULT_SHELL,
   detectShells,
@@ -172,5 +203,6 @@ module.exports = {
   isKnownShellId,
   isAvailable,
   getShell,
-  buildInvocation
+  buildInvocation,
+  buildTerminalInvocation
 };

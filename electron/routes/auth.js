@@ -78,6 +78,23 @@ router.post('/accounts/:id/update', handle(async (req, res) => {
   res.json({ user });
 }));
 
+// ===== Аватар =====
+
+router.post('/avatar', handle(async (req, res) => {
+  try {
+    const { user } = session.setAvatar({ files: req.files });
+    res.json({ user });
+  } catch (e) {
+    session.discardUploadedFiles(req.files);
+    throw e;
+  }
+}));
+
+router.delete('/avatar', handle(async (req, res) => {
+  const { user } = session.removeAvatar();
+  res.json({ user });
+}));
+
 // ===== Безопасность =====
 
 router.get('/security', handle(async (req, res) => {
@@ -120,6 +137,16 @@ router.get('/terminal', handle(async (req, res) => {
 
 router.put('/terminal', handle(async (req, res) => {
   res.json(session.updateTerminalSettings(req.body || {}));
+}));
+
+// ===== Ссылки / мини-браузер =====
+
+router.get('/browser', handle(async (req, res) => {
+  res.json(session.getBrowserSettings(req.query.refresh === '1'));
+}));
+
+router.put('/browser', handle(async (req, res) => {
+  res.json(session.updateBrowserSettings(req.body || {}));
 }));
 
 // ===== Статистика и данные =====

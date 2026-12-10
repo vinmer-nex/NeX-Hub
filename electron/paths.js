@@ -22,6 +22,8 @@ function loadEnvFile(dir) {
   }
 }
 
+let uploadsDirCache = null;
+
 function initPaths(app) {
   const baseDir = app.isPackaged
     ? path.join(app.getPath('userData'), 'NeXHub')
@@ -35,14 +37,25 @@ function initPaths(app) {
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(path.join(uploadsDir, 'photos'), { recursive: true });
   fs.mkdirSync(path.join(uploadsDir, 'files'), { recursive: true });
+  fs.mkdirSync(path.join(uploadsDir, 'avatars'), { recursive: true });
 
   process.env.DB_PATH = path.join(dataDir, 'projecthub.db');
   process.env.UPLOADS_PATH = uploadsDir;
   process.env.APP_BASE_DIR = baseDir;
   process.env.APP_DATA_DIR = dataDir;
   process.env.APP_UPLOADS_DIR = uploadsDir;
+  uploadsDirCache = uploadsDir;
 
   return { baseDir, dataDir, uploadsDir };
 }
 
-module.exports = { initPaths };
+// Единая точка получения каталога uploads. Не зависит от cwd и работает,
+// даже если process.env.UPLOADS_PATH был очищен после initPaths().
+function getUploadsDir() {
+  if (uploadsDirCache) return uploadsDirCache;
+  return process.env.APP_UPLOADS_DIR
+    || process.env.UPLOADS_PATH
+    || path.join(__dirname, '..', 'uploads');
+}
+
+module.exports = { initPaths, getUploadsDir };

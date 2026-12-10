@@ -59,7 +59,7 @@ function plural(n, one, few, many) {
 
 function collectEvents() {
   const list = [];
-  store.projects.filter(p => !p.deleted_at).forEach(p => {
+  store.projects.filter(p => !p.deleted_at && p.status !== 'archive').forEach(p => {
     const color = p.color || '#2f6df6';
     if (p.deadline) {
       list.push({ key: 'd:' + p.id, type: 'deadline', projectId: p.id, projectName: p.name,
@@ -382,7 +382,7 @@ function addRefresh(dateKey) {
 }
 
 function openAddEvent(key) {
-  const projects = (store.projects || []).filter(p => !p.deleted_at);
+  const projects = (store.projects || []).filter(p => !p.deleted_at && p.status !== 'archive');
   if (!projects.length) {
     import('./modal.js').then(m => m.openCreateProjectModal(() => addRefresh()));
     return;

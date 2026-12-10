@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; connect-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeX Browser</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/browser.css">
+</head>
+<body class="mb-preview-body">
+  <div class="mbpv">
+    <div class="mbpv-shot">
+      <img class="mbpv-image" id="mbpvImage" alt="" hidden>
+      <div class="mbpv-empty" id="mbpvEmpty">
+        <span class="mbpv-empty-mark">N</span>
+      </div>
+    </div>
+    <div class="mbpv-meta">
+      <img class="mbpv-favicon" id="mbpvFavicon" alt="" hidden>
+      <span class="mbpv-favicon is-empty" id="mbpvFaviconEmpty"></span>
+      <div class="mbpv-text">
+        <span class="mbpv-title" id="mbpvTitle">Новая вкладка</span>
+        <span class="mbpv-url" id="mbpvUrl"></span>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/js/browser-preview.js"></script>
+</body>
+</html>

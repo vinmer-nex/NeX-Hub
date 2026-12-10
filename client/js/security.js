@@ -7,6 +7,7 @@ const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchsta
 let idleTimer = null;
 let activityBound = false;
 let lockedModule = null;
+let lockResolve = null;
 
 export function applySecurity(sec) {
   if (!sec) return;
@@ -50,7 +51,12 @@ export async function lockNow() {
   store.locked = true;
   const m = await import('./components/lock.js');
   lockedModule = m;
+
+  // Промис завершается только после успешного ввода PIN — по нему
+  // старт приложения понимает, что можно показывать проекты.
+  const unlocked = new Promise(function(resolve) { lockResolve = resolve; });
   m.showLockScreen(unlock);
+  return unlocked;
 }
 
 export async function unlock(pin) {
@@ -58,6 +64,9 @@ export async function unlock(pin) {
   store.locked = false;
   if (lockedModule) lockedModule.hideLockScreen();
   resetIdleTimer();
+  const resolve = lockResolve;
+  lockResolve = null;
+  if (resolve) resolve();
 }
 
 /* ============================= Подтверждение паролем ============================= */
