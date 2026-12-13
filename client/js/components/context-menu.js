@@ -24,6 +24,47 @@ export function showMenu(e, items, options) {
   contextMenuEl = document.createElement('div');
   contextMenuEl.className = 'context-menu';
 
+  // Подменю может быть готовым массивом пунктов или функцией, которая
+  // загружает их лениво при первом наведении (например, скрипты проекта).
+  const populateSubmenu = (submenu, children) => {
+    submenu.innerHTML = '';
+    const list = (Array.isArray(children) ? children : []).filter(Boolean);
+
+    // Если хотя бы у одного пункта есть иконка, резервируем колонку под
+    // иконки у всех пунктов — тогда подписи выстроены ровно.
+    const hasIcons = list.some(child => !child.separator && child.icon);
+
+    list.forEach(child => {
+      if (child.separator) {
+        const sep = document.createElement('div');
+        sep.className = 'context-menu-separator';
+        submenu.appendChild(sep);
+        return;
+      }
+
+      const childEl = document.createElement('div');
+      childEl.className = 'context-menu-item' +
+        (child.danger ? ' danger' : '') +
+        (child.disabled ? ' disabled' : '');
+
+      // Галочка стоит в отдельной колонке у правого края, поэтому она не
+      // сдвигает текст и не «прыгает» от пункта к пункту.
+      childEl.innerHTML =
+        (hasIcons ? `<span class="context-menu-icon">${child.icon ? svgIcon(child.icon, 'sm') : ''}</span>` : '') +
+        `<span class="context-menu-label">${child.label}</span>` +
+        (child.checked ? '<span class="context-menu-check">✓</span>' : '');
+
+      submenu.appendChild(childEl);
+      if (child.disabled) return;
+
+      childEl.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideContextMenu();
+        if (child.action) child.action();
+      });
+    });
+  };
+
   items.forEach(item => {
     if (item.separator) {
       const sep = document.createElement('div');
@@ -42,37 +83,11 @@ export function showMenu(e, items, options) {
       submenu.style.zIndex = '1';
       submenu.style.display = 'none';
 
-      // Если хотя бы у одного пункта есть иконка, резервируем колонку под
-      // иконки у всех пунктов — тогда подписи выстроены ровно.
-      const hasIcons = item.children.some(child => child && child.icon);
-
-      item.children.forEach(child => {
-        if (!child || child.separator) {
-          const sep = document.createElement('div');
-          sep.className = 'context-menu-separator';
-          submenu.appendChild(sep);
-          return;
-        }
-
-        const childEl = document.createElement('div');
-        childEl.className = 'context-menu-item' + (child.danger ? ' danger' : '');
-
-        // Галочка стоит в отдельной колонке у правого края, поэтому она не
-        // сдвигает текст и не «прыгает» от пункта к пункту.
-        childEl.innerHTML =
-          (hasIcons ? `<span class="context-menu-icon">${child.icon ? svgIcon(child.icon, 'sm') : ''}</span>` : '') +
-          `<span class="context-menu-label">${child.label}</span>` +
-          (child.checked ? '<span class="context-menu-check">✓</span>' : '');
-
-        childEl.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          hideContextMenu();
-          if (child.action) child.action();
-        });
-        submenu.appendChild(childEl);
-      });
+      populateSubmenu(submenu, Array.isArray(item.children) ? item.children : []);
 
       let closeTimer = null;
+      let childrenLoaded = typeof item.children !== 'function';
+      let childrenLoading = false;
 
       const positionSubmenu = () => {
         const pad = 8;
@@ -101,6 +116,28 @@ export function showMenu(e, items, options) {
         submenu.style.top = Math.round(top) + 'px';
       };
 
+      const loadChildren = async () => {
+        if (childrenLoaded || childrenLoading) return;
+        childrenLoading = true;
+        populateSubmenu(submenu, [{ label: 'Загрузка…', disabled: true }]);
+        positionSubmenu();
+
+        try {
+          const children = await item.children();
+          if (!submenu.isConnected) return;
+          populateSubmenu(submenu, children);
+          childrenLoaded = true;
+        } catch (err) {
+          if (!submenu.isConnected) return;
+          // Оставляем childrenLoaded = false, чтобы при следующем наведении
+          // попробовать ещё раз.
+          populateSubmenu(submenu, [{ label: 'Не удалось загрузить', disabled: true }]);
+        } finally {
+          childrenLoading = false;
+          if (submenu.isConnected && submenu.style.display !== 'none') positionSubmenu();
+        }
+      };
+
       const openSubmenu = () => {
         clearTimeout(closeTimer);
         // Одновременно показываем только одно подменю, иначе при быстром
@@ -110,6 +147,7 @@ export function showMenu(e, items, options) {
         });
         submenu.style.display = 'block';
         positionSubmenu();
+        loadChildren();
       };
       const scheduleClose = () => {
         clearTimeout(closeTimer);
@@ -130,13 +168,17 @@ export function showMenu(e, items, options) {
       contextMenuEl.appendChild(submenu);
     } else {
       const mi = document.createElement('div');
-      mi.className = 'context-menu-item' + (item.danger ? ' danger' : '');
+      mi.className = 'context-menu-item' +
+        (item.danger ? ' danger' : '') +
+        (item.disabled ? ' disabled' : '');
       mi.innerHTML = `${item.icon ? svgIcon(item.icon, 'sm') : ''} ${item.label}`;
-      mi.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        hideContextMenu();
-        if (item.action) item.action();
-      });
+      if (!item.disabled) {
+        mi.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          hideContextMenu();
+          if (item.action) item.action();
+        });
+      }
       contextMenuEl.appendChild(mi);
     }
   });
@@ -223,6 +265,7 @@ export function showContextMenu(e, projectId, options) {
 
     items = [
       { label: 'Открыть', icon: 'folder', action: () => openProjectFromMenu(projectId) },
+      { label: 'Скрипты', icon: 'terminal', children: () => buildScriptsSubmenu(projectId) },
       { label: 'Редактировать', icon: 'edit', action: () => editProjectFromMenu(projectId) },
       {
         label: pinned ? (folderContext ? 'Открепить в папке' : 'Открепить') : (folderContext ? 'Закрепить в папке' : 'Закрепить'),
@@ -241,6 +284,135 @@ export function showContextMenu(e, projectId, options) {
   }
 
   showMenu(e, items, options);
+}
+
+// ============ БЫСТРЫЙ ЗАПУСК СКРИПТОВ ============
+
+async function buildScriptsSubmenu(projectId) {
+  const proj = store.projects.find(p => p.id === projectId);
+  if (!proj) return [];
+
+  const openSection = {
+    label: 'Открыть раздел «Скрипты»',
+    icon: 'terminal',
+    action: () => openScriptsTab(projectId)
+  };
+
+  // Без папки проекта команда не сможет выполниться — предупреждаем сразу,
+  // а не после ошибки запуска.
+  if (!proj.folder_path) {
+    return [
+      { label: 'Сначала выберите папку проекта', icon: 'alert', disabled: true },
+      openSection
+    ];
+  }
+
+  // В списке проектов уже есть количество скриптов — если их нет, не делаем
+  // лишний запрос к API.
+  if (proj.counts && Number(proj.counts.scripts) === 0) {
+    return [
+      { label: 'Скриптов нет', icon: 'terminal', disabled: true },
+      openSection
+    ];
+  }
+
+  let scripts;
+  try {
+    const data = await api.getScripts(projectId);
+    scripts = data && Array.isArray(data.scripts) ? data.scripts : [];
+  } catch (err) {
+    return [{ label: 'Не удалось загрузить скрипты', icon: 'alert', disabled: true }];
+  }
+
+  if (!scripts.length) {
+    return [
+      { label: 'Скриптов нет', icon: 'terminal', disabled: true },
+      openSection
+    ];
+  }
+
+  const items = scripts.map(script => {
+    const running = !!script.running;
+    const name = escapeHTML(script.name || script.command || 'Скрипт');
+    return {
+      label: running ? name + ' — перезапустить' : name,
+      icon: running ? 'refresh' : 'play',
+      action: running
+        ? () => restartScriptFromMenu(projectId, script)
+        : () => runScriptFromMenu(projectId, script)
+    };
+  });
+
+  if (scripts.some(script => script.running)) {
+    items.push({ separator: true });
+    items.push({
+      label: 'Остановить все скрипты',
+      icon: 'stop',
+      action: () => stopAllScriptsFromMenu(projectId)
+    });
+  }
+
+  items.push({ separator: true });
+  items.push(openSection);
+  return items;
+}
+
+async function runScriptFromMenu(projectId, script) {
+  if (script.confirm) {
+    const ok = await confirmScriptRun(script);
+    if (!ok) return;
+  }
+  try {
+    await api.runScript(projectId, script.id);
+    showToast('Скрипт «' + script.name + '» запущен');
+  } catch (err) {
+    showToast(err.message || 'Не удалось запустить скрипт', true);
+  }
+}
+
+async function restartScriptFromMenu(projectId, script) {
+  try {
+    await api.restartScript(projectId, script.id);
+    showToast('Перезапускаю «' + script.name + '»');
+  } catch (err) {
+    showToast(err.message || 'Не удалось перезапустить скрипт', true);
+  }
+}
+
+async function stopAllScriptsFromMenu(projectId) {
+  try {
+    await api.stopAllScripts(projectId);
+    showToast('Все скрипты остановлены');
+  } catch (err) {
+    showToast(err.message || 'Не удалось остановить скрипты', true);
+  }
+}
+
+async function openScriptsTab(projectId) {
+  store.currentProjectId = projectId;
+  store.currentView = 'detail';
+  store.currentDetailTab = 'scripts';
+  const { render } = await import('../app.js');
+  render();
+}
+
+function confirmScriptRun(script) {
+  return new Promise(resolve => {
+    const body =
+      '<p class="script-confirm-text">Запустить <strong>' + escapeHTML(script.name) + '</strong>?</p>' +
+      '<pre class="script-confirm-command">' + escapeHTML(script.command || '') + '</pre>';
+    const overlay = openModal('Запуск скрипта', body, null, {
+      footer:
+        '<button class="btn btn-secondary" id="ctxScriptCancel" type="button">Отмена</button>' +
+        '<button class="btn btn-primary" id="ctxScriptOk" type="button">Запустить</button>'
+    });
+    const done = value => {
+      overlay.remove();
+      resolve(value);
+    };
+    overlay.querySelector('#ctxScriptCancel').addEventListener('click', () => done(false));
+    overlay.querySelector('#ctxScriptOk').addEventListener('click', () => done(true));
+  });
 }
 
 function hideContextMenu(immediate) {

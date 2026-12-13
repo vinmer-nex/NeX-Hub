@@ -808,6 +808,15 @@ export async function openAddChecklistModal(projectId, onSuccess, editItem = nul
     }
   });
   bindAttachments(overlay, project, (editItem && editItem.attachments) || [], 'chkAtt');
+
+  // При создании задачи курсор сразу в поле «Задача» — это первое, что
+  // заполняют, остальное (папка, приоритет) можно оставить по умолчанию.
+  if (!isEdit) {
+    const taskInput = overlay.querySelector('#chkText');
+    if (taskInput) {
+      setTimeout(() => { if (taskInput.isConnected) taskInput.focus(); }, 50);
+    }
+  }
 }
 
 // ============= КАТЕГОРИЯ ЧЕКЛИСТА =============

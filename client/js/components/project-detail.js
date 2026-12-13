@@ -587,40 +587,6 @@ function bindDetailEvents(proj) {
     });
   });
 
-  document.querySelectorAll('.btn-edit-note').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const noteId = btn.dataset.noteId;
-      const note = (currentProjectData?.notes || []).find(n => n.id === noteId);
-      if (note) {
-        const { openAddNoteModal } = await import('./modal-forms.js');
-        openAddNoteModal(proj.id, refreshDetail, note);
-      }
-    });
-  });
-
-  document.querySelectorAll('.btn-delete-note').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const noteId = btn.dataset.noteId;
-      const note = (currentProjectData?.notes || []).find(n => n.id === noteId);
-      const noteTitle = note ? (note.title || 'Без заголовка') : 'эту заметку';
-      const { openModal } = await import('./modal.js');
-      const body = `
-        <p>Удалить заметку <strong>${escapeHTML(noteTitle)}</strong>?</p>
-        <div class="form-row">
-          <button class="btn btn-secondary modal-close-x">Отмена</button>
-          <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
-        </div>
-      `;
-      openModal('Удаление заметки', body, async () => {
-        try {
-          await api.deleteNote(proj.id, btn.dataset.noteId);
-          await refreshDetail();
-        } catch (err) { showToast('Ошибка', true); }
-        return true;
-      });
-    });
-  });
-
   const btnAddNote = document.getElementById('btnAddNote');
   if (btnAddNote) btnAddNote.addEventListener('click', async () => {
     const { openAddNoteModal } = await import('./modal-forms.js');
@@ -937,31 +903,7 @@ function bindDetailEvents(proj) {
     scheduleFitMindmapSection();
   }
 
-  // ===== ЗАМЕТКИ: закрепление / копирование / сворачивание =====
-  document.querySelectorAll('.note-pin').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const note = (currentProjectData?.notes || []).find(n => String(n.id) === String(btn.dataset.noteId));
-      if (!note) return;
-      try {
-        await api.updateNote(proj.id, note.id, { pinned: !note.pinned });
-        note.pinned = !note.pinned;
-        const { render } = await import('../app.js');
-        await render();
-      } catch (err) { showToast('Ошибка', true); }
-    });
-  });
-
-  document.querySelectorAll('.btn-copy-note').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const note = (currentProjectData?.notes || []).find(n => String(n.id) === String(btn.dataset.noteId));
-      if (!note) return;
-      try {
-        await navigator.clipboard.writeText(note.text || '');
-        showToast('Текст скопирован');
-      } catch (err) { showToast('Не удалось скопировать', true); }
-    });
-  });
-
+  // ===== ЗАМЕТКИ: сворачивание =====
   document.querySelectorAll('.note-expand').forEach(btn => {
     btn.addEventListener('click', () => {
       const body = btn.closest('.note-card')?.querySelector('.note-body');
@@ -974,6 +916,14 @@ function bindDetailEvents(proj) {
   // Ссылки в тексте заметок открываем через выбранный в настройках браузер.
   const notesListEl = document.getElementById('notesList');
   if (notesListEl) {
+    notesListEl.addEventListener('contextmenu', function(e) {
+      const card = e.target.closest('.note-card');
+      if (!card) return;
+      const note = (currentProjectData?.notes || []).find(n => String(n.id) === String(card.dataset.noteId));
+      if (!note) return;
+      openNoteContextMenu(e, proj, note, card);
+    });
+
     notesListEl.addEventListener('click', function(e) {
       const link = e.target.closest('.note-body a[href]');
       if (!link) return;
@@ -1201,8 +1151,8 @@ function renderNoteCard(n, proj) {
          data-updated="${n.updated_at || ''}"
          data-pinned="${n.pinned ? 1 : 0}">
       <div class="note-top">
-        <button class="note-pin ${n.pinned ? 'active' : ''}" data-note-id="${n.id}" title="${n.pinned ? 'Открепить' : 'Закрепить'}">${svgIcon('pin', 'sm')}</button>
         <span class="note-title">${svgIcon('note', 'sm')} ${escapeHTML(n.title || 'Без заголовка')}</span>
+        ${n.pinned ? `<span class="note-pinned-mark" title="Закреплено">${svgIcon('pin', 'sm')}</span>` : ''}
         <span class="note-time" title="${timeTitle}">${timeLabel}</span>
       </div>
       ${tagsHTML}
@@ -1210,11 +1160,6 @@ function renderNoteCard(n, proj) {
       ${collapsed ? `<button class="note-expand" data-note-id="${n.id}">${svgIcon('chevron-down', 'sm')} Показать полностью</button>` : ''}
       ${renderAttachmentChips(n.attachments, proj)}
       ${linksHTML}
-      <div class="note-footer">
-        <button class="btn btn-xs btn-tertiary btn-copy-note" data-note-id="${n.id}" title="Копировать текст">${svgIcon('copy', 'sm')}</button>
-        <button class="btn btn-xs btn-tertiary btn-edit-note" data-note-id="${n.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
-        <button class="btn btn-xs btn-danger btn-delete-note" data-note-id="${n.id}" title="Удалить">${svgIcon('trash', 'sm')}</button>
-      </div>
     </div>
   `;
 }
@@ -1647,6 +1592,68 @@ function openTaskContextMenu(e, proj, item) {
 async function editChecklistItem(proj, item) {
   const { openAddChecklistModal } = await import('./modal-forms.js');
   openAddChecklistModal(proj.id, refreshDetail, item);
+}
+
+// ============ КОНТЕКСТНОЕ МЕНЮ ЗАМЕТОК ============
+
+function openNoteContextMenu(e, proj, note, card) {
+  const menuItems = [
+    {
+      label: note.pinned ? 'Открепить' : 'Закрепить',
+      icon: 'pin',
+      action: () => toggleNotePinned(proj, note)
+    },
+    { label: 'Редактировать', icon: 'edit', action: () => editNoteFromMenu(proj, note) },
+    { label: 'Копировать текст', icon: 'copy', action: () => copyNoteText(note) },
+    { separator: true },
+    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteNoteFromMenu(proj, note) }
+  ];
+
+  showContextMenuWithHighlight(e, menuItems, card || e.target.closest('.note-card'));
+}
+
+async function toggleNotePinned(proj, note) {
+  try {
+    await api.updateNote(proj.id, note.id, { pinned: !note.pinned });
+    note.pinned = !note.pinned;
+    await refreshDetail();
+    showToast(note.pinned ? 'Заметка закреплена' : 'Заметка откреплена');
+  } catch (err) {
+    showToast('Ошибка', true);
+  }
+}
+
+async function editNoteFromMenu(proj, note) {
+  const { openAddNoteModal } = await import('./modal-forms.js');
+  openAddNoteModal(proj.id, refreshDetail, note);
+}
+
+async function copyNoteText(note) {
+  try {
+    await navigator.clipboard.writeText(note.text || '');
+    showToast('Текст скопирован');
+  } catch (err) {
+    showToast('Не удалось скопировать', true);
+  }
+}
+
+async function deleteNoteFromMenu(proj, note) {
+  const noteTitle = note.title || 'Без заголовка';
+  const { openModal } = await import('./modal.js');
+  const body = `
+    <p>Удалить заметку <strong>${escapeHTML(noteTitle)}</strong>?</p>
+    <div class="form-row">
+      <button class="btn btn-secondary modal-close-x">Отмена</button>
+      <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+    </div>
+  `;
+  openModal('Удаление заметки', body, async () => {
+    try {
+      await api.deleteNote(proj.id, note.id);
+      await refreshDetail();
+    } catch (err) { showToast('Ошибка', true); }
+    return true;
+  });
 }
 
 function openSubtaskContextMenu(e, proj, item, sub) {
