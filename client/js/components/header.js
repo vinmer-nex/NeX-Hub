@@ -109,6 +109,29 @@ function renderApiPresence() {
 export function updateApiPresence() {
   var host = document.getElementById('sidebarApiHost');
   if (!host) return;
+
+  var presence = getApiPresence();
+  var btn = host.querySelector('.sidebar-api');
+
+  // Периодическое обновление времени не должно пересоздавать кнопку,
+  // иначе при наведении пропадает подсказка.
+  if (btn && presence && presence.visible) {
+    var client = presence.clients && presence.clients.length ? presence.clients[0] : null;
+    var name = (client && client.name) || 'Локальный API';
+    var version = client && client.version ? ' ' + client.version : '';
+    var time = formatRelativeTime(presence.lastActivityAt);
+    var tip = 'Недавняя активность: ' + name + version + (time ? ', ' + time : '') + '. Открыть настройки MCP и API.';
+
+    var nameEl = btn.querySelector('.sidebar-api-name');
+    var timeEl = btn.querySelector('.sidebar-api-time');
+    if (nameEl) nameEl.textContent = name;
+    if (timeEl) timeEl.textContent = time;
+    btn.classList.toggle('is-active', !!presence.active);
+    btn.setAttribute('data-tip', tip);
+    btn.setAttribute('aria-label', tip);
+    return;
+  }
+
   host.innerHTML = renderApiPresence();
 }
 

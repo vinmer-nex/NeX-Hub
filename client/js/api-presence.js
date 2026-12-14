@@ -12,7 +12,18 @@ function notify() {
 
 function apply(next) {
   presence = next && typeof next === 'object' ? next : null;
+  startTicker();
   notify();
+}
+
+// Относительное время («4 мин назад») должно обновляться само, без клика
+// по индикатору. Раз в полминуты пересчитываем подписи у всех подписчиков.
+var tickTimer = null;
+function startTicker() {
+  if (tickTimer || typeof window === 'undefined') return;
+  tickTimer = window.setInterval(function() {
+    if (presence && presence.visible) notify();
+  }, 30000);
 }
 
 function ensureEvents() {

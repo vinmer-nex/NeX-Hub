@@ -4,6 +4,7 @@ import CONFIG from '../config.js';
 import { svgIcon, escapeHTML, formatDate, showToast, projectAvatar } from '../utils/dom.js';
 import { highlightText, renderMarkdown, clearSearchHighlights, highlightSearchInElement } from '../utils/format.js';
 import { openExternalLink } from '../utils/links.js';
+import { showEditorMenu } from '../utils/editor-menu.js';
 import { highlightCode } from '../utils/highlight.js';
 import { fileIcon } from '../utils/file-icons.js';
 import { parseMindmapFiles, hasUploadFile, hasPathFile, toggleUploadFile, togglePathFile } from '../utils/mindmap-files.js';
@@ -3503,130 +3504,6 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
 
 }
 
-var _editorsCache = null;
-var _editorMenuEl = null;
-var _editorMenuCleanup = null;
-
-function closeEditorMenu() {
-  if (_editorMenuCleanup) { _editorMenuCleanup(); _editorMenuCleanup = null; }
-  if (_editorMenuEl && _editorMenuEl.parentNode) _editorMenuEl.parentNode.removeChild(_editorMenuEl);
-  _editorMenuEl = null;
-}
-
-async function showEditorMenu(anchor, projectId, relPath) {
-  var wasOpen = !!_editorMenuEl;
-  closeEditorMenu();
-  if (wasOpen) return; // повторный клик по той же кнопке закрывает меню
-
-  var menu = document.createElement('div');
-  menu.className = 'editor-menu';
-  menu.innerHTML = '<div class="editor-menu-empty">Загрузка…</div>';
-  document.body.appendChild(menu);
-  _editorMenuEl = menu;
-
-  var rect = anchor.getBoundingClientRect();
-  var place = function() {
-    if (!_editorMenuEl) return;
-    var margin = 8;
-    var viewportW = window.innerWidth;
-    var viewportH = window.innerHeight;
-
-    // Меню не должно быть уже своей кнопки, но обязано помещаться в окно.
-    var minW = Math.min(Math.max(rect.width, 180), viewportW - margin * 2);
-    menu.style.minWidth = Math.round(minW) + 'px';
-
-    var w = menu.offsetWidth || 200;
-    var h = menu.offsetHeight || 0;
-    var spaceBelow = viewportH - rect.bottom - 6 - margin;
-    var spaceAbove = rect.top - 6 - margin;
-    var openUp = h > spaceBelow && spaceAbove > spaceBelow;
-    var available = Math.max(80, openUp ? spaceAbove : spaceBelow);
-    menu.style.maxHeight = Math.min(320, available) + 'px';
-
-    // Пересчитываем высоту после ограничения, чтобы меню не вылезло за край.
-    h = menu.offsetHeight || h;
-    var top = openUp ? (rect.top - h - 6) : (rect.bottom + 6);
-    top = Math.max(margin, Math.min(top, Math.max(margin, viewportH - h - margin)));
-
-    // Если справа не хватает места — прижимаем к правому краю кнопки,
-    // затем ограничиваем меню границами окна (учитываем все четыре угла).
-    var left = rect.left;
-    if (left + w > viewportW - margin) left = rect.right - w;
-    left = Math.max(margin, Math.min(left, Math.max(margin, viewportW - w - margin)));
-
-    menu.style.left = Math.round(left) + 'px';
-    menu.style.top = Math.round(top) + 'px';
-  };
-
-  var onDocClick = function(e) {
-    if (_editorMenuEl && !_editorMenuEl.contains(e.target) && e.target !== anchor) closeEditorMenu();
-  };
-  var onKey = function(e) { if (e.key === 'Escape') closeEditorMenu(); };
-  var onClose = function() { closeEditorMenu(); };
-  var timer = setTimeout(function() {
-    document.addEventListener('click', onDocClick);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', onClose);
-    window.addEventListener('scroll', onClose, true);
-  }, 0);
-  _editorMenuCleanup = function() {
-    clearTimeout(timer);
-    document.removeEventListener('click', onDocClick);
-    document.removeEventListener('keydown', onKey);
-    window.removeEventListener('resize', onClose);
-    window.removeEventListener('scroll', onClose, true);
-  };
-
-  try {
-    var data = _editorsCache || (await api.getEditors());
-    _editorsCache = data;
-    if (!_editorMenuEl) return;
-    var renderList = function(editors) {
-      if (!editors.length) {
-        menu.innerHTML = '<div class="editor-menu-empty">Редакторы не найдены</div>';
-        return;
-      }
-      menu.innerHTML = editors.map(function(ed) {
-        return '<button type="button" class="editor-menu-item" data-cmd="' + escapeHTML(ed.cmd) + '">' +
-          svgIcon('code', 'sm') + '<span class="editor-menu-name">' + escapeHTML(ed.name) + '</span>' +
-        '</button>';
-      }).join('') +
-        '<div class="editor-menu-sep"></div>' +
-        '<button type="button" class="editor-menu-item editor-menu-refresh">' +
-          svgIcon('refresh', 'sm') + '<span class="editor-menu-name">Обновить список</span>' +
-        '</button>';
-      menu.querySelectorAll('.editor-menu-item[data-cmd]').forEach(function(item) {
-        item.addEventListener('click', async function() {
-          closeEditorMenu();
-          try {
-            var r = await api.openPath(projectId, relPath || '', 'editor', item.dataset.cmd);
-            showToast(r.message || 'Открыто');
-          } catch (err) { showToast(err.message || 'Ошибка', true); }
-        });
-      });
-      var rf = menu.querySelector('.editor-menu-refresh');
-      if (rf) rf.addEventListener('click', async function() {
-        _editorsCache = null;
-        menu.innerHTML = '<div class="editor-menu-empty">Поиск редакторов…</div>';
-        try {
-          var d = await api.getEditors(true);
-          _editorsCache = d;
-          if (_editorMenuEl === menu) { renderList((d && d.editors) || []); place(); requestAnimationFrame(place); }
-        } catch (e) {
-          if (_editorMenuEl === menu) menu.innerHTML = '<div class="editor-menu-empty">Ошибка</div>';
-        }
-      });
-    };
-
-    var editors = (data && data.editors) || [];
-    renderList(editors);
-  } catch (err) {
-    if (_editorMenuEl) menu.innerHTML = '<div class="editor-menu-empty">Не удалось получить список редакторов</div>';
-  }
-
-  place();
-  requestAnimationFrame(place);
-}
 
 function openProjectFileInBrowser(projectId, relPath) {
   api.openPath(projectId, relPath, 'browser').then(function(r) {

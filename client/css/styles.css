@@ -4490,21 +4490,23 @@ body.files-resizing * {
   position: fixed;
   z-index: 4700;
   box-sizing: border-box;
-  min-width: 180px;
+  min-width: 200px;
   width: max-content;
-  max-width: min(340px, calc(100vw - 16px));
+  max-width: min(360px, calc(100vw - 16px));
   max-height: 320px;
   padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   overflow-y: auto;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  transform-origin: top left;
+  animation: contextMenuIn .13s cubic-bezier(.16, 1, .3, 1);
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .editor-menu { animation: none; }
 }
 .editor-menu::-webkit-scrollbar { width: 8px; }
 .editor-menu::-webkit-scrollbar-track { background: transparent; }
@@ -4519,22 +4521,25 @@ body.files-resizing * {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--text);
   font-family: inherit;
   font-size: 13px;
+  font-weight: 550;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+  transition: background var(--transition), color var(--transition);
 }
 .editor-menu-item:hover { background: var(--accent-light); color: var(--accent); }
 .editor-menu-item .icon-svg { flex-shrink: 0; color: var(--text-tertiary); }
 .editor-menu-item:hover .icon-svg { color: var(--accent); }
 .editor-menu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.editor-menu-empty { padding: 10px 12px; font-size: 12px; color: var(--text-tertiary); }
-.editor-menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.editor-menu-empty { padding: 9px 12px; font-size: 12px; color: var(--text-tertiary); }
+.editor-menu-sep { height: 1px; margin: 4px 2px; background: var(--border); }
 
 /* ===== Вложения заметок и чеклиста ===== */
 .attach-list {
@@ -5950,6 +5955,9 @@ body.density-spacious .kanban-cards { gap: 12px; }
   padding: 0 7px;
   border-left: 1px solid rgba(255, 255, 255, .28);
 }
+/* Стрелка не должна «проваливаться» вниз при нажатии — у неё нет текста,
+   и сдвиг на 1px заметен сильнее, чем у обычных кнопок. */
+.git-split .git-caret:active { transform: none; }
 .git-split .git-caret .icon-svg { width: 12px; height: 12px; }
 
 .git-icon-btn {
@@ -5968,7 +5976,9 @@ body.density-spacious .kanban-cards { gap: 12px; }
   right: 0;
   z-index: 60;
   display: none;
-  min-width: 248px;
+  min-width: 200px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 16px));
   max-height: min(420px, calc(100vh - 120px));
   overflow: auto;
   padding: 6px;
@@ -6006,6 +6016,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
   color: var(--text);
   font-size: 13px;
   font-weight: 550;
+  line-height: 1.45;
   text-align: left;
   white-space: nowrap;
   transition: background var(--transition), color var(--transition);
@@ -6022,6 +6033,14 @@ body.density-spacious .kanban-cards { gap: 12px; }
   font-size: 10.5px;
   white-space: nowrap;
 }
+.git-menu-item .git-menu-sub {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--text-tertiary);
+  flex: none;
+}
+.git-menu-item .git-menu-sub .icon-svg { width: 14px; height: 14px; }
 .git-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 .git-menu-note {
   display: flex;
@@ -6043,6 +6062,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
   color: var(--text);
   font-size: 13px;
   font-weight: 550;
+  line-height: 1.45;
   text-align: left;
   transition: background var(--transition), color var(--transition);
 }
@@ -6201,21 +6221,17 @@ body.density-spacious .kanban-cards { gap: 12px; }
   font-size: 10px;
   font-weight: 500;
 }
-.git-stage-all {
-  width: 24px;
-  height: 24px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-xs);
+
+/* Сентинел бесконечной прокрутки: следующая порция файлов подгружается,
+   когда этот блок попадает в зону видимости. */
+.git-group-sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 13px;
   color: var(--text-tertiary);
-  opacity: 0;
-  transition: opacity var(--transition), background var(--transition), color var(--transition);
+  font-size: 11.5px;
 }
-.git-group-head:hover .git-stage-all,
-.git-stage-all:focus-visible { opacity: 1; }
-.git-stage-all:hover { background: var(--surface-3); color: var(--text); }
-.git-stage-all .icon-svg { width: 13px; height: 13px; }
 
 .git-file {
   display: flex;
@@ -6249,6 +6265,27 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .git-check:hover { border-color: var(--green); }
 .git-file.staged .git-check { background: var(--green); border-color: var(--green); color: #fff; }
 .git-check .icon-svg { width: 10px; height: 10px; stroke-width: 3; }
+
+/* Мастер-чекбокс «Все файлы» в подбаре вкладки «Изменения». */
+.git-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background var(--transition), color var(--transition);
+}
+.git-select-all:hover { background: var(--surface-2); color: var(--text); }
+.git-select-all:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.git-select-all .git-check { width: 14px; height: 14px; }
+.git-select-all .git-check .icon-svg { width: 9px; height: 9px; stroke-width: 3; }
+.git-select-all.is-all .git-check { background: var(--green); border-color: var(--green); color: #fff; }
+.git-select-all.is-partial .git-check { border-color: var(--green); color: var(--green); }
 
 .git-status {
   width: 20px;
@@ -6400,8 +6437,10 @@ body.density-spacious .kanban-cards { gap: 12px; }
   font-size: 13px;
   line-height: 1.45;
   outline: none;
+  scrollbar-width: none;
   transition: border-color var(--transition), background var(--transition);
 }
+.git-commit-input::-webkit-scrollbar { width: 0; height: 0; display: none; }
 .git-commit-input::placeholder { color: var(--text-tertiary); }
 .git-commit-input:focus,
 .git-commit-input:focus-visible {

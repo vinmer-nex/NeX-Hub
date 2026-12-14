@@ -6,10 +6,12 @@ import store from '../store.js';
 import { svgIcon, escapeHTML, formatDate, showToast } from '../utils/dom.js';
 import { highlightText } from '../utils/format.js';
 import { openExternalLink } from '../utils/links.js';
+import { showEditorMenu, closeEditorMenu, isEditorMenuOpen } from '../utils/editor-menu.js';
 import { openModal } from './modal.js';
 
 const LOG_LIMIT = 30;
 const DIFF_LINE_LIMIT = 4000;
+const GROUP_PAGE = 200;
 const OPERATION_LABELS = {
   merge: 'Merge',
   rebase: 'Rebase',
@@ -44,14 +46,26 @@ const S = {
   menu: '',
   message: '',
   busy: '',
+  pending: new Map(),
+  stageSeq: new Map(),
+  stageChain: Promise.resolve(),
+  limits: new Map(),
+  reconcileTimer: null,
+  lastSig: '',
+  mutationSeq: 0,
   requestToken: 0,
   gen: 0,
   ctxRefresh: null
 };
 
 let boundRoot = null;
+let groupObserver = null;
 let docKeydownBound = false;
+let docPointerBound = false;
+let pointerDown = false;
+let renderQueued = false;
 let searchTimer = null;
+let editorPickerItem = null;
 
 function esc(value) {
   return escapeHTML(String(value == null ? '' : value));
@@ -154,9 +168,22 @@ function resetGitState() {
   S.detailLoading = '';
   S.diffs = new Map();
   S.collapsed = new Set();
+  closeEditorPicker();
   S.menu = '';
   S.message = '';
   S.busy = '';
+  S.pending.clear();
+  S.stageSeq.clear();
+  S.limits.clear();
+  if (S.reconcileTimer) {
+    clearTimeout(S.reconcileTimer);
+    S.reconcileTimer = null;
+  }
+  S.stageChain = Promise.resolve();
+  S.lastSig = '';
+  pointerDown = false;
+  renderQueued = false;
+  if (groupObserver) groupObserver.disconnect();
   S.requestToken += 1;
 }
 
@@ -174,15 +201,116 @@ function initFor(proj) {
   S.versions = Array.isArray(proj.versions) ? proj.versions.slice() : [];
 }
 
-function render() {
+// Быстрый отпечаток файлов без построения больших строк: на 16 000 записей —
+// несколько миллисекунд. Порядок не важен — важно только содержимое.
+function hashText(hash, text) {
+  for (let i = 0; i < text.length; i += 1) {
+    hash = (hash * 33 + text.charCodeAt(i)) | 0;
+  }
+  return hash;
+}
+
+function filesSignature(files) {
+  const list = files || [];
+  let sum = 0;
+  let xor = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const f = list[i];
+    let h = hashText(0, f.path);
+    h = (h * 33 + (f.staged ? 1 : 0) + (f.untracked ? 2 : 0) + (f.conflict ? 4 : 0) + (f.binary ? 8 : 0)) | 0;
+    h = (h * 33 + (f.add | 0)) | 0;
+    h = (h * 33 + (f.del | 0)) | 0;
+    h = (h * 33 + ((f.status || '').charCodeAt(0) | 0)) | 0;
+    sum = (sum + h) | 0;
+    xor ^= h;
+  }
+  return list.length + ':' + sum + ':' + xor;
+}
+
+// Отпечаток видимого состояния. Если фоновый статус его не меняет,
+// DOM не перерисовываем — иначе чекбоксы и строки «мерцают».
+function renderSignature() {
+  const status = S.status;
+  if (!status) {
+    return 'none\u0004' + S.view + '\u0004' + S.busy + '\u0004' + ((S.statusError && S.statusError.message) || '');
+  }
+  const files = filesSignature(status.files);
+  const counts = status.counts || {};
+  return [
+    S.view,
+    S.busy,
+    S.selected || '',
+    status.state,
+    status.root,
+    status.branch,
+    status.detached ? 1 : 0,
+    status.head,
+    status.upstream,
+    status.ahead,
+    status.behind,
+    status.operation,
+    status.repoName,
+    status.gitVersion,
+    [counts.files, counts.staged, counts.unstaged, counts.untracked, counts.conflicts].join(','),
+    (status.conflicts || []).join('\u0002'),
+    (status.branches || []).join('\u0002'),
+    status.remote ? [status.remote.name, status.remote.url, status.remote.web].join('\u0002') : '',
+    files
+  ].join('\u0004');
+}
+
+function render(sig) {
   const root = document.getElementById('gitRoot');
   if (!root || !S.projectId) return;
+  // Пока кнопка мыши нажата, не пересобираем DOM: иначе клик может
+  // потеряться на уничтоженном элементе. Обновим сразу после pointerup.
+  if (pointerDown) { renderQueued = true; return; }
+  renderQueued = false;
+  const active = document.activeElement;
+  const restoreCommit = !!(active && active.id === 'gitCommitMsg' && root.contains(active));
+  const caret = restoreCommit && typeof active.selectionStart === 'number' ? active.selectionStart : 0;
   root.innerHTML = renderBody();
+  S.lastSig = sig || renderSignature();
+  watchGroupSentinels();
   syncCommitHeight();
+  if (restoreCommit) {
+    const input = document.getElementById('gitCommitMsg');
+    if (input) {
+      input.focus();
+      try { input.setSelectionRange(caret, caret); } catch (e) { /* поле без выделения */ }
+    }
+  }
   if (S.status && S.status.state === 'ok' && S.view === 'history' &&
       S.query.trim() && !S.searchResults && !S.searchLoading) {
     runSearch();
   }
+}
+
+// Список изменений подгружается по мере прокрутки: как только сентинел в конце
+// группы попадает в зону видимости, добавляем следующую порцию файлов.
+function watchGroupSentinels() {
+  const root = document.getElementById('gitRoot');
+  if (!root || typeof IntersectionObserver !== 'function') return;
+
+  if (!groupObserver) {
+    groupObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        const id = el.getAttribute('data-git-more');
+        if (!id) return;
+        groupObserver.unobserve(el);
+        const current = S.limits.get(id) || GROUP_PAGE;
+        S.limits.set(id, current + GROUP_PAGE);
+        render();
+      });
+    }, { rootMargin: '700px 0px' });
+  }
+
+  groupObserver.disconnect();
+  root.querySelectorAll('[data-git-more]').forEach(function(el) {
+    groupObserver.observe(el);
+  });
 }
 
 // ==================== публичные точки входа ====================
@@ -204,6 +332,15 @@ export function bindGitTab(proj, options) {
     root.addEventListener('click', onRootClick);
     root.addEventListener('input', onRootInput);
     root.addEventListener('keydown', onRootKeydown);
+    root.addEventListener('pointerdown', onRootPointerDown);
+    root.addEventListener('mouseover', onRootMouseOver);
+  }
+
+  if (!docPointerBound) {
+    docPointerBound = true;
+    document.addEventListener('pointerup', onDocPointerUp, true);
+    document.addEventListener('pointercancel', onDocPointerUp, true);
+    window.addEventListener('blur', onDocPointerUp);
   }
 
   if (!docKeydownBound) {
@@ -212,6 +349,7 @@ export function bindGitTab(proj, options) {
     document.addEventListener('click', onDocumentClick);
   }
 
+  watchGroupSentinels();
   loadStatus({ silent: !!S.status });
 }
 
@@ -220,11 +358,19 @@ export function bindGitTab(proj, options) {
 async function loadStatus(options) {
   options = options || {};
   const token = ++S.requestToken;
+  const version = S.mutationSeq;
+  const duringPending = S.pending.size > 0;
   if (!S.status) render();
 
   try {
     const data = await api.gitStatus(S.projectId);
     if (token !== S.requestToken) return;
+    // Снимок сделан до клика или пока git ещё применял индекс — он устарел
+    // и может вернуть чекбоксы назад. Перечитаем статус, когда всё уляжется.
+    if (duringPending || version !== S.mutationSeq) {
+      scheduleReconcile();
+      return;
+    }
     if (data && data.state === 'ok') {
       S.status = data;
       S.statusError = null;
@@ -240,11 +386,16 @@ async function loadStatus(options) {
     }
   } catch (err) {
     if (token !== S.requestToken) return;
+    if (duringPending || version !== S.mutationSeq) {
+      scheduleReconcile();
+      return;
+    }
     S.status = null;
     S.statusError = { state: 'error', message: (err && err.message) || 'Не удалось прочитать репозиторий' };
   }
 
-  render();
+  const sig = renderSignature();
+  if (sig !== S.lastSig) render(sig);
   if (S.status && S.status.state === 'ok' && S.view === 'history' && !S.logLoaded && !options.keepHistory) {
     loadLog(true);
   }
@@ -486,8 +637,8 @@ function renderMoreMenu() {
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-folder">' +
     icon('folder') + 'Открыть папку</button>';
-  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-editor">' +
-    icon('code') + 'Открыть в редакторе</button>';
+  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-editor" aria-haspopup="menu">' +
+    icon('code') + 'Открыть в редакторе<span class="git-menu-sub">' + icon('chevron-right') + '</span></button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="copy-path">' +
     icon('copy') + 'Скопировать путь</button>';
   html += '<div class="git-menu-sep"></div>';
@@ -528,8 +679,208 @@ function renderSubbar() {
       ? '<div class="git-subbar-right"><div class="git-searchbox">' + icon('search') +
           '<input id="gitHistorySearch" placeholder="Сообщение, автор или хеш" value="' + escAttr(S.query) + '" autocomplete="off">' +
           '<kbd>/</kbd></div></div>'
-      : '') +
+      : renderSelectAll()) +
   '</div>';
+}
+
+// Мастер-чекбокс «Все файлы»: три состояния — ничего, частично, всё.
+// Клик по неполному выделению готовит всё, по полному — снимает всё с индекса.
+function renderSelectAll() {
+  const files = (S.status && S.status.files) || [];
+  const total = files.filter(function(f) { return !f.conflict; }).length;
+  if (!total) return '';
+
+  const staged = files.filter(function(f) { return f.staged && !f.conflict; }).length;
+  const all = staged >= total;
+  const partial = staged > 0 && !all;
+  const label = all ? 'Снять всё с подготовки' : 'Подготовить все файлы · Ctrl+A';
+  return '<div class="git-subbar-right">' +
+    '<button class="git-select-all' + (all ? ' is-all' : '') + (partial ? ' is-partial' : '') + '" type="button" data-git-act="stage-all" ' +
+      'role="checkbox" aria-checked="' + (all ? 'true' : (partial ? 'mixed' : 'false')) + '" title="' + escAttr(label) + '">' +
+      '<span class="git-check">' + icon(partial ? 'minus' : 'check') + '</span>' +
+      '<span>Все файлы</span>' +
+    '</button>' +
+  '</div>';
+}
+
+// ==================== локальный индекс ====================
+// Клик по чекбоксу меняет состояние сразу, а git догоняет в фоне.
+
+function rowKey(path, staged) {
+  return (staged ? 's' : 'u') + ':' + path;
+}
+
+function recomputeCounts() {
+  if (!S.status) return;
+  const files = S.status.files || [];
+  const unique = new Set(files.map(function(f) { return f.path; }));
+  S.status.counts = {
+    files: unique.size,
+    staged: files.filter(function(f) { return f.staged; }).length,
+    unstaged: files.filter(function(f) { return !f.staged && !f.untracked && !f.conflict; }).length,
+    untracked: files.filter(function(f) { return f.untracked; }).length,
+    conflicts: files.filter(function(f) { return f.conflict; }).length
+  };
+  S.status.conflicts = files.filter(function(f) { return f.conflict; }).map(function(f) { return f.path; });
+  S.status.clean = files.length === 0;
+}
+
+function rowRank(file) {
+  return file.staged ? 0 : (file.untracked ? 2 : 1);
+}
+
+// Тот же порядок, в котором файлы отдаёт git: подготовленные, изменённые,
+// новые; внутри группы — по пути.
+function compareRows(a, b) {
+  const diff = rowRank(a) - rowRank(b);
+  if (diff !== 0) return diff;
+  if (a.path === b.path) return 0;
+  return a.path < b.path ? -1 : 1;
+}
+
+function localRow(source, targetStaged) {
+  const updated = Object.assign({}, source, { staged: targetStaged });
+  if (targetStaged) {
+    if (updated.untracked || updated.status === '?') {
+      updated.untracked = false;
+      updated.status = 'A';
+    }
+  } else if (updated.status === 'A' || updated.untracked) {
+    updated.untracked = true;
+    updated.status = '?';
+    updated.add = 0;
+    updated.del = 0;
+    updated.binary = false;
+  }
+  return updated;
+}
+
+// Меняет индекс локально. Большой набор путей (например, «все файлы» на
+// 16 000 записей) обновляет одним проходом, а не по файлу за раз.
+function applyLocalStages(targetStaged, paths, skipCounts) {
+  if (!S.status || !Array.isArray(S.status.files) || !paths.length) return;
+  const wanted = new Set(paths);
+  const rowsByPath = new Map();
+  S.status.files.forEach(function(file) {
+    if (!wanted.has(file.path)) return;
+    const rows = rowsByPath.get(file.path);
+    if (rows) rows.push(file); else rowsByPath.set(file.path, [file]);
+  });
+
+  const updated = new Map();
+  rowsByPath.forEach(function(rows, path) {
+    const source = rows.find(function(f) { return !!f.staged === !targetStaged; }) || rows[0];
+    if (source.conflict) return;
+    updated.set(path, localRow(source, targetStaged));
+  });
+  if (!updated.size) return;
+
+  // Дубликаты одного пути (частично подготовленный файл) схлопываются в одну строку.
+  const next = S.status.files.filter(function(file) { return !updated.has(file.path); });
+  if (updated.size === 1) {
+    const row = updated.values().next().value;
+    let insertAt = next.length;
+    for (let i = 0; i < next.length; i += 1) {
+      if (compareRows(next[i], row) > 0) { insertAt = i; break; }
+    }
+    next.splice(insertAt, 0, row);
+  } else {
+    updated.forEach(function(row) { next.push(row); });
+    next.sort(compareRows);
+  }
+  S.status.files = next;
+  if (!skipCounts) recomputeCounts();
+}
+
+function setLocalStage(path, targetStaged, skipCounts) {
+  applyLocalStages(targetStaged, [path], skipCounts);
+}
+
+function settlePending(targets, ok) {
+  targets.forEach(function(info, path) {
+    if (S.stageSeq.get(path) !== info.seq) return;
+    S.stageSeq.delete(path);
+    S.pending.delete(path);
+    if (!ok) setLocalStage(path, !info.staged);
+  });
+}
+
+// Отложенная сверка с git: одна на пачку быстрых кликов.
+function scheduleReconcile() {
+  if (S.reconcileTimer) clearTimeout(S.reconcileTimer);
+  S.reconcileTimer = setTimeout(function() {
+    S.reconcileTimer = null;
+    if (S.pending.size) return;
+    loadStatus({ silent: true });
+  }, 220);
+}
+
+function queueStageRequest(targets) {
+  const projectId = S.projectId;
+  const gen = S.gen;
+
+  const chain = S.stageChain.then(function() {
+    const stagePaths = [];
+    const unstagePaths = [];
+    let active = 0;
+    targets.forEach(function(info, path) {
+      // Пока запрос ждал очередь, пользователь мог переключить файл ещё раз —
+      // промежуточное состояние можно не отправлять в git.
+      if (S.stageSeq.get(path) !== info.seq) return;
+      active += 1;
+      (info.staged ? stagePaths : unstagePaths).push(path);
+    });
+    if (!active) return null;
+    const jobs = [];
+    // Для очень больших пакетов уходим с путей на «весь репозиторий»,
+    // чтобы не упереться в лимит длины командной строки Windows.
+    if (stagePaths.length) {
+      jobs.push(api.gitStage(projectId, stagePaths.length > 200 ? { all: true } : { paths: stagePaths }));
+    }
+    if (unstagePaths.length) {
+      jobs.push(api.gitUnstage(projectId, unstagePaths.length > 200 ? { all: true } : { paths: unstagePaths }));
+    }
+    return Promise.all(jobs);
+  }).then(function() {
+    if (gen !== S.gen) return;
+    settlePending(targets, true);
+    scheduleReconcile();
+  }, function(err) {
+    if (gen !== S.gen) return;
+    let stillCurrent = false;
+    targets.forEach(function(info, path) {
+      if (S.stageSeq.get(path) === info.seq) stillCurrent = true;
+    });
+    settlePending(targets, false);
+    if (stillCurrent) {
+      render();
+      showToast((err && err.message) || 'Не удалось изменить индекс', true);
+    }
+    scheduleReconcile();
+  });
+
+  // Очередь не должна «застрять» из-за ошибки в обработчике.
+  S.stageChain = chain.catch(function() {});
+}
+
+function applyLocalBatch(targetStaged, paths) {
+  if (!paths.length) return;
+  // Любой статус, запрошенный раньше, теперь устарел — его ответ отбросим.
+  S.mutationSeq += 1;
+  const targets = new Map();
+  paths.forEach(function(path) {
+    const seq = (S.stageSeq.get(path) || 0) + 1;
+    S.stageSeq.set(path, seq);
+    S.pending.set(path, targetStaged);
+    targets.set(path, { staged: targetStaged, seq: seq });
+    // Diff относился к прежнему состоянию индекса — его нужно перечитать.
+    S.diffs.delete(rowKey(path, true));
+    S.diffs.delete(rowKey(path, false));
+  });
+  applyLocalStages(targetStaged, paths, true);
+  recomputeCounts();
+  render();
+  queueStageRequest(targets);
 }
 
 // ==================== изменения ====================
@@ -550,9 +901,9 @@ function renderChangesBoard() {
     const modified = files.filter(function(f) { return !f.staged && !f.untracked && !f.conflict; });
     const untracked = files.filter(function(f) { return f.untracked; });
 
-    if (staged.length) html += renderGroup('staged', 'Подготовлено', staged, false);
-    if (modified.length) html += renderGroup('changes', 'Изменения', modified, true);
-    if (untracked.length) html += renderGroup('untracked', 'Новые файлы', untracked, true);
+    if (staged.length) html += renderGroup('staged', 'Подготовлено', staged);
+    if (modified.length) html += renderGroup('changes', 'Изменения', modified);
+    if (untracked.length) html += renderGroup('untracked', 'Новые файлы', untracked);
     html += renderCommitBar();
   }
 
@@ -571,7 +922,7 @@ function renderOperationBanner() {
   '</div>';
 }
 
-function renderGroup(id, title, files, stageable) {
+function renderGroup(id, title, files) {
   const collapsed = S.collapsed.has(id);
   let html = '<div class="git-group' + (collapsed ? ' collapsed' : '') + '">' +
     '<div class="git-group-head">' +
@@ -579,13 +930,21 @@ function renderGroup(id, title, files, stageable) {
         icon('chevron-down', 'chev') + '<span>' + esc(title) + '</span>' +
         '<span class="git-group-count">' + files.length + '</span>' +
       '</button>' +
-      (stageable
-        ? '<button class="git-stage-all" type="button" data-git-act="stage-group" data-group="' + id + '" title="Подготовить все файлы" aria-label="Подготовить все файлы">' + icon('plus') + '</button>'
-        : '') +
     '</div>';
 
   if (!collapsed) {
-    html += files.map(renderFileRow).join('');
+    // На больших репозиториях (десятки тысяч файлов) строим список порциями:
+    // иначе разметка всей группы надолго блокирует интерфейс.
+    const limit = S.limits.get(id) || GROUP_PAGE;
+    const shown = files.length > limit ? files.slice(0, limit) : files;
+    html += shown.map(renderFileRow).join('');
+    if (files.length > shown.length) {
+      // Сентинел: как только он появляется в зоне видимости, подгружаем
+      // следующую порцию — кнопка «Показать ещё» больше не нужна.
+      html += '<div class="git-group-sentinel" data-git-more="' + id + '">' +
+        '<span>Показано ' + shown.length + ' из ' + files.length + '</span>' +
+      '</div>';
+    }
   }
   return html + '</div>';
 }
@@ -915,7 +1274,9 @@ function renderConflictBoard() {
       '<span class="git-status st-U">' + esc(file.status || 'U') + '</span>' +
       '<span class="path">' + esc(file.path) + '</span>' +
       '<button class="git-mini-btn" type="button" data-git-act="open-file" data-path="' + escAttr(file.openPath != null ? file.openPath : file.path) + '">' + icon('code') + 'Открыть</button>' +
-      '<button class="git-mini-btn" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="0">Отметить решённым</button>' +
+      '<button class="git-mini-btn" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="0"' +
+        (S.pending.has(file.path) ? ' disabled' : '') + '>' +
+        (S.pending.has(file.path) ? 'Отмечаю…' : 'Отметить решённым') + '</button>' +
     '</div>';
   }).join('');
 
@@ -1030,18 +1391,83 @@ function emptyScreen(options) {
 
 // ==================== события ====================
 
+function onRootPointerDown(event) {
+  if (event.button !== 0) return;
+  pointerDown = true;
+}
+
+function onDocPointerUp() {
+  if (!pointerDown) return;
+  pointerDown = false;
+  if (!renderQueued) return;
+  // Даём click обработаться на текущем DOM и только потом пересобираем его.
+  setTimeout(function() {
+    if (renderQueued) render();
+  }, 0);
+}
+
 function onRootClick(event) {
   const el = event.target.closest && event.target.closest('[data-git-act]');
   if (!el) return;
   if (el.tagName === 'BUTTON' && el.disabled) return;
 
-  if (el.dataset.gitAct !== 'menu') {
+  const action = el.dataset.gitAct;
+
+  // «Открыть в редакторе» раскрывает список редакторов, а не открывает
+  // первый попавшийся: родительское меню остаётся на месте.
+  if (action === 'open-editor') {
+    // Не даём этому клику закрыть только что раскрытый список редакторов.
+    if (event.stopPropagation) event.stopPropagation();
+    openEditorPicker(el);
+    return;
+  }
+
+  if (action !== 'menu') {
     const hadMenu = !!S.menu;
     S.menu = '';
+    closeEditorPicker();
     if (hadMenu) render();
   }
 
-  handleAction(el.dataset.gitAct, el);
+  handleAction(action, el);
+}
+
+function onRootMouseOver(event) {
+  if (S.menu !== 'more') return;
+  const target = event.target;
+  if (!target || !target.closest) return;
+
+  const item = target.closest('[data-git-act="open-editor"]');
+  if (item) {
+    openEditorPicker(item);
+    return;
+  }
+  // Наведение на соседний пункт меню убирает список редакторов.
+  if (target.closest('.git-menu-item')) closeEditorPicker();
+}
+
+function openEditorPicker(anchor) {
+  if (!anchor || editorPickerItem === anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  showEditorMenu(rect, S.projectId, '', {
+    side: 'right',
+    toggle: false,
+    onClose: function() { editorPickerItem = null; },
+    onPick: function() {
+      const hadMenu = !!S.menu;
+      S.menu = '';
+      if (hadMenu) render();
+    }
+  });
+  editorPickerItem = anchor;
+}
+
+function closeEditorPicker() {
+  if (!isEditorMenuOpen()) {
+    editorPickerItem = null;
+    return;
+  }
+  closeEditorMenu();
 }
 
 function onRootInput(event) {
@@ -1079,8 +1505,9 @@ function onRootKeydown(event) {
 
 function onDocumentClick(event) {
   if (!S.menu) return;
-  if (event.target.closest && event.target.closest('.git-menu-wrap')) return;
+  if (event.target.closest && (event.target.closest('.git-menu-wrap') || event.target.closest('.editor-menu'))) return;
   S.menu = '';
+  closeEditorPicker();
   render();
 }
 
@@ -1094,6 +1521,7 @@ function onDocumentKeydown(event) {
 
   if (event.key === 'Escape') {
     if (S.menu) {
+      closeEditorPicker();
       S.menu = '';
       render();
       return;
@@ -1107,6 +1535,14 @@ function onDocumentKeydown(event) {
   }
 
   if (typing) return;
+
+  if ((event.ctrlKey || event.metaKey) &&
+      (event.code === 'KeyA' || event.key === 'a' || event.key === 'A') &&
+      S.status && S.view === 'changes' && !isConflictState()) {
+    event.preventDefault();
+    stageAllRemaining();
+    return;
+  }
 
   if (event.key === '/' && S.status && S.view === 'history' && !isConflictState()) {
     event.preventDefault();
@@ -1142,7 +1578,7 @@ function handleAction(action, el) {
     case 'push': openPush(); break;
     case 'diff': toggleDiff(el.dataset.key, el.dataset.path, el.dataset.staged === '1'); break;
     case 'stage': toggleStage(el.dataset.path, el.dataset.staged === '1'); break;
-    case 'stage-group': stageGroup(el.dataset.group); break;
+    case 'stage-all': toggleAll(); break;
     case 'commit': doCommit(); break;
     case 'select-commit': selectCommit(el.dataset.hash); break;
     case 'load-more': loadLog(false); break;
@@ -1150,7 +1586,6 @@ function handleAction(action, el) {
     case 'copy-path': copyText(S.status ? S.status.folderPath || S.status.root : S.folderPath); break;
     case 'open-file': openFile(el.dataset.path); break;
     case 'open-folder': openFolder(); break;
-    case 'open-editor': openEditor(); break;
     case 'open-url': openUrl(el.dataset.url); break;
     case 'note': openNote(el.dataset.hash); break;
     case 'version': createVersion(el.dataset.tag); break;
@@ -1166,6 +1601,7 @@ function handleAction(action, el) {
 
 function toggleMenu(name) {
   S.menu = S.menu === name ? '' : name;
+  if (!S.menu) closeEditorPicker();
   render();
 }
 
@@ -1212,43 +1648,52 @@ async function toggleDiff(key, path, staged) {
   render();
 }
 
-async function toggleStage(path, staged) {
-  try {
-    if (staged) await api.gitUnstage(S.projectId, { paths: [path] });
-    else await api.gitStage(S.projectId, { paths: [path] });
-    S.diffs.delete((staged ? 's' : 'u') + ':' + path);
-    await loadStatus({ silent: true });
-  } catch (err) {
-    showToast((err && err.message) || 'Не удалось изменить индекс', true);
-    await loadStatus({ silent: true });
-  }
+function toggleStage(path, staged) {
+  if (!S.status) return;
+  applyLocalBatch(!staged, [path]);
 }
 
-async function stageGroup(group) {
-  const files = S.status.files;
-  const paths = files.filter(function(file) {
-    if (file.staged || file.conflict) return false;
-    if (group === 'untracked') return file.untracked;
-    return !file.untracked;
-  }).map(function(file) { return file.path; });
+function collectStagePaths() {
+  const seen = new Set();
+  const paths = [];
+  ((S.status && S.status.files) || []).forEach(function(file) {
+    if (file.staged || file.conflict) return;
+    if (seen.has(file.path)) return;
+    seen.add(file.path);
+    paths.push(file.path);
+  });
+  return paths;
+}
 
+function unstageGroup() {
+  if (!S.status) return;
+  const seen = new Set();
+  const paths = [];
+  S.status.files.forEach(function(file) {
+    if (!file.staged) return;
+    if (seen.has(file.path)) return;
+    seen.add(file.path);
+    paths.push(file.path);
+  });
   if (!paths.length) return;
-  try {
-    await api.gitStage(S.projectId, { paths: paths });
-    await loadStatus({ silent: true });
-    showToast('Файлы подготовлены');
-  } catch (err) {
-    showToast((err && err.message) || 'Не удалось подготовить файлы', true);
-    await loadStatus({ silent: true });
-  }
+  applyLocalBatch(false, paths);
+}
+
+function toggleAll() {
+  if (!S.status || !S.status.files.length) return;
+  const paths = collectStagePaths();
+  if (paths.length) applyLocalBatch(true, paths);
+  else unstageGroup();
+}
+
+function stageAllRemaining() {
+  if (!S.status || !S.status.files.length) return;
+  const paths = collectStagePaths();
+  if (paths.length) applyLocalBatch(true, paths);
 }
 
 async function doCommit() {
   if (S.busy) return;
-  if (!S.status || !S.status.counts.staged) {
-    showToast('Сначала подготовьте файлы');
-    return;
-  }
 
   const message = String(S.message || '').trim();
   if (!message) {
@@ -1258,6 +1703,19 @@ async function doCommit() {
       input.classList.add('is-error');
       input.focus();
     }
+    return;
+  }
+
+  // Если клики по чекбоксам ещё применяются в git, коммит должен их дождаться.
+  let guard = 0;
+  while (S.pending.size && guard < 10) {
+    guard += 1;
+    const chain = S.stageChain;
+    try { await chain; } catch (err) { /* ошибку уже показал обработчик очереди */ }
+    if (chain === S.stageChain) break;
+  }
+  if (!S.status || !S.status.counts.staged) {
+    showToast('Сначала подготовьте файлы');
     return;
   }
 
@@ -1786,17 +2244,6 @@ async function openFolder() {
     showToast((result && result.message) || 'Открыто');
   } catch (err) {
     showToast((err && err.message) || 'Не удалось открыть папку', true);
-  }
-}
-
-async function openEditor() {
-  S.menu = '';
-  render();
-  try {
-    const result = await api.openPath(S.projectId, '', 'editor');
-    showToast((result && result.message) || 'Открыто');
-  } catch (err) {
-    showToast((err && err.message) || 'Не удалось открыть редактор', true);
   }
 }
 

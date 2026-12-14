@@ -1233,7 +1233,7 @@ function renderAbout() {
   html += '<div class="settings-block-label">Информация</div>';
   html += '<div class="about-meta-list">';
   html += aboutMetaRow('Разработчик', 'vinmer-nex');
-  html += aboutMetaRow('Лицензия', 'ISC');
+  html += aboutMetaRow('Лицензия', 'MIT');
   html += aboutMetaRow('Платформа', aboutPlatformLabel());
   html += '</div>';
   html += '</div>';

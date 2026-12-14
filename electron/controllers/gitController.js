@@ -12,6 +12,9 @@ const MAX_LOG_LIMIT = 100;
 const DEFAULT_LOG_LIMIT = 30;
 const MAX_DIFF_BYTES = 1024 * 1024;
 
+// Версия git не меняется за время жизни процесса — незачем запускать её на каждый статус.
+let cachedGitVersion = null;
+
 class GitStateError extends Error {
   constructor(state, message, extra) {
     super(message);
@@ -354,7 +357,12 @@ async function collectStatus(project) {
     git(root, ['status', '--porcelain=v2', '--branch', '-uall', '-z']),
     git(root, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(function() { return ''; }),
     git(root, ['remote']).catch(function() { return ''; }),
-    git(root, ['--version']).catch(function() { return ''; }),
+    (cachedGitVersion !== null
+      ? Promise.resolve(cachedGitVersion)
+      : git(root, ['--version']).then(function(out) {
+        cachedGitVersion = String(out || '');
+        return cachedGitVersion;
+      }).catch(function() { return ''; })),
     detectOperation(root)
   ]);
 

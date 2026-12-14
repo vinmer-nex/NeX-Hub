@@ -27,7 +27,8 @@ export const HOTKEY_ACTIONS = [
 
 export const SYSTEM_SHORTCUTS = [
   { label: 'Закрыть окно, отменить или вернуться назад', desc: 'Работает в модальных окнах, режиме выбора и на вложенных экранах.', combo: 'Escape' },
-  { label: 'Вставить ссылку в заметке', desc: 'Работает в редакторе текста заметки при выделенном фрагменте.', combo: 'Ctrl+K' }
+  { label: 'Вставить ссылку в заметке', desc: 'Работает в редакторе текста заметки при выделенном фрагменте.', combo: 'Ctrl+K' },
+  { label: 'Подготовить все файлы к коммиту', desc: 'Работает на вкладке Git в разделе «Изменения».', combo: 'Ctrl+A' }
 ];
 
 const SPECIAL_KEYS = {
@@ -68,6 +69,7 @@ const MODIFIER_CODES = {
 };
 
 const RESERVED_COMBOS = {
+  'Ctrl+A': 1,
   'Ctrl+R': 1,
   'Ctrl+Shift+R': 1,
   'Ctrl+W': 1,
