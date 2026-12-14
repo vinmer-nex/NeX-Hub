@@ -58,10 +58,12 @@ export const PROJECT_TABS = [
   { id: 'mindmap', label: 'Mind Map', icon: 'mindmap' },
   { id: 'activity', label: 'Лог', icon: 'activity' },
   { id: 'files', label: 'Файлы', icon: 'folder' },
-  { id: 'scripts', label: 'Скрипты', icon: 'terminal' }
+  { id: 'scripts', label: 'Скрипты', icon: 'terminal' },
+  { id: 'git', label: 'Git', icon: 'git-commit' }
 ];
 
 const PROJECT_TABS_KEY = 'projectTabs';
+const PROJECT_TABS_NEW_KEY = 'projectTabs.newTabsShown';
 const PROJECT_TAB_IDS = PROJECT_TABS.map(function(tab) { return tab.id; });
 
 export function getVisibleProjectTabs() {
@@ -69,7 +71,20 @@ export function getVisibleProjectTabs() {
   try {
     saved = JSON.parse(localStorage.getItem(PROJECT_TABS_KEY) || 'null');
   } catch (e) { /* повреждённое значение — показываем все */ }
-  if (!Array.isArray(saved)) return PROJECT_TAB_IDS.slice();
+  if (!Array.isArray(saved) || !saved.length) return PROJECT_TAB_IDS.slice();
+  // Git появился позже остальных вкладок: показываем его тем, кто уже сохранял
+  // набор вкладок, ровно один раз. Дальше решает пользователь в настройках.
+  try {
+    if (!localStorage.getItem(PROJECT_TABS_NEW_KEY)) {
+      localStorage.setItem(PROJECT_TABS_NEW_KEY, '1');
+      if (saved.indexOf('git') === -1) {
+        saved = PROJECT_TAB_IDS.filter(function(id) {
+          return saved.indexOf(id) !== -1 || id === 'git';
+        });
+        localStorage.setItem(PROJECT_TABS_KEY, JSON.stringify(saved));
+      }
+    }
+  } catch (e) { /* localStorage недоступен — вернём сохранённый набор как есть */ }
   const allowed = {};
   saved.forEach(function(id) { allowed[id] = true; });
   // Сохраняем порядок вкладок из PROJECT_TABS, отбрасывая неизвестные id

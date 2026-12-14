@@ -268,6 +268,86 @@ class API {
     });
   }
 
+  // Git
+  gitStatus(projectId) {
+    return this.request('GET', `/projects/${enc(projectId)}/git/status`);
+  }
+
+  gitLog(projectId, options) {
+    options = options || {};
+    const params = new URLSearchParams();
+    if (options.limit) params.set('limit', String(options.limit));
+    if (options.skip) params.set('skip', String(options.skip));
+    if (options.q) params.set('q', options.q);
+    const qs = params.toString();
+    return this.request('GET', `/projects/${enc(projectId)}/git/log${qs ? '?' + qs : ''}`);
+  }
+
+  gitCommitDetail(projectId, hash) {
+    return this.request('GET', `/projects/${enc(projectId)}/git/log/${enc(hash)}`);
+  }
+
+  gitDiff(projectId, filePath, staged) {
+    const qs = '?path=' + encodeURIComponent(filePath) + (staged ? '&staged=1' : '');
+    return this.request('GET', `/projects/${enc(projectId)}/git/diff${qs}`);
+  }
+
+  gitStage(projectId, payload) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/stage`, payload || {});
+  }
+
+  gitUnstage(projectId, payload) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/unstage`, payload || {});
+  }
+
+  gitCommit(projectId, message) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/commit`, { message });
+  }
+
+  gitFetch(projectId) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/fetch`);
+  }
+
+  gitPull(projectId) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/pull`);
+  }
+
+  gitPush(projectId) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/push`);
+  }
+
+  gitSwitchBranch(projectId, branch, stash) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/switch`, { branch, stash: !!stash });
+  }
+
+  gitCreateBranch(projectId, branch) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/branch`, { branch });
+  }
+
+  gitRemoteBranches(projectId) {
+    return this.request('GET', `/projects/${enc(projectId)}/git/remote-branches`);
+  }
+
+  gitTags(projectId) {
+    return this.request('GET', `/projects/${enc(projectId)}/git/tags`);
+  }
+
+  gitInit(projectId) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/init`);
+  }
+
+  gitTrust(projectId) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/trust`);
+  }
+
+  gitAbort(projectId, operation) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/abort`, { operation });
+  }
+
+  gitContinue(projectId, operation) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/continue`, { operation });
+  }
+
   openUploadInBrowser(url) {
     if (!window.nexhub || typeof window.nexhub.openUploadInBrowser !== 'function') {
       return Promise.resolve(false);

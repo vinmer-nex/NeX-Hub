@@ -1,6 +1,7 @@
 const { createRouter } = require('../router');
 const controller = require('../controllers/projectController');
 const scriptController = require('../controllers/scriptController');
+const gitController = require('../controllers/gitController');
 
 const router = createRouter();
 
@@ -93,6 +94,26 @@ router.put('/:id/folder', controller.setProjectFolder);
 router.get('/:id/tree', controller.getProjectFileTree);
 router.get('/:id/file', controller.readProjectFile);
 router.post('/:id/open', controller.openProjectPath);
+
+// ===== GIT =====
+router.get('/:id/git/status', gitController.getStatus);
+router.get('/:id/git/log', gitController.getLog);
+router.get('/:id/git/log/:hash', gitController.getCommit);
+router.get('/:id/git/diff', gitController.getDiff);
+router.post('/:id/git/init', gitController.initializeRepository);
+router.post('/:id/git/trust', gitController.trustDirectory);
+router.post('/:id/git/stage', gitController.stageFile);
+router.post('/:id/git/unstage', gitController.unstageFile);
+router.post('/:id/git/commit', gitController.commit);
+router.post('/:id/git/fetch', gitController.fetchRemote);
+router.post('/:id/git/pull', gitController.pullRemote);
+router.post('/:id/git/push', gitController.pushRemote);
+router.post('/:id/git/switch', gitController.switchBranch);
+router.post('/:id/git/branch', gitController.createBranch);
+router.get('/:id/git/remote-branches', gitController.remoteBranches);
+router.get('/:id/git/tags', gitController.listTags);
+router.post('/:id/git/abort', gitController.abortOperation);
+router.post('/:id/git/continue', gitController.continueOperation);
 
 // ===== АКТИВНОСТЬ =====
 router.get('/:id/activity', controller.getActivity);

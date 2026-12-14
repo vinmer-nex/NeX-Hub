@@ -10,6 +10,7 @@ import { parseMindmapFiles, hasUploadFile, hasPathFile, toggleUploadFile, toggle
 import { renderAttachmentChips, parseAttachments } from './attachments.js';
 import { refsChipsHTML, bindRefsNavigation } from './entity-refs.js';
 import { renderScriptsTab, bindScriptsTab, maybeAutostart } from './scripts.js';
+import { renderGitTab, bindGitTab } from './git-tab.js';
 import { PROJECT_TABS, getVisibleProjectTabs } from '../appearance.js';
 import { isProjectPinned, isProjectFavorite, isFolderView, setProjectPinned, setProjectFavorite } from '../utils/pins.js';
 
@@ -266,6 +267,7 @@ function renderTabContent(proj) {
     case 'activity': return renderActivityShell(activityCache.get(proj.id) || null);
     case 'files': return renderFilesTab(proj);
     case 'scripts': return renderScriptsTab(proj);
+    case 'git': return renderGitTab(proj);
     default: return '';
   }
 }
@@ -898,6 +900,7 @@ function bindDetailEvents(proj) {
   bindNotesView();
   bindChecklistView();
   if (store.currentDetailTab === 'scripts') bindScriptsTab(proj, { refresh: refreshDetail });
+  if (store.currentDetailTab === 'git') bindGitTab(proj, { refresh: refreshDetail });
   if (store.currentDetailTab === 'mindmap') {
     ensureMindmapFitEvents();
     scheduleFitMindmapSection();
