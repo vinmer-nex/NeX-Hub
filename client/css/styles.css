@@ -5959,6 +5959,8 @@ body.density-spacious .kanban-cards { gap: 12px; }
    и сдвиг на 1px заметен сильнее, чем у обычных кнопок. */
 .git-split .git-caret:active { transform: none; }
 .git-split .git-caret .icon-svg { width: 12px; height: 12px; }
+/* Основная кнопка синхронизации не должна «проваливаться» при нажатии. */
+.git-sync-btn:active { transform: none; }
 
 .git-icon-btn {
   width: 32px;
@@ -6033,14 +6035,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
   font-size: 10.5px;
   white-space: nowrap;
 }
-.git-menu-item .git-menu-sub {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  color: var(--text-tertiary);
-  flex: none;
-}
-.git-menu-item .git-menu-sub .icon-svg { width: 14px; height: 14px; }
 .git-menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 .git-menu-note {
   display: flex;
@@ -6244,6 +6238,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
 }
 .git-file:last-child { border-bottom: 0; }
 .git-file:hover { background: var(--surface-2); }
+.git-file.is-context { background: var(--surface-2); }
 .git-file.open { background: var(--surface-2); }
 .git-file:focus-visible {
   outline: 2px solid var(--accent);
@@ -6286,6 +6281,9 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .git-select-all .git-check .icon-svg { width: 9px; height: 9px; stroke-width: 3; }
 .git-select-all.is-all .git-check { background: var(--green); border-color: var(--green); color: #fff; }
 .git-select-all.is-partial .git-check { border-color: var(--green); color: var(--green); }
+.git-select-all:disabled { opacity: .45; pointer-events: none; }
+.git-discard-all { padding-left: 9px; }
+.git-discard-all .icon-svg { width: 13px; height: 13px; color: var(--text-tertiary); }
 
 .git-status {
   width: 20px;
@@ -6341,35 +6339,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
 }
-.git-diff-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-tertiary);
-  font-size: 11.5px;
-}
-.git-diff-top code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-secondary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-.git-diff-open {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent);
-  font-size: 11.5px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.git-diff-open:hover { text-decoration: underline; }
-.git-diff-open .icon-svg { width: 11px; height: 11px; }
 
 .git-diff-body {
   max-height: 420px;
@@ -6513,6 +6482,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
 }
 .git-commit-row:hover { background: var(--surface-2); }
 .git-commit-row.selected { background: var(--accent-light); }
+.git-commit-row.is-context:not(.selected) { background: var(--surface-2); }
 .git-commit-row.selected .git-commit-msg { color: var(--accent); }
 .git-graph {
   position: relative;
@@ -6674,12 +6644,15 @@ body.density-spacious .kanban-cards { gap: 12px; }
   gap: 6px;
   width: 100%;
   min-width: 0;
-  padding: 2px 0;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: var(--radius-xs);
   color: var(--text-secondary);
   font-size: 11.5px;
   text-align: left;
 }
 .git-cd-file:hover { color: var(--text); }
+.git-cd-file.is-context { background: var(--surface-3); color: var(--text); }
 .git-cd-file .name {
   flex: 1;
   min-width: 0;
@@ -6700,13 +6673,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
   margin-top: 7px;
   color: var(--text-tertiary);
   font-size: 11px;
-}
-.git-cd-actions {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 8px;
 }
 .git-mini-btn {
   display: inline-flex;
@@ -6786,6 +6752,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
   padding: 8px 13px;
   border-bottom: 1px solid var(--border);
 }
+.git-conflict-file.is-context { background: var(--surface-2); }
 .git-conflict-file .path {
   flex: 1;
   min-width: 0;

@@ -879,6 +879,59 @@ const unstageFile = action(async function(req, res, project, info) {
   res.json({ message: all ? 'Индекс очищен' : 'Файл снят с подготовки' });
 });
 
+// Отмена изменений в выбранных файлах: подготовленные возвращаются к HEAD,
+// новые файлы удаляются с диска. Пути приходят из status и проверяются на выход
+// за пределы репозитория.
+const discardChanges = action(async function(req, res, project, info) {
+  const paths = sanitizeRepoPaths(req.body ? (req.body.paths || req.body.path) : null);
+  if (!paths.length) return res.status(400).json({ error: 'Не выбран файл' });
+
+  const hasCommits = await hasHead(info.root);
+  // Windows ограничивает длину командной строки, поэтому большие наборы
+  // (например, «Отменить все» в репозитории на 16 000 файлов) режем на пачки.
+  const CHUNK = 100;
+  const chunks = [];
+  for (let i = 0; i < paths.length; i += CHUNK) chunks.push(paths.slice(i, i + CHUNK));
+
+  // Что лежит в HEAD — то можно восстановить. Остальное (новые файлы)
+  // придётся удалить с диска. Считаем это до любых изменений индекса.
+  const inHead = new Set();
+  if (hasCommits) {
+    for (const part of chunks) {
+      const out = await git(info.root, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--'].concat(part))
+        .catch(function() { return ''; });
+      String(out || '').split('\0').filter(Boolean).forEach(function(p) { inHead.add(p); });
+    }
+  }
+
+  const restorePaths = paths.filter(function(p) { return inHead.has(p); });
+  const removePaths = paths.filter(function(p) { return !inHead.has(p); });
+
+  // checkout HEAD обновляет и индекс, и рабочее дерево: снимает подготовку
+  // и возвращает файл к последнему коммиту.
+  for (let i = 0; i < restorePaths.length; i += CHUNK) {
+    await git(info.root, ['checkout', 'HEAD', '--'].concat(restorePaths.slice(i, i + CHUNK)));
+  }
+
+  // Новые файлы убираем из индекса (если попали туда) и удаляем с диска.
+  for (let i = 0; i < removePaths.length; i += CHUNK) {
+    await git(info.root, ['rm', '--cached', '--ignore-unmatch', '-q', '--'].concat(removePaths.slice(i, i + CHUNK)))
+      .catch(function() { /* на пустом репозитории индекса может не быть */ });
+  }
+
+  for (const rel of removePaths) {
+    const abs = path.resolve(info.root, rel);
+    if (!isInside(info.root, abs)) continue;
+    try {
+      await fs.promises.rm(abs, { force: true });
+    } catch (e) {
+      // Файла уже нет — отменять нечего.
+    }
+  }
+
+  res.json({ message: 'Изменения отменены' });
+});
+
 const commit = action(async function(req, res, project, info) {
   const message = String((req.body && req.body.message) || '').trim().slice(0, 5000);
   if (!message) return res.status(400).json({ error: 'Введите сообщение коммита' });
@@ -927,6 +980,18 @@ const pushRemote = action(async function(req, res, project, info) {
 
   await git(info.root, args, { timeout: NETWORK_TIMEOUT });
   res.json({ message: 'Коммиты отправлены' });
+});
+
+// Отмена коммита создаёт новый обратный коммит и не переписывает историю.
+// При конфликтах git оставляет состояние revert — его можно завершить или
+// прервать через существующие действия вкладки Git.
+const revertCommit = action(async function(req, res, project, info) {
+  const hash = String((req.body && req.body.hash) || '').trim();
+  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return res.status(400).json({ error: 'Некорректный хеш коммита' });
+  if (!(await hasHead(info.root))) return res.status(400).json({ error: 'В репозитории ещё нет коммитов' });
+
+  await git(info.root, ['revert', '--no-edit', hash]);
+  res.json({ message: 'Коммит отменён' });
 });
 
 async function currentUpstream(root) {
@@ -1146,10 +1211,12 @@ module.exports = {
   getDiff,
   stageFile,
   unstageFile,
+  discardChanges,
   commit,
   fetchRemote,
   pullRemote,
   pushRemote,
+  revertCommit,
   switchBranch,
   createBranch,
   remoteBranches,

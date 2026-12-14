@@ -300,6 +300,10 @@ class API {
     return this.request('POST', `/projects/${enc(projectId)}/git/unstage`, payload || {});
   }
 
+  gitDiscard(projectId, payload) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/discard`, payload || {});
+  }
+
   gitCommit(projectId, message) {
     return this.request('POST', `/projects/${enc(projectId)}/git/commit`, { message });
   }
@@ -314,6 +318,10 @@ class API {
 
   gitPush(projectId) {
     return this.request('POST', `/projects/${enc(projectId)}/git/push`);
+  }
+
+  gitRevert(projectId, hash) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/revert`, { hash });
   }
 
   gitSwitchBranch(projectId, branch, stash) {

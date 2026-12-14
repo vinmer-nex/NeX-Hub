@@ -6,7 +6,7 @@ import store from '../store.js';
 import { svgIcon, escapeHTML, formatDate, showToast } from '../utils/dom.js';
 import { highlightText } from '../utils/format.js';
 import { openExternalLink } from '../utils/links.js';
-import { showEditorMenu, closeEditorMenu, isEditorMenuOpen } from '../utils/editor-menu.js';
+import { showMenu } from './context-menu.js';
 import { openModal } from './modal.js';
 
 const LOG_LIMIT = 30;
@@ -65,7 +65,6 @@ let docPointerBound = false;
 let pointerDown = false;
 let renderQueued = false;
 let searchTimer = null;
-let editorPickerItem = null;
 
 function esc(value) {
   return escapeHTML(String(value == null ? '' : value));
@@ -168,7 +167,6 @@ function resetGitState() {
   S.detailLoading = '';
   S.diffs = new Map();
   S.collapsed = new Set();
-  closeEditorPicker();
   S.menu = '';
   S.message = '';
   S.busy = '';
@@ -333,7 +331,7 @@ export function bindGitTab(proj, options) {
     root.addEventListener('input', onRootInput);
     root.addEventListener('keydown', onRootKeydown);
     root.addEventListener('pointerdown', onRootPointerDown);
-    root.addEventListener('mouseover', onRootMouseOver);
+    root.addEventListener('contextmenu', onRootContextMenu);
   }
 
   if (!docPointerBound) {
@@ -603,9 +601,9 @@ function renderBranchMenu() {
 
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="create-branch">' +
-    icon('plus') + 'Создать ветку…</button>';
+    icon('plus') + 'Создать ветку</button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="remote-branches">' +
-    icon('external-link') + 'Удалённые ветки…</button>';
+    icon('external-link') + 'Удалённые ветки</button>';
   html += '</div>';
   return html;
 }
@@ -632,18 +630,16 @@ function renderSyncMenu() {
 function renderMoreMenu() {
   const status = S.status;
   let html = closeMenuMarkup('more', 'right');
-  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="refresh">' +
-    icon('refresh') + 'Обновить<span class="hint">R</span></button>';
+  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="refresh" title="Перечитать локальное состояние репозитория">' +
+    icon('refresh') + 'Обновить статус<span class="hint">локально · R</span></button>';
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-folder">' +
     icon('folder') + 'Открыть папку</button>';
-  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-editor" aria-haspopup="menu">' +
-    icon('code') + 'Открыть в редакторе<span class="git-menu-sub">' + icon('chevron-right') + '</span></button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="copy-path">' +
     icon('copy') + 'Скопировать путь</button>';
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="tags">' +
-    icon('tag') + 'Теги и версии…</button>';
+    icon('tag') + 'Теги и версии</button>';
   if (status.remote && status.remote.web) {
     html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-url" data-url="' + escAttr(status.remote.web) + '">' +
       icon('external-link') + 'Репозиторий на ' + esc(status.remote.host || 'сервере') + '</button>';
@@ -699,6 +695,11 @@ function renderSelectAll() {
       'role="checkbox" aria-checked="' + (all ? 'true' : (partial ? 'mixed' : 'false')) + '" title="' + escAttr(label) + '">' +
       '<span class="git-check">' + icon(partial ? 'minus' : 'check') + '</span>' +
       '<span>Все файлы</span>' +
+    '</button>' +
+    '<button class="git-select-all git-discard-all" type="button" data-git-act="discard-all" ' +
+      'title="Отменить все изменения в рабочей папке">' +
+      icon('undo') +
+      '<span>Отменить все</span>' +
     '</button>' +
   '</div>';
 }
@@ -974,10 +975,10 @@ function renderFileRow(file) {
     '<span class="git-path">' + renderPath(file.path) + '</span>' +
     '<span class="git-file-meta">' + stats + '</span>' +
   '</div>' +
-  (open ? renderDiffBlock(file, key) : '');
+  (open ? renderDiffBlock(key) : '');
 }
 
-function renderDiffBlock(file, key) {
+function renderDiffBlock(key) {
   const entry = S.diffs.get(key) || {};
   let body = '';
 
@@ -999,11 +1000,6 @@ function renderDiffBlock(file, key) {
   }
 
   return '<div class="git-diff" data-diff-key="' + escAttr(key) + '">' +
-    '<div class="git-diff-top"><code>' + esc(file.path) + '</code>' +
-      (file.openPath != null && file.openPath !== '' && file.status !== 'D'
-        ? '<button class="git-diff-open" type="button" data-git-act="open-file" data-path="' + escAttr(file.openPath) + '">' + icon('external-link') + 'Открыть в редакторе</button>'
-        : '') +
-    '</div>' +
     body +
   '</div>';
 }
@@ -1200,16 +1196,14 @@ function renderCommitDetail(commit) {
   const detail = cached;
   const files = detail.files || [];
   const shownFiles = files.slice(0, 24);
-  const remote = S.status.remote;
-  const canGithub = remote && remote.web && remote.provider === 'github';
 
   let filesHTML = shownFiles.map(function(file) {
     const path = file.openPath != null && file.openPath !== '' ? file.openPath : file.path;
-    return '<button class="git-cd-file" type="button" data-git-act="open-file" data-path="' + escAttr(path) + '" title="Открыть в редакторе">' +
+    return '<div class="git-cd-file" data-path="' + escAttr(path) + '" data-status="' + escAttr(file.status || '') + '" title="ПКМ — открыть в редакторе">' +
       '<span class="git-status st-' + statusClass(file.status) + ' st">' + esc(file.status) + '</span>' +
       '<span class="name">' + esc(file.path) + '</span>' +
       diffStat(file.add, file.del) +
-    '</button>';
+    '</div>';
   }).join('');
 
   if (files.length > shownFiles.length) {
@@ -1249,17 +1243,7 @@ function renderCommitDetail(commit) {
     '</div>';
   }
 
-  html += '<div class="git-cd-actions">' +
-    '<button class="git-mini-btn" type="button" data-git-act="note" data-hash="' + escAttr(detail.hash) + '">' + icon('note') + 'Заметка</button>' +
-    '<button class="git-mini-btn" type="button" data-git-act="copy" data-copy="' + escAttr(detail.hash) + '">' + icon('copy') + 'Скопировать хеш</button>' +
-    (canGithub
-      ? '<button class="git-mini-btn" type="button" data-git-act="open-url" data-url="' + escAttr(remote.web + '/commit/' + detail.hash) + '">' + icon('external-link') + 'GitHub</button>'
-      : '') +
-    (versionTag && !knownVersion
-      ? '<button class="git-mini-btn" type="button" data-git-act="version" data-tag="' + escAttr(versionTag) + '">' + icon('tag') + 'Версия</button>'
-      : '') +
-  '</div>' +
-  '</div>';
+  html += '</div>';
 
   return html;
 }
@@ -1270,10 +1254,9 @@ function renderConflictBoard() {
   const status = S.status;
   const conflicts = status.files.filter(function(f) { return f.conflict; });
   const files = conflicts.map(function(file) {
-    return '<div class="git-conflict-file">' +
+    return '<div class="git-conflict-file" data-path="' + escAttr(file.path) + '" title="ПКМ — открыть в редакторе">' +
       '<span class="git-status st-U">' + esc(file.status || 'U') + '</span>' +
       '<span class="path">' + esc(file.path) + '</span>' +
-      '<button class="git-mini-btn" type="button" data-git-act="open-file" data-path="' + escAttr(file.openPath != null ? file.openPath : file.path) + '">' + icon('code') + 'Открыть</button>' +
       '<button class="git-mini-btn" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="0"' +
         (S.pending.has(file.path) ? ' disabled' : '') + '>' +
         (S.pending.has(file.path) ? 'Отмечаю…' : 'Отметить решённым') + '</button>' +
@@ -1284,13 +1267,12 @@ function renderConflictBoard() {
       '<div class="git-alert-text"><b>' +
         (status.operation ? operationLabel(status.operation) + ' в процессе' : 'Неразрешённые конфликты') +
         (conflicts.length ? ' · ' + conflicts.length + ' ' + plural(conflicts.length, 'файл', 'файла', 'файлов') : '') +
-      '</b><span>Разрешите конфликты в редакторе — NeX Hub не меняет файлы сам.</span></div>' +
-      '<div class="git-alert-actions">' +
-        '<button class="btn btn-sm btn-secondary" type="button" data-git-act="open-editor">Редактор</button>' +
-        (status.operation
-          ? '<button class="btn btn-sm btn-danger" type="button" data-git-act="abort-op">Прервать</button>'
-          : '') +
-      '</div>' +
+      '</b><span>Разрешите конфликты в редакторе (ПКМ по файлу) — NeX Hub не меняет файлы сам.</span></div>' +
+      (status.operation
+        ? '<div class="git-alert-actions">' +
+            '<button class="btn btn-sm btn-danger" type="button" data-git-act="abort-op">Прервать</button>' +
+          '</div>'
+        : '') +
     '</div>' +
     (conflicts.length
       ? '<div class="git-help">Git оставил в файлах маркеры <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> и <code>=======</code>. ' +
@@ -1413,61 +1395,324 @@ function onRootClick(event) {
 
   const action = el.dataset.gitAct;
 
-  // «Открыть в редакторе» раскрывает список редакторов, а не открывает
-  // первый попавшийся: родительское меню остаётся на месте.
-  if (action === 'open-editor') {
-    // Не даём этому клику закрыть только что раскрытый список редакторов.
-    if (event.stopPropagation) event.stopPropagation();
-    openEditorPicker(el);
-    return;
-  }
-
   if (action !== 'menu') {
     const hadMenu = !!S.menu;
     S.menu = '';
-    closeEditorPicker();
     if (hadMenu) render();
   }
 
   handleAction(action, el);
 }
 
-function onRootMouseOver(event) {
-  if (S.menu !== 'more') return;
+// ==================== контекстные меню ====================
+
+function findFileByPath(filePath, staged) {
+  const files = (S.status && S.status.files) || [];
+  return files.find(function(f) { return f.path === filePath && !!f.staged === staged; }) ||
+    files.find(function(f) { return f.path === filePath; }) || null;
+}
+
+function onRootContextMenu(event) {
   const target = event.target;
   if (!target || !target.closest) return;
 
-  const item = target.closest('[data-git-act="open-editor"]');
-  if (item) {
-    openEditorPicker(item);
+  const fileRow = target.closest('.git-file[data-git-act="diff"]');
+  if (fileRow) {
+    openFileContextMenu(event, fileRow);
     return;
   }
-  // Наведение на соседний пункт меню убирает список редакторов.
-  if (target.closest('.git-menu-item')) closeEditorPicker();
+
+  const commitFileRow = target.closest('.git-cd-file');
+  if (commitFileRow) {
+    openCommitFileContextMenu(event, commitFileRow);
+    return;
+  }
+
+  const conflictRow = target.closest('.git-conflict-file');
+  if (conflictRow) {
+    openConflictFileContextMenu(event, conflictRow);
+    return;
+  }
+
+  const commitRow = target.closest('.git-commit-row[data-git-act="select-commit"]');
+  if (commitRow) openCommitContextMenu(event, commitRow);
 }
 
-function openEditorPicker(anchor) {
-  if (!anchor || editorPickerItem === anchor) return;
-  const rect = anchor.getBoundingClientRect();
-  showEditorMenu(rect, S.projectId, '', {
-    side: 'right',
-    toggle: false,
-    onClose: function() { editorPickerItem = null; },
-    onPick: function() {
-      const hadMenu = !!S.menu;
+function findFileRow(filePath, staged) {
+  const rows = document.querySelectorAll('.git-file[data-git-act="diff"]');
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i].dataset.path === filePath && (rows[i].dataset.staged === '1') === staged) {
+      return rows[i];
+    }
+  }
+  return null;
+}
+
+function findRowByPath(selector, filePath) {
+  const rows = document.querySelectorAll(selector);
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i].dataset.path === filePath) return rows[i];
+  }
+  return null;
+}
+
+function findCommitRow(hash) {
+  const rows = document.querySelectorAll('.git-commit-row[data-git-act="select-commit"]');
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i].dataset.hash === hash) return rows[i];
+  }
+  return null;
+}
+
+// Общее меню для файла: отмена изменений (только для рабочей копии),
+// открытие в выбранном редакторе и копирование пути.
+function openPathContextMenu(event, row, opts) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  const filePath = opts.path || '';
+  if (!filePath) return;
+
+  if (S.menu) {
+    S.menu = '';
+    render();
+  }
+
+  // После перерисовки строка — новый элемент; подсвечиваем актуальный,
+  // чтобы было видно, к какому файлу относится меню.
+  const targetRow = (opts.findRow ? opts.findRow() : findRowByPath(opts.selector, filePath)) || row;
+  targetRow.classList.add('is-context');
+
+  const items = [];
+  if (opts.discard) {
+    items.push({
+      label: 'Отменить изменения',
+      icon: 'undo',
+      danger: true,
+      action: function() { confirmDiscard(filePath, opts.discard); }
+    });
+    items.push({ separator: true });
+  }
+
+  // Подменю редакторов раскрывается по наведению на пункт (как в меню Git).
+  items.push(opts.deleted
+    ? { label: opts.deletedLabel || 'Файл удалён', icon: 'code', disabled: true }
+    : { label: 'Открыть в редакторе', icon: 'code', children: function() { return buildEditorItems(opts.openPath || filePath); } });
+
+  items.push({ label: 'Скопировать путь', icon: 'copy', action: function() { copyText(filePath); } });
+
+  showMenu(event, items, {
+    onClose: function() { targetRow.classList.remove('is-context'); }
+  });
+}
+
+function openFileContextMenu(event, row) {
+  const filePath = row.dataset.path || '';
+  const staged = row.dataset.staged === '1';
+  const file = findFileByPath(filePath, staged);
+
+  openPathContextMenu(event, row, {
+    path: filePath,
+    selector: '.git-file[data-git-act="diff"]',
+    findRow: function() { return findFileRow(filePath, staged); },
+    discard: file,
+    deleted: !!(file && file.status === 'D'),
+    deletedLabel: 'Файл удалён',
+    openPath: (file && file.openPath) || filePath
+  });
+}
+
+function openCommitFileContextMenu(event, row) {
+  openPathContextMenu(event, row, {
+    path: row.dataset.path || '',
+    selector: '.git-cd-file',
+    deleted: row.dataset.status === 'D',
+    deletedLabel: 'Файл удалён в коммите'
+  });
+}
+
+function openConflictFileContextMenu(event, row) {
+  const filePath = row.dataset.path || '';
+  const files = (S.status && S.status.files) || [];
+  const file = files.find(function(f) { return f.path === filePath && f.conflict; });
+
+  openPathContextMenu(event, row, {
+    path: filePath,
+    selector: '.git-conflict-file',
+    openPath: (file && file.openPath) || filePath
+  });
+}
+
+function findCommitByHash(hash) {
+  return S.log.find(function(c) { return c.hash === hash; }) ||
+    (S.searchResults || []).find(function(c) { return c.hash === hash; }) || null;
+}
+
+function openCommitContextMenu(event, row) {
+  event.preventDefault();
+  event.stopPropagation();
+
+  const hash = row.dataset.hash || '';
+  if (!hash) return;
+  const commit = findCommitByHash(hash);
+  if (!commit) return;
+
+  if (S.menu) {
+    S.menu = '';
+    render();
+  }
+
+  const targetRow = findCommitRow(hash) || row;
+  targetRow.classList.add('is-context');
+
+  const detail = S.detailCache.get(hash);
+  const message = (detail && detail.body) || commit.message || '';
+
+  const items = [
+    { label: 'Скопировать хеш', icon: 'copy', action: function() { copyText(hash); } },
+    { label: 'Скопировать сообщение коммита', icon: 'copy', action: function() { copyText(message); } },
+    { label: 'Создать заметку из коммита', icon: 'note', action: function() { openNote(hash, commit); } },
+    { separator: true }
+  ];
+
+  const remote = S.status && S.status.remote;
+  if (remote && remote.web && remote.provider === 'github') {
+    items.push({
+      label: 'GitHub',
+      icon: 'external-link',
+      action: function() { openUrl(remote.web + '/commit/' + hash); }
+    });
+    items.push({ separator: true });
+  }
+
+  items.push({
+    label: 'Отменить коммит',
+    icon: 'undo',
+    danger: true,
+    action: function() { confirmRevert(commit); }
+  });
+
+  showMenu(event, items, {
+    onClose: function() { targetRow.classList.remove('is-context'); }
+  });
+}
+
+function confirmRevert(commit) {
+  if (!commit || !commit.hash) return;
+  const projectId = S.projectId;
+  const gen = S.gen;
+
+  openConfirm({
+    title: 'Отменить коммит?',
+    subtitle: esc((commit.shortHash || '') + ' · ' + (commit.message || '')),
+    body: '<p>Будет создан новый коммит, который отменяет изменения <code>' + esc(commit.shortHash || '') + '</code>. История не переписывается.</p>' +
+      (commit.isMerge ? '<p class="git-warn-text"><b>Это merge-коммит.</b> Git не сможет отменить его без выбора родителя и вернёт ошибку.</p>' : '') +
+      '<p>Если изменения пересекаются с текущими, Git остановится и покажет конфликты.</p>',
+    confirm: 'Отменить коммит',
+    cls: 'btn-danger',
+    action: async function() {
+      S.busy = 'revert';
       S.menu = '';
-      if (hadMenu) render();
+      render();
+      try {
+        const result = await api.gitRevert(projectId, commit.hash);
+        showToast((result && result.message) || 'Коммит отменён');
+      } catch (err) {
+        showToast((err && err.message) || 'Не удалось отменить коммит', true);
+      } finally {
+        if (gen === S.gen) {
+          S.busy = '';
+          S.logLoaded = false;
+          S.detailCache = new Map();
+          S.diffs.clear();
+          await loadStatus({ silent: true });
+          if (S.view === 'history') await loadLog(true);
+        }
+      }
     }
   });
-  editorPickerItem = anchor;
 }
 
-function closeEditorPicker() {
-  if (!isEditorMenuOpen()) {
-    editorPickerItem = null;
+async function buildEditorItems(relPath) {
+  let editors = [];
+  try {
+    const data = await api.getEditors();
+    editors = (data && data.editors) || [];
+  } catch (err) {
+    return [{ label: 'Не удалось получить список редакторов', icon: 'alert', disabled: true }];
+  }
+  if (!editors.length) {
+    return [{ label: 'Редакторы не найдены', icon: 'alert', disabled: true }];
+  }
+  return editors.map(function(ed) {
+    return {
+      label: esc(ed.name),
+      icon: 'code',
+      action: function() { openFileWithEditor(relPath, ed.cmd); }
+    };
+  });
+}
+
+function confirmDiscard(filePath, file) {
+  const projectId = S.projectId;
+  const gen = S.gen;
+  const removesFile = !!(file && (file.untracked || file.status === 'A'));
+
+  openConfirm({
+    title: 'Отменить изменения?',
+    subtitle: esc(filePath),
+    body: removesFile
+      ? '<p>Новый файл будет <b>удалён с диска</b>. Это действие нельзя отменить.</p>'
+      : '<p>Файл вернётся к последнему коммиту. Все несохранённые и подготовленные изменения будут потеряны.</p>' +
+        '<p>Это действие нельзя отменить.</p>',
+    confirm: 'Отменить изменения',
+    cls: 'btn-danger',
+    action: async function() {
+      const result = await api.gitDiscard(projectId, { paths: [filePath] });
+      if (gen !== S.gen) return;
+      S.diffs.clear();
+      showToast((result && result.message) || 'Изменения отменены');
+      await loadStatus({ silent: true });
+    }
+  });
+}
+
+function collectDiscardPaths() {
+  const seen = new Set();
+  const paths = [];
+  ((S.status && S.status.files) || []).forEach(function(file) {
+    if (file.conflict) return;
+    if (seen.has(file.path)) return;
+    seen.add(file.path);
+    paths.push(file.path);
+  });
+  return paths;
+}
+
+function confirmDiscardAll() {
+  const paths = collectDiscardPaths();
+  if (!paths.length) {
+    showToast('Нечего отменять');
     return;
   }
-  closeEditorMenu();
+
+  const projectId = S.projectId;
+  const gen = S.gen;
+  openConfirm({
+    title: 'Отменить все изменения?',
+    subtitle: fileCount(paths.length),
+    body: '<p>Все изменённые файлы вернутся к последнему коммиту, а новые файлы будут удалены с диска.</p>' +
+      '<p>Это действие нельзя отменить.</p>',
+    confirm: 'Отменить все',
+    cls: 'btn-danger',
+    action: async function() {
+      const result = await api.gitDiscard(projectId, { paths: paths });
+      if (gen !== S.gen) return;
+      S.diffs.clear();
+      showToast((result && result.message) || 'Изменения отменены');
+      await loadStatus({ silent: true });
+    }
+  });
 }
 
 function onRootInput(event) {
@@ -1505,9 +1750,8 @@ function onRootKeydown(event) {
 
 function onDocumentClick(event) {
   if (!S.menu) return;
-  if (event.target.closest && (event.target.closest('.git-menu-wrap') || event.target.closest('.editor-menu'))) return;
+  if (event.target.closest && event.target.closest('.git-menu-wrap')) return;
   S.menu = '';
-  closeEditorPicker();
   render();
 }
 
@@ -1521,7 +1765,6 @@ function onDocumentKeydown(event) {
 
   if (event.key === 'Escape') {
     if (S.menu) {
-      closeEditorPicker();
       S.menu = '';
       render();
       return;
@@ -1551,7 +1794,7 @@ function onDocumentKeydown(event) {
     return;
   }
 
-  if ((event.key === 'r' || event.key === 'R') && S.status) {
+  if ((event.code === 'KeyR' || event.key === 'r' || event.key === 'R') && S.status) {
     event.preventDefault();
     loadStatus({ silent: true });
     if (S.view === 'history') {
@@ -1579,12 +1822,12 @@ function handleAction(action, el) {
     case 'diff': toggleDiff(el.dataset.key, el.dataset.path, el.dataset.staged === '1'); break;
     case 'stage': toggleStage(el.dataset.path, el.dataset.staged === '1'); break;
     case 'stage-all': toggleAll(); break;
+    case 'discard-all': confirmDiscardAll(); break;
     case 'commit': doCommit(); break;
     case 'select-commit': selectCommit(el.dataset.hash); break;
     case 'load-more': loadLog(false); break;
     case 'copy': copyText(el.dataset.copy || ''); break;
     case 'copy-path': copyText(S.status ? S.status.folderPath || S.status.root : S.folderPath); break;
-    case 'open-file': openFile(el.dataset.path); break;
     case 'open-folder': openFolder(); break;
     case 'open-url': openUrl(el.dataset.url); break;
     case 'note': openNote(el.dataset.hash); break;
@@ -1601,7 +1844,6 @@ function handleAction(action, el) {
 
 function toggleMenu(name) {
   S.menu = S.menu === name ? '' : name;
-  if (!S.menu) closeEditorPicker();
   render();
 }
 
@@ -2079,9 +2321,9 @@ async function createVersion(tag) {
 
 // ==================== заметка из коммита ====================
 
-function openNote(hash) {
+function openNote(hash, commitOverride) {
   const cached = S.detailCache.get(hash);
-  const commit = cached || S.log.find(function(c) { return c.hash === hash; });
+  const commit = cached || commitOverride || S.log.find(function(c) { return c.hash === hash; });
   if (!commit) return;
 
   const title = commit.subject || commit.message || ('Коммит ' + (commit.shortHash || ''));
@@ -2226,10 +2468,10 @@ async function continueOperation() {
 
 // ==================== открытие путей ====================
 
-async function openFile(relPath) {
+async function openFileWithEditor(relPath, editor) {
   if (!relPath) return;
   try {
-    const result = await api.openPath(S.projectId, relPath, 'editor');
+    const result = await api.openPath(S.projectId, relPath, 'editor', editor || '');
     showToast((result && result.message) || 'Открыто');
   } catch (err) {
     showToast((err && err.message) || 'Не удалось открыть файл', true);
