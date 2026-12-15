@@ -177,6 +177,13 @@ async function render() {
   const app = $('#app');
   if (!app) return;
 
+  // Перед заменой DOM сохраняем камеру Mind Map и снимаем его слушатели,
+  // чтобы они не оставались висеть после ухода с вкладки.
+  var mmMod = window._mindmapModule;
+  if (mmMod && typeof mmMod.unmountMindMap === 'function') {
+    try { mmMod.unmountMindMap(); } catch (e) {}
+  }
+
   if (store.currentView !== 'detail') clearDetailCache();
 
   const prevActive = document.activeElement;
@@ -245,6 +252,7 @@ function focusActiveSearch() {
     if (store.currentDetailTab === 'notes') id = 'notesSearch';
     else if (store.currentDetailTab === 'checklist') id = 'checklistSearch';
     else if (store.currentDetailTab === 'activity') id = 'activitySearch';
+    else if (store.currentDetailTab === 'mindmap') id = 'mmSearch';
   }
   const input = id ? document.getElementById(id) : null;
   if (!input) return;

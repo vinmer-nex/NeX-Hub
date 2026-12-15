@@ -24,6 +24,8 @@ let notesView = { search: '', sort: 'new', tags: [] };
 let notesViewProjectId = null;
 let checklistView = { search: '', category: 'all', hideDone: false, collapsed: {} };
 let checklistViewProjectId = null;
+let pendingRefTarget = null;
+let refRevealSeq = 0;
 let tabIndicatorState = null;
 let tabIndicatorProjectId = null;
 
@@ -285,9 +287,13 @@ function renderMindMapTab(proj) {
     import('./mindmap.js').then(function(mod) {
       window._mindmapModule = mod;
       var container = document.getElementById(containerId);
-      if (container && proj) {
-        container.innerHTML = mod.renderMindMap(containerId, proj);
-      }
+      // Модуль мог загрузиться уже после ухода с вкладки/проекта
+      if (!container || !container.isConnected) return;
+      if (store.currentView !== 'detail' || store.currentDetailTab !== 'mindmap' ||
+          String(store.currentProjectId) !== String(proj.id)) return;
+      container.innerHTML = mod.renderMindMap(containerId, proj);
+      fitMindmapSection();
+      if (typeof mod.mountMindMap === 'function') mod.mountMindMap(containerId, proj);
     });
   }
 
@@ -302,6 +308,15 @@ function renderMindMapTab(proj) {
       '<div style="display:flex;gap:8px">' +
         '<button class="btn btn-sm btn-secondary" id="btnMmRootLinks" onclick="window._toggleMindMapRootLinks(this)">' + rootLinksLabel + '</button>' +
         '<button class="btn btn-sm btn-secondary" onclick="window._refreshMindMap()">Обновить</button>' +
+        '<button class="btn btn-sm btn-secondary mm-more-btn" id="btnMmMenu" onclick="window._openMindMapMenu(this, event)" title="Действия с картой" aria-label="Действия с картой">' + svgIcon('ellipsis', 'sm') + '</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="mm-toolbar">' +
+      '<div class="notes-search-wrap mm-search-wrap">' +
+        svgIcon('search', 'sm') +
+        '<input class="form-input notes-search" id="mmSearch" placeholder="Поиск по блокам карты" autocomplete="off" spellcheck="false">' +
+        '<span class="mm-search-count" id="mmSearchCount"></span>' +
+        '<kbd>Ctrl K</kbd>' +
       '</div>' +
     '</div>' +
     '<div id="' + containerId + '" class="mindmap-host">' + mindmapHTML + '</div>' +
@@ -322,6 +337,8 @@ function clearMindmapFitTimers() {
 function fitMindmapSection() {
   var section = document.getElementById('mindmapSection');
   if (!section) return;
+  // В полноэкранном режиме размеры задаёт CSS (position: fixed; inset: 0)
+  if (section.classList.contains('mm-fullscreen')) return;
 
   var rect = section.getBoundingClientRect();
   if (!rect.width) return;
@@ -410,13 +427,24 @@ window._toggleMindMapRootLinks = function(btn) {
   if (btn) btn.textContent = on ? 'Связи с проектом' : 'Связи скрыты';
 };
 
+window._openMindMapMenu = function(btn, e) {
+  var mod = window._mindmapModule;
+  if (!mod || typeof mod.openMindMapMenu !== 'function') return;
+  mod.openMindMapMenu(btn, e);
+};
+
 window._refreshMindMap = function() {
   var container = document.getElementById('mindmapContainer');
   var mod = window._mindmapModule;
   if (!container || !mod || !currentProjectData) return;
+  var proj = currentProjectData;
   var redraw = function() {
+    if (store.currentView !== 'detail' || store.currentDetailTab !== 'mindmap' ||
+        String(store.currentProjectId) !== String(proj.id)) return;
     var el = document.getElementById('mindmapContainer');
-    if (el) el.innerHTML = mod.renderMindMap('mindmapContainer', currentProjectData);
+    if (!el || !el.isConnected) return;
+    el.innerHTML = mod.renderMindMap('mindmapContainer', proj);
+    if (typeof mod.mountMindMap === 'function') mod.mountMindMap('mindmapContainer', proj);
   };
   if (typeof mod.flushMindMapSaves === 'function') {
     mod.flushMindMapSaves().then(redraw, redraw);
@@ -904,7 +932,12 @@ function bindDetailEvents(proj) {
   if (store.currentDetailTab === 'git') bindGitTab(proj, { refresh: refreshDetail });
   if (store.currentDetailTab === 'mindmap') {
     ensureMindmapFitEvents();
+    fitMindmapSection();
     scheduleFitMindmapSection();
+    var mmMod = window._mindmapModule;
+    if (mmMod && typeof mmMod.mountMindMap === 'function') {
+      mmMod.mountMindMap('mindmapContainer', proj);
+    }
   }
 
   // ===== ЗАМЕТКИ: сворачивание =====
@@ -944,53 +977,175 @@ function bindDetailEvents(proj) {
   if (store.currentDetailTab === 'activity') {
     initActivityTab(proj);
   }
+
+  revealPendingRefTarget(proj);
 }
 
+const REF_TABS = {
+  note: 'notes',
+  checklist: 'checklist',
+  milestone: 'milestones',
+  version: 'versions',
+  file: 'files',
+  fsfile: 'files'
+};
+
 export async function navigateToRef(type, id) {
-  if (type === 'note') {
-    store.currentDetailTab = 'notes';
-    const { render } = await import('../app.js');
-    await render();
-    setTimeout(() => {
-      const card = Array.from(document.querySelectorAll('.note-card'))
-        .find(el => String(el.dataset.noteId) === String(id));
-      if (!card) {
-        showToast('Заметка не найдена', true);
-        return;
-      }
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      flashRefTarget(card);
-    }, 60);
+  if (id == null) return;
+  const kind = type === 'task' ? 'checklist' : type;
+  const tab = REF_TABS[kind];
+  if (!tab) return;
+
+  const seq = ++refRevealSeq;
+  // Сбрасываем фильтры вкладки, иначе целевая запись может быть скрыта поиском/папкой.
+  if (kind === 'note') {
+    notesView.search = '';
+    notesView.tags = [];
+  } else if (kind === 'checklist') {
+    checklistView.search = '';
+    checklistView.category = 'all';
+    checklistView.hideDone = false;
+  } else if (kind === 'fsfile') {
+    store.pendingFilePreview = String(id);
+  }
+
+  pendingRefTarget = { type: kind, id: String(id), seq: seq };
+  store.currentDetailTab = tab;
+  const { render } = await import('../app.js');
+  await render();
+}
+
+function revealPendingRefTarget(proj) {
+  const target = pendingRefTarget;
+  if (!target) return;
+  pendingRefTarget = null;
+  setTimeout(() => {
+    if (!target || target.seq !== refRevealSeq) return;
+    if (store.currentView !== 'detail' || store.currentDetailTab !== REF_TABS[target.type] ||
+        String(store.currentProjectId) !== String(proj.id)) return;
+    revealRefTarget(proj, target);
+  }, 40);
+}
+
+function findRefElement(selector, datasetKey, value) {
+  const els = document.querySelectorAll(selector);
+  for (let i = 0; i < els.length; i++) {
+    if (String(els[i].dataset[datasetKey]) === String(value)) return els[i];
+  }
+  return null;
+}
+
+function waitForRefElement(finder, timeout, interval) {
+  return new Promise(resolve => {
+    const start = Date.now();
+    function tick() {
+      let found = null;
+      try { found = finder(); } catch (e) {}
+      if (found) { resolve(found); return; }
+      if (Date.now() - start >= timeout) { resolve(null); return; }
+      setTimeout(tick, interval || 80);
+    }
+    tick();
+  });
+}
+
+function focusRefTarget(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  flashRefTarget(el);
+}
+
+async function revealFsFileTarget(proj, target) {
+  const row = await waitForRefElement(() => {
+    if (target.seq !== refRevealSeq) return null;
+    return findRefElement('#fileTree .tree-row[data-type="file"]', 'path', target.id);
+  }, 4500, 80);
+
+  if (target.seq !== refRevealSeq) return;
+  if (store.currentView !== 'detail' || store.currentDetailTab !== 'files' ||
+      String(store.currentProjectId) !== String(proj.id)) return;
+  if (!row) {
+    showToast('Файл не найден', true);
+    return;
+  }
+  focusRefTarget(row);
+  const preview = document.getElementById('filePreview');
+  if (preview) flashRefTarget(preview);
+}
+
+function revealRefTarget(proj, target) {
+  const id = target.id;
+  if (target.type === 'note') {
+    const card = findRefElement('.note-card', 'noteId', id);
+    if (!card) { showToast('Заметка не найдена', true); return; }
+    const expand = card.querySelector('.note-expand');
+    if (expand && card.querySelector('.note-body.collapsed')) expand.click();
+    focusRefTarget(card);
     return;
   }
 
-  if (type === 'checklist') {
-    store.currentDetailTab = 'checklist';
-    const { render } = await import('../app.js');
-    await render();
-    setTimeout(() => {
-      const item = Array.from(document.querySelectorAll('.checklist-item'))
-        .find(el => String(el.dataset.itemId) === String(id));
-      if (!item) {
-        showToast('Задача не найдена', true);
-        return;
-      }
-      const group = item.closest('.checklist-category');
-      if (group) {
-        group.classList.remove('collapsed');
-        const key = group.dataset.categoryKey;
-        if (key) checklistView.collapsed[key] = false;
-        saveChecklistCollapsed(checklistViewProjectId);
-      }
-      item.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      flashRefTarget(item);
-    }, 60);
+  if (target.type === 'checklist') {
+    const item = findRefElement('.checklist-item', 'itemId', id);
+    if (!item) { showToast('Задача не найдена', true); return; }
+    const group = item.closest('.checklist-category');
+    if (group) {
+      group.classList.remove('collapsed');
+      const key = group.dataset.categoryKey;
+      if (key) checklistView.collapsed[key] = false;
+      saveChecklistCollapsed(checklistViewProjectId);
+    }
+    const itemGroup = item.closest('.checklist-group');
+    if (itemGroup && itemGroup.classList.contains('subtasks-collapsed')) {
+      const toggle = item.querySelector('.subtask-toggle');
+      if (toggle) toggle.click();
+    }
+    focusRefTarget(item);
+    return;
+  }
+
+  if (target.type === 'milestone') {
+    const card = findRefElement('.version-card', 'milestoneId', id);
+    if (!card) { showToast('Веха не найдена', true); return; }
+    focusRefTarget(card);
+    return;
+  }
+
+  if (target.type === 'version') {
+    const card = findRefElement('.version-card', 'versionId', id);
+    if (!card) { showToast('Версия не найдена', true); return; }
+    focusRefTarget(card);
+    return;
+  }
+
+  if (target.type === 'file') {
+    const row = findRefElement('.uploaded-file-row', 'fileId', id);
+    if (!row) { showToast('Файл не найден', true); return; }
+    focusRefTarget(row);
+    return;
+  }
+
+  if (target.type === 'fsfile') {
+    revealFsFileTarget(proj, target);
   }
 }
 
 function flashRefTarget(el) {
+  if (!el) return;
+  // Перезапускаем анимацию, даже если цель уже была подсвечена.
+  document.querySelectorAll('.ref-flash').forEach(other => {
+    if (other !== el) {
+      other.classList.remove('ref-flash');
+      if (other._refFlashTimer) { clearTimeout(other._refFlashTimer); other._refFlashTimer = null; }
+    }
+  });
+  el.classList.remove('ref-flash');
+  void el.offsetWidth;
   el.classList.add('ref-flash');
-  setTimeout(() => el.classList.remove('ref-flash'), 1600);
+  if (el._refFlashTimer) clearTimeout(el._refFlashTimer);
+  el._refFlashTimer = setTimeout(() => {
+    el._refFlashTimer = null;
+    el.classList.remove('ref-flash');
+  }, 2400);
 }
 
 function openPhotoViewer(proj, photoId) {
@@ -1886,7 +2041,7 @@ function renderMilestonesTab(proj) {
   let html = '';
   if (milestones.length) {
     html = milestones.map(m => `
-      <div class="version-card" style="display:flex;align-items:center;gap:12px">
+      <div class="version-card" data-milestone-id="${m.id}" style="display:flex;align-items:center;gap:12px">
         <div class="version-dot" style="background:var(--purple)"></div>
         <div class="version-info" style="flex:1">
           <div class="ver-number">${svgIcon('flag', 'sm')} ${escapeHTML(m.title)}</div>
@@ -1925,7 +2080,7 @@ function renderVersionsTab(proj) {
         const dotClass = isMajor ? 'major' : isMinor ? 'minor' : 'patch';
         const refsHTML = refsChipsHTML(v, proj);
         return `
-            <div class="version-card" style="display:flex;align-items:center;gap:12px">
+            <div class="version-card" data-version-id="${v.id}" style="display:flex;align-items:center;gap:12px">
             <div class="version-dot ${dotClass}"></div>
             <div class="version-info" style="flex:1">
                 <div class="ver-number">v${v.number}</div>

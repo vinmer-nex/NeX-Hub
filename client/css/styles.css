@@ -1265,6 +1265,9 @@ body.dark-theme .sidebar-tooltip {
   color: var(--accent);
 }
 .context-menu-separator { height: 1px; background: var(--border); margin: 4px 2px; }
+/* Подменю появляется мгновенно: анимация появления давала кадр с opacity: 0
+   в момент наведения, из-за чего подменю казалось нерабочим. */
+.context-submenu { animation: none; will-change: auto; }
 
 /* ============================= Toast ============================= */
 #toast-root {
@@ -2499,10 +2502,23 @@ h2.page-title {
   color: var(--text);
 }
 .ref-chip.missing { opacity: .6; text-decoration: line-through; }
-.ref-flash { animation: refFlash 1.6s ease; }
+/* Переход к сущности (из Mind Map, связей и т.п.): мягкое кольцо в акценте. */
+.ref-flash {
+  animation: refFlash 2.4s cubic-bezier(.2, .7, .2, 1) both;
+  scroll-margin: 120px;
+}
 @keyframes refFlash {
-  0%, 100% { box-shadow: none; }
-  20% { box-shadow: 0 0 0 3px var(--accent-soft, rgba(99, 102, 241, .25)); }
+  0% {
+    box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 999px transparent;
+  }
+  12%, 72% {
+    box-shadow:
+      inset 0 0 0 2px var(--accent),
+      inset 0 0 0 999px color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent, inset 0 0 0 999px transparent;
+  }
 }
 
 /* Notes: редактор тегов в модалке */
@@ -3257,6 +3273,8 @@ h2.page-title {
 
 /* ============================= Mind map ============================= */
 .mindmap-container { background: var(--mindmap-bg); }
+/* Прячем полотно до применения сохранённой камеры, чтобы не было прыжка. */
+.mindmap-container.mm-mounting { visibility: hidden; }
 
 /* Mind Map на всю доступную высоту: листается только само полотно. */
 .notes-section.mindmap-section {
@@ -3266,6 +3284,30 @@ h2.page-title {
   overflow: hidden;
 }
 .mindmap-section > .section-header { flex: none; }
+.mm-more-btn { width: 32px; padding: 0; }
+
+/* Панель поиска по блокам Mind Map */
+.mm-toolbar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+  flex: none;
+}
+.mm-search-wrap { min-width: 0; width: 100%; }
+.mm-search-wrap .notes-search { padding-right: 176px !important; }
+.mm-search-count {
+  position: absolute;
+  right: 58px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.mm-search-count:empty { display: none; }
+.mm-search-count.is-empty { color: var(--red); }
 .mindmap-host {
   flex: 1 1 auto;
   min-height: 0;
@@ -3280,49 +3322,100 @@ h2.page-title {
 .mindmap-node {
   position: absolute;
   transform: translate(-50%, -50%);
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  padding: 8px 13px;
-  border-radius: var(--radius-sm);
+  gap: 10px;
+  min-width: 128px;
+  max-width: 258px;
+  padding: 8px 13px 8px 8px;
+  border-radius: 15px;
   background: var(--mindmap-node);
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-  font-size: 12px;
-  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(35, 33, 27, .05);
   color: var(--text);
-  white-space: nowrap;
   cursor: grab;
   z-index: 2;
   pointer-events: auto;
+  transition: box-shadow .16s ease, border-color .16s ease, opacity .16s ease;
 }
-.mm-node-icon { display: inline-flex; flex-shrink: 0; }
-.mm-node-icon .icon-svg { width: 15px; height: 15px; }
-.mm-node-label { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dark-theme .mindmap-node {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+}
+
+.mm-node-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--mm-accent, var(--accent)) 13%, transparent);
+  color: var(--mm-accent, var(--accent));
+}
+.mm-node-icon .icon-svg { width: 16px; height: 16px; }
+
+.mm-node-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding-right: 2px;
+}
+.mm-node-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mm-node-meta {
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Подсветка результатов поиска на карте */
+.mindmap-node.mm-search-match {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+}
+.mindmap-node.mm-search-current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light), var(--shadow-sm);
+  z-index: 6;
+}
+.dark-theme .mindmap-node.mm-search-current {
+  box-shadow: 0 0 0 3px var(--accent-light), 0 8px 24px rgba(0, 0, 0, .45);
+}
+.mindmap-node.mm-search-dim {
+  opacity: .22;
+}
+.mindmap-node.mm-search-dim:hover { opacity: .5; }
+.mindmap-node .search-highlight {
+  background: var(--yellow-light);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
 
 /* Заголовок группы */
 .mindmap-node.heading {
   background: var(--surface);
   border-style: dashed;
-  font-weight: 750;
-  font-size: 13px;
-}
-.mm-node-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  color: var(--text-secondary);
-  font-size: 10px;
   font-weight: 700;
 }
-.mm-node-chevron { display: inline-flex; color: var(--text-tertiary); }
-.mm-node-chevron .icon-svg { width: 12px; height: 12px; }
+.mindmap-node.heading .mm-node-icon {
+  background: color-mix(in srgb, var(--mm-accent, var(--text-tertiary)) 12%, transparent);
+  color: var(--mm-accent, var(--text-secondary));
+}
+.mindmap-node.heading .mm-node-label { font-size: 12.5px; }
+.mm-node-chevron { display: inline-flex; flex-shrink: 0; margin-left: 2px; color: var(--text-tertiary); }
+.mm-node-chevron .icon-svg { width: 13px; height: 13px; }
 
 /* Рамка группы */
 .mm-group-frame {
@@ -3336,6 +3429,144 @@ h2.page-title {
   pointer-events: none;
 }
 
+/* --------------------- Мини-карта и панель управления --------------------- */
+.mm-hud {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+.mm-minimap {
+  width: 208px;
+  height: 138px;
+  padding: 7px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 28px rgba(35, 33, 27, .10);
+  pointer-events: auto;
+  cursor: crosshair;
+  transition: opacity .18s ease, transform .18s ease;
+}
+.mm-minimap-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  background-color: var(--mindmap-bg);
+  background-image: radial-gradient(circle, var(--border-strong) 1px, transparent 1.1px);
+  background-size: 12px 12px;
+  background-position: 3px 3px;
+}
+.mm-minimap-group {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-radius: 6px;
+  opacity: .8;
+}
+.mm-minimap-dot {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.mm-minimap-dot.root { width: 8px; height: 8px; }
+.mm-minimap-viewport {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+.mm-hud.minimap-hidden .mm-minimap {
+  display: none;
+}
+
+.mm-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 26px rgba(35, 33, 27, .10);
+  pointer-events: auto;
+}
+.mm-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  background: transparent;
+  transition: background var(--transition), color var(--transition);
+}
+.mm-ctrl:hover { background: var(--surface-3); color: var(--text); }
+.mm-ctrl.active { background: var(--accent-light); color: var(--accent); }
+.mm-ctrl .icon-svg { width: 16px; height: 16px; }
+.mm-zoom-label {
+  width: auto;
+  min-width: 44px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
+.mm-ctrl-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+/* Mind Map на весь экран */
+.mindmap-section.mm-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  height: auto !important;
+  max-height: none !important;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 0;
+  overflow: hidden;
+}
+.mindmap-section.mm-fullscreen .mindmap-container { border-radius: var(--radius-lg); }
+body:has(.mindmap-section.mm-fullscreen) { overflow: hidden; }
+
+/* Во время панорамирования/зума слои ведёт композитор, а не перерисовка
+   сотен карточек. Класс живёт только на время взаимодействия. */
+.mm-compositing #mindmapSvg,
+.mm-compositing #mindmapNodesLayer {
+  will-change: transform;
+}
+.mm-interacting .mindmap-node { transition: none; }
+.mindmap-node.mm-node-dragging { will-change: transform; }
+
+/* Короткие направляющие выравнивания между блоками */
+.mm-snap-line {
+  position: absolute;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--accent);
+  opacity: .8;
+  border-radius: 2px;
+}
+
 /* Подсветка связи при наведении */
 .mm-edge > path:not(.mm-edge-hit) {
   transition: stroke-width .12s ease, opacity .12s ease;
@@ -3343,20 +3574,47 @@ h2.page-title {
 .mm-edge > circle {
   transition: r .12s ease, fill .12s ease;
 }
-.mm-edge:has(.mm-edge-hit:hover) > path:not(.mm-edge-hit) {
+/* :hover на самой группе вместо :has(...) — та же подсветка,
+   но без инвалидации стилей всех связей при каждом наведении. */
+.mm-edge:hover > path:not(.mm-edge-hit) {
   stroke-width: 2.6;
   opacity: 1 !important;
 }
-.mm-edge:has(.mm-edge-hit:hover) > circle {
+.mm-edge:hover > circle {
   r: 7;
   stroke: var(--surface);
   stroke-width: 1.5;
 }
-.mm-edge:has(.mm-edge-hit:hover) {
+.mm-edge:hover {
   filter: drop-shadow(0 0 1.5px var(--accent));
 }
-.mindmap-node:hover { box-shadow: var(--shadow-md); }
-.mindmap-node.root { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+.mindmap-node:hover,
+.mindmap-node.mm-node-context { box-shadow: 0 2px 4px rgba(35, 33, 27, .05), 0 10px 22px rgba(35, 33, 27, .07); border-color: var(--border-strong); }
+.dark-theme .mindmap-node:hover,
+.dark-theme .mindmap-node.mm-node-context { box-shadow: 0 2px 4px rgba(0, 0, 0, .22), 0 10px 22px rgba(0, 0, 0, .2); }
+.mindmap-node.root {
+  padding: 10px 17px 10px 10px;
+  border-color: color-mix(in srgb, var(--mm-accent, var(--accent)) 38%, var(--border));
+  box-shadow: 0 2px 6px rgba(35, 33, 27, .05), 0 12px 26px rgba(35, 33, 27, .09);
+  color: var(--text);
+}
+.dark-theme .mindmap-node.root { box-shadow: 0 2px 6px rgba(0, 0, 0, .25), 0 12px 26px rgba(0, 0, 0, .3); }
+.mindmap-node.root .mm-node-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--mm-accent, var(--accent));
+  color: #fff;
+}
+.mindmap-node.root .mm-node-label { font-size: 14px; font-weight: 700; }
+.mindmap-node.root .mm-node-meta { font-size: 11px; }
+.mindmap-node.mm-node-context {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light), 0 2px 4px rgba(35, 33, 27, .06), 0 10px 22px rgba(35, 33, 27, .10);
+}
+.dark-theme .mindmap-node.mm-node-context {
+  box-shadow: 0 0 0 3px var(--accent-light), 0 2px 4px rgba(0, 0, 0, .25), 0 10px 22px rgba(0, 0, 0, .28);
+}
 .mindmap-node.linking { outline: 2px dashed var(--accent); outline-offset: 2px; }
 
 /* Режим массового выделения блоков */
