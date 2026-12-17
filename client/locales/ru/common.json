@@ -1,0 +1,487 @@
+{
+  "actions.cancel": {
+    "message": "Отмена",
+    "description": "Общая кнопка отмены в диалогах и контекстных меню."
+  },
+  "actions.create": {
+    "message": "Создать",
+    "description": "Кнопка подтверждения создания новой сущности."
+  },
+  "actions.open": {
+    "message": "Открыть",
+    "description": "Пункт контекстного меню: открыть проект."
+  },
+  "actions.edit": {
+    "message": "Редактировать",
+    "description": "Пункт контекстного меню: открыть форму редактирования."
+  },
+  "actions.refresh": {
+    "message": "Обновить",
+    "description": "Кнопка повтора действия загрузки или обновления."
+  },
+  "actions.start": {
+    "message": "Запустить",
+    "description": "Кнопка запуска скрипта или процесса."
+  },
+  "actions.done": {
+    "message": "Готово",
+    "description": "Кнопка завершения выбора в модальном окне."
+  },
+  "actions.close": {
+    "message": "Закрыть",
+    "description": "Подпись кнопки закрытия окна или панели."
+  },
+  "actions.saving": {
+    "message": "Сохранение...",
+    "description": "Текст на кнопке сохранения, пока операция выполняется."
+  },
+  "actions.error": {
+    "message": "Ошибка",
+    "description": "Общий запасной текст ошибки, если сообщение от API отсутствует."
+  },
+  "untitled": {
+    "message": "Без названия",
+    "description": "Запасное название сущности, если у неё нет заголовка."
+  },
+  "loading": {
+    "message": "Загрузка…",
+    "description": "Индикатор загрузки в меню и списках."
+  },
+  "time.justNow": {
+    "message": "Только что",
+    "description": "Метка времени события, произошедшего меньше минуты назад. С заглавной буквы."
+  },
+  "time.justNowLower": {
+    "message": "только что",
+    "description": "Метка времени в подписи активности, произошедшей меньше минуты назад. Со строчной буквы."
+  },
+  "date.today": {
+    "message": "Сегодня",
+    "description": "Подпись даты, если событие произошло в текущий календарный день."
+  },
+  "date.yesterday": {
+    "message": "Вчера",
+    "description": "Подпись даты, если событие произошло в предыдущий календарный день."
+  },
+  "fileSize.bytes": {
+    "message": "{value} Б",
+    "description": "Размер файла в байтах. {value} — уже отформатированное число."
+  },
+  "fileSize.kb": {
+    "message": "{value} КБ",
+    "description": "Размер файла в килобайтах. {value} — уже отформатированное число."
+  },
+  "fileSize.mb": {
+    "message": "{value} МБ",
+    "description": "Размер файла в мегабайтах. {value} — уже отформатированное число."
+  },
+  "fileSize.gb": {
+    "message": "{value} ГБ",
+    "description": "Размер файла в гигабайтах. {value} — уже отформатированное число."
+  },
+  "status.active": {
+    "message": "В работе",
+    "description": "Подпись статуса проекта active. В данных хранится только стабильное значение active."
+  },
+  "status.paused": {
+    "message": "На паузе",
+    "description": "Подпись статуса проекта paused. В данных хранится только стабильное значение paused."
+  },
+  "status.done": {
+    "message": "Завершён",
+    "description": "Подпись статуса проекта done. В данных хранится только стабильное значение done."
+  },
+  "status.archive": {
+    "message": "Архив",
+    "description": "Подпись статуса проекта archive. В данных хранится только стабильное значение archive."
+  },
+  "priority.p0": {
+    "message": "P0 — Крит",
+    "description": "Подпись приоритета p0. P0 — стабильный код приоритета."
+  },
+  "priority.p1": {
+    "message": "P1 — Высокий",
+    "description": "Подпись приоритета p1. P1 — стабильный код приоритета."
+  },
+  "priority.p2": {
+    "message": "P2 — Средний",
+    "description": "Подпись приоритета p2. P2 — стабильный код приоритета."
+  },
+  "priority.p3": {
+    "message": "P3 — Низкий",
+    "description": "Подпись приоритета p3. P3 — стабильный код приоритета."
+  },
+  "priority.p4": {
+    "message": "P4 — Фон",
+    "description": "Подпись приоритета p4. P4 — стабильный код приоритета."
+  },
+  "editorMenu.notFound": {
+    "message": "Редакторы не найдены",
+    "description": "Пустое состояние меню выбора внешнего редактора."
+  },
+  "editorMenu.refresh": {
+    "message": "Обновить список",
+    "description": "Пункт меню редакторов: заново запросить установленные редакторы."
+  },
+  "editorMenu.opened": {
+    "message": "Открыто",
+    "description": "Успешный toast после открытия файла во внешнем редакторе, если API не вернул своё сообщение."
+  },
+  "editorMenu.searching": {
+    "message": "Поиск редакторов…",
+    "description": "Индикатор повторного поиска внешних редакторов."
+  },
+  "editorMenu.loadFailed": {
+    "message": "Не удалось получить список редакторов",
+    "description": "Ошибка загрузки списка внешних редакторов."
+  },
+  "projectForm.title": {
+    "message": "Новый проект",
+    "description": "Заголовок модального окна создания проекта."
+  },
+  "projectForm.subtitle": {
+    "message": "Заполни основное — остальное добавишь позже",
+    "description": "Подзаголовок формы создания проекта."
+  },
+  "projectForm.logo": {
+    "message": "Логотип",
+    "description": "Подпись пустой области загрузки логотипа проекта."
+  },
+  "projectForm.name": {
+    "message": "Название",
+    "description": "Подпись обязательного поля названия проекта."
+  },
+  "projectForm.namePlaceholder": {
+    "message": "Название проекта",
+    "description": "Placeholder поля названия проекта."
+  },
+  "projectForm.description": {
+    "message": "Описание",
+    "description": "Подпись поля описания проекта."
+  },
+  "projectForm.descriptionPlaceholder": {
+    "message": "О чём проект?",
+    "description": "Placeholder поля описания проекта."
+  },
+  "projectForm.organization": {
+    "message": "Организация",
+    "description": "Заголовок секции формы проекта со статусом, приоритетом и тегами."
+  },
+  "projectForm.status": {
+    "message": "Статус",
+    "description": "Подпись выбора статуса проекта."
+  },
+  "projectForm.priority": {
+    "message": "Приоритет",
+    "description": "Подпись выбора приоритета проекта."
+  },
+  "projectForm.tags": {
+    "message": "Теги",
+    "description": "Подпись поля тегов проекта."
+  },
+  "projectForm.tagsPlaceholder": {
+    "message": "Добавить тег и Enter",
+    "description": "Placeholder поля добавления тега проекта."
+  },
+  "projectForm.tagsRemove": {
+    "message": "Удалить",
+    "description": "aria-label кнопки удаления тега в форме проекта."
+  },
+  "projectForm.schedule": {
+    "message": "Сроки и оценка",
+    "description": "Заголовок секции формы проекта с датами и оценкой."
+  },
+  "projectForm.start": {
+    "message": "Старт",
+    "description": "Подпись поля даты старта проекта."
+  },
+  "projectForm.estimate": {
+    "message": "Оценка, ч",
+    "description": "Подпись числового поля оценки трудозатрат в часах."
+  },
+  "projectForm.initialVersion": {
+    "message": "Начальная версия",
+    "description": "Подпись поля начальной версии проекта."
+  },
+  "projectForm.appearance": {
+    "message": "Оформление",
+    "description": "Заголовок секции формы проекта с цветом."
+  },
+  "projectForm.color": {
+    "message": "Цвет",
+    "description": "Подпись выбора цвета проекта."
+  },
+  "projectForm.nameRequired": {
+    "message": "Введите название",
+    "description": "Локальная ошибка валидации: пустое название проекта."
+  },
+  "projectForm.versionFormat": {
+    "message": "Формат версии: 1.2.3",
+    "description": "Локальная ошибка валидации: версия должна состоять из трёх чисел через точку."
+  },
+  "projectForm.created": {
+    "message": "Проект создан",
+    "description": "Успешный toast после создания проекта."
+  },
+  "dataIO.exportPassword": {
+    "message": "Подтвердите экспорт данных аккаунта в файл.",
+    "description": "Запрос пароля перед экспортом данных аккаунта."
+  },
+  "dataIO.jsonFileType": {
+    "message": "JSON файл",
+    "description": "Описание типа файла в системном диалоге сохранения JSON."
+  },
+  "dataIO.saved": {
+    "message": "✅ Сохранено {count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}",
+    "description": "Успешный toast экспорта проектов. {count} — число сохранённых проектов."
+  },
+  "dataIO.saveFailed": {
+    "message": "❌ Ошибка: {message}",
+    "description": "Ошибка экспорта проекта. {message} — текст ошибки от API или браузера."
+  },
+  "dataIO.imported": {
+    "message": "Загружено: {count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}",
+    "description": "Успешный toast импорта. {count} — число загруженных проектов."
+  },
+  "dataIO.importedWithErrors": {
+    "message": "Загружено: {imported, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}, ошибок: {failed, number}",
+    "description": "Toast импорта с ошибками. {imported} — загружено проектов, {failed} — число ошибок."
+  },
+  "dataIO.importedRenamed": {
+    "message": "Загружено: {imported, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}} (новый ID у {renamed}, старый был занят)",
+    "description": "Toast импорта, когда часть проектов получила новый ID. {imported} — загружено, {renamed} — число переименованных ID."
+  },
+  "dataIO.invalidFormat": {
+    "message": "Неверный формат файла",
+    "description": "Ошибка импорта: в JSON нет массива проектов."
+  },
+  "dataIO.importFailed": {
+    "message": "Ошибка загрузки: {message}",
+    "description": "Ошибка импорта файла. {message} — текст ошибки."
+  },
+  "contextMenu.loadFailed": {
+    "message": "Не удалось загрузить",
+    "description": "Пункт подменю, если ленивая загрузка пунктов не удалась."
+  },
+  "contextMenu.restore": {
+    "message": "Восстановить",
+    "description": "Пункт меню проекта в корзине."
+  },
+  "contextMenu.select": {
+    "message": "Выделить",
+    "description": "Пункт меню: включить режим выделения проекта."
+  },
+  "contextMenu.deleteForever": {
+    "message": "Удалить навсегда",
+    "description": "Опасный пункт меню и кнопка подтверждения безвозвратного удаления."
+  },
+  "contextMenu.restoreFromArchive": {
+    "message": "Вернуть из архива",
+    "description": "Пункт меню архивного проекта."
+  },
+  "contextMenu.toTrash": {
+    "message": "В корзину",
+    "description": "Опасный пункт меню и кнопка перемещения проекта в корзину."
+  },
+  "contextMenu.removeFavorite": {
+    "message": "Убрать из избранного",
+    "description": "Пункт меню избранного проекта."
+  },
+  "contextMenu.addFavorite": {
+    "message": "В избранное",
+    "description": "Пункт меню проекта, которого нет в избранном."
+  },
+  "contextMenu.toFolder": {
+    "message": "В папку",
+    "description": "Пункт меню: добавить проект в папку."
+  },
+  "contextMenu.removeFromFolder": {
+    "message": "Убрать из этой папки",
+    "description": "Пункт меню проекта внутри папки."
+  },
+  "contextMenu.toArchive": {
+    "message": "В архив",
+    "description": "Пункт меню: отправить проект в архив."
+  },
+  "contextMenu.duplicate": {
+    "message": "Дублировать",
+    "description": "Пункт меню: создать копию проекта."
+  },
+  "contextMenu.scripts": {
+    "message": "Скрипты",
+    "description": "Пункт меню с подменю быстрого запуска скриптов проекта."
+  },
+  "contextMenu.pinFolder": {
+    "message": "Закрепить в папке",
+    "description": "Пункт меню закрепления проекта внутри папки."
+  },
+  "contextMenu.unpinFolder": {
+    "message": "Открепить в папке",
+    "description": "Пункт меню открепления проекта внутри папки."
+  },
+  "contextMenu.pin": {
+    "message": "Закрепить",
+    "description": "Пункт меню закрепления проекта в общем списке."
+  },
+  "contextMenu.unpin": {
+    "message": "Открепить",
+    "description": "Пункт меню открепления проекта в общем списке."
+  },
+  "contextMenu.status": {
+    "message": "Статус",
+    "description": "Пункт меню с подменю смены статуса проекта."
+  },
+  "contextMenu.more": {
+    "message": "Ещё",
+    "description": "Пункт меню с дополнительными действиями над проектом."
+  },
+  "contextMenu.openScriptsSection": {
+    "message": "Открыть раздел «Скрипты»",
+    "description": "Пункт подменю скриптов: перейти на вкладку скриптов проекта."
+  },
+  "contextMenu.chooseFolderFirst": {
+    "message": "Сначала выберите папку проекта",
+    "description": "Неактивный пункт подменю скриптов, если у проекта нет папки."
+  },
+  "contextMenu.noScripts": {
+    "message": "Скриптов нет",
+    "description": "Неактивный пункт подменю, если у проекта нет скриптов."
+  },
+  "contextMenu.scriptsLoadFailed": {
+    "message": "Не удалось загрузить скрипты",
+    "description": "Неактивный пункт подменю при ошибке загрузки скриптов."
+  },
+  "contextMenu.scriptDefaultName": {
+    "message": "Скрипт",
+    "description": "Запасное имя скрипта, если у него нет названия и команды."
+  },
+  "contextMenu.scriptRestart": {
+    "message": "{name} — перезапустить",
+    "description": "Пункт подменю запущенного скрипта. {name} — имя скрипта."
+  },
+  "contextMenu.stopAllScripts": {
+    "message": "Остановить все скрипты",
+    "description": "Пункт подменю: остановить все запущенные скрипты проекта."
+  },
+  "contextMenu.scriptRunToast": {
+    "message": "Скрипт «{name}» запущен",
+    "description": "Успешный toast запуска скрипта. {name} — имя скрипта."
+  },
+  "contextMenu.scriptRestartToast": {
+    "message": "Перезапускаю «{name}»",
+    "description": "Toast перезапуска скрипта. {name} — имя скрипта."
+  },
+  "contextMenu.scriptStopAllToast": {
+    "message": "Все скрипты остановлены",
+    "description": "Успешный toast остановки всех скриптов проекта."
+  },
+  "contextMenu.scriptRunFailed": {
+    "message": "Не удалось запустить скрипт",
+    "description": "Запасная ошибка запуска скрипта."
+  },
+  "contextMenu.scriptRestartFailed": {
+    "message": "Не удалось перезапустить скрипт",
+    "description": "Запасная ошибка перезапуска скрипта."
+  },
+  "contextMenu.scriptStopFailed": {
+    "message": "Не удалось остановить скрипты",
+    "description": "Запасная ошибка остановки скриптов."
+  },
+  "contextMenu.scriptConfirmTitle": {
+    "message": "Запуск скрипта",
+    "description": "Заголовок подтверждения запуска скрипта."
+  },
+  "contextMenu.scriptConfirm": {
+    "message": "Запустить {name}?",
+    "description": "Текст подтверждения запуска скрипта. {name} — имя скрипта."
+  },
+  "contextMenu.duplicateName": {
+    "message": "{name} (копия)",
+    "description": "Имя нового проекта при дублировании. {name} — исходное имя."
+  },
+  "contextMenu.projectDuplicated": {
+    "message": "Проект дублирован",
+    "description": "Успешный toast дублирования проекта."
+  },
+  "contextMenu.pinnedInFolder": {
+    "message": "Проект закреплён в папке",
+    "description": "Toast закрепления проекта внутри папки."
+  },
+  "contextMenu.unpinnedInFolder": {
+    "message": "Проект откреплён в папке",
+    "description": "Toast открепления проекта внутри папки."
+  },
+  "contextMenu.pinned": {
+    "message": "Проект закреплён",
+    "description": "Toast закрепления проекта в общем списке."
+  },
+  "contextMenu.unpinned": {
+    "message": "Проект откреплён",
+    "description": "Toast открепления проекта в общем списке."
+  },
+  "contextMenu.removedFromFolder": {
+    "message": "Проект убран из папки",
+    "description": "Toast удаления проекта из текущей папки."
+  },
+  "contextMenu.statusChanged": {
+    "message": "Статус изменён",
+    "description": "Toast успешной смены статуса проекта."
+  },
+  "contextMenu.archived": {
+    "message": "Проект в архиве",
+    "description": "Toast отправки проекта в архив."
+  },
+  "contextMenu.restoredFromArchive": {
+    "message": "Проект возвращён из архива",
+    "description": "Toast возврата проекта из архива."
+  },
+  "contextMenu.movedToTrash": {
+    "message": "Проект в корзине",
+    "description": "Toast перемещения проекта в корзину."
+  },
+  "contextMenu.restored": {
+    "message": "Проект восстановлен",
+    "description": "Toast восстановления проекта из корзины."
+  },
+  "contextMenu.deleted": {
+    "message": "Проект удалён",
+    "description": "Toast безвозвратного удаления проекта."
+  },
+  "contextMenu.trashPrompt": {
+    "message": "Подтвердите перемещение проекта в корзину.",
+    "description": "Запрос пароля перед перемещением проекта в корзину."
+  },
+  "contextMenu.trashTitle": {
+    "message": "Удаление проекта",
+    "description": "Заголовок подтверждения перемещения проекта в корзину."
+  },
+  "contextMenu.trashBody": {
+    "message": "Переместить проект {name} в корзину?",
+    "description": "Текст подтверждения перемещения проекта в корзину. {name} — название проекта."
+  },
+  "contextMenu.deletePrompt": {
+    "message": "Подтвердите безвозвратное удаление проекта.",
+    "description": "Запрос пароля перед безвозвратным удалением проекта."
+  },
+  "contextMenu.deleteTitle": {
+    "message": "Удалить навсегда",
+    "description": "Заголовок подтверждения безвозвратного удаления проекта."
+  },
+  "contextMenu.deleteBody": {
+    "message": "Удалить проект {name} навсегда?",
+    "description": "Текст подтверждения безвозвратного удаления проекта. {name} — название проекта."
+  },
+  "contextMenu.deleteWarning": {
+    "message": "Это действие нельзя отменить.",
+    "description": "Предупреждение в подтверждении безвозвратного удаления проекта."
+  },
+  "projectForm.editTitle": {
+    "message": "Редактирование проекта"
+  },
+  "projectForm.saved": {
+    "message": "Сохранено"
+  },
+  "projectForm.loadFailed": {
+    "message": "Ошибка загрузки проекта"
+  }
+}

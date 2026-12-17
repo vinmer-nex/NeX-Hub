@@ -1,11 +1,12 @@
 const { createRouter } = require('../router');
 const content = require('../lib/content');
+const backend = require('../lib/backend-i18n');
 
 const router = createRouter();
 
 function requireUser(req, res, next) {
   if (!req.user || !req.user.id) {
-    return res.status(401).json({ error: 'Требуется авторизация. Войдите в NeX Hub.' });
+    return backend.sendErrorCode(res, 'AUTH_REQUIRED');
   }
   next();
 }
@@ -13,17 +14,7 @@ function requireUser(req, res, next) {
 router.use(requireUser);
 
 function fail(res, err) {
-  const code = err && err.code;
-  if (code === 'NOT_FOUND') return res.status(404).json({ error: err.message });
-  if (code === 'VALIDATION') return res.status(400).json({ error: err.message });
-  if (code === 'AUTH') return res.status(401).json({ error: err.message });
-  if (code === 'ALREADY_RUNNING') return res.status(409).json({ error: err.message, runId: err.runId || null });
-  if (code === 'FOLDER_MISSING' || code === 'INVALID_WORKDIR' || code === 'INVALID_COMMAND' ||
-      code === 'SHELL_MISSING' || code === 'SPAWN_FAILED' || code === 'STOP_TIMEOUT') {
-    return res.status(400).json({ error: err.message });
-  }
-  console.error('local api error:', err);
-  return res.status(500).json({ error: 'Ошибка сервера' });
+  return backend.sendCaughtError(res, err, { logLabel: 'local api error:' });
 }
 
 router.get('/', function(req, res) {
@@ -76,7 +67,7 @@ router.get('/search', function(req, res) {
 router.get('/notes', function(req, res) {
   try {
     const projectId = req.query.projectId;
-    if (!projectId) return res.status(400).json({ error: 'Укажите projectId' });
+    if (!projectId) return backend.sendErrorCode(res, 'PROJECT_ID_REQUIRED', {}, { field: 'projectId' });
     const data = content.getProject(req.user.id, projectId);
     res.json({ notes: data.notes });
   } catch (err) {

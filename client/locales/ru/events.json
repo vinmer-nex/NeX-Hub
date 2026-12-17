@@ -1,0 +1,6 @@
+{
+  "update.available.title": { "message": "Доступно обновление NeX Hub" },
+  "update.available.bodyVersion": { "message": "Версия {version} уже готова к установке." },
+  "update.available.body": { "message": "Новая версия уже доступна." },
+  "fallback.title": { "message": "Уведомление" }
+}

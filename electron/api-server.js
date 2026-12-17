@@ -6,6 +6,7 @@ const session = require('./session');
 const content = require('./lib/content');
 const { dispatch } = require('./router');
 const localRoutes = require('./routes/local');
+const backend = require('./lib/backend-i18n');
 
 const DEFAULT_PORT = 45917;
 const BODY_LIMIT = 1024 * 1024;
@@ -19,6 +20,7 @@ const localMounts = [{ prefix: '/v1', router: localRoutes }];
 let server = null;
 let serverPort = 0;
 let serverError = '';
+let serverErrorCode = '';
 let startedAt = 0;
 
 // Присутствие клиентов. HTTP не даёт надёжного события «отключился»,
@@ -118,7 +120,7 @@ function prunePresenceClients(now) {
 
 function noteMcpClient(clientInfo) {
   const info = clientInfo && typeof clientInfo === 'object' ? clientInfo : {};
-  const name = sanitizeClientPart(info.name, 'MCP-клиент');
+  const name = sanitizeClientPart(info.name, backend.t('errors:api.mcp_client_default'));
   const version = sanitizeClientPart(info.version, '');
   const key = name + '\u0000' + version;
   const now = Date.now();
@@ -264,8 +266,7 @@ function readBody(req) {
       if (settled) return;
       size += chunk.length;
       if (size > BODY_LIMIT) {
-        const err = new Error('Тело запроса больше ' + (BODY_LIMIT / (1024 * 1024)) + ' МБ');
-        err.code = 'PAYLOAD_TOO_LARGE';
+        const err = backend.backendError('PAYLOAD_TOO_LARGE', { limitMb: BODY_LIMIT / (1024 * 1024) });
         chunks.length = 0;
         fail(err);
         // Не дочитываем гигантское тело: соединение закроется после 413.
@@ -282,7 +283,7 @@ function readBody(req) {
         const text = Buffer.concat(chunks).toString('utf8');
         resolve(text ? JSON.parse(text) : {});
       } catch (e) {
-        reject(new Error('Некорректный JSON'));
+        reject(backend.backendError('INVALID_JSON'));
       }
     });
     req.on('error', fail);
@@ -297,10 +298,11 @@ function sendBodyError(res, err) {
     res.on('finish', function() {
       if (res.socket && typeof res.socket.destroy === 'function') res.socket.destroy();
     });
-    sendJson(res, 413, { error: err.message });
+    sendJson(res, 413, backend.toErrorBody(err));
     return;
   }
-  sendJson(res, 400, { error: err && err.message ? err.message : 'Некорректный запрос' });
+  const normalized = err && backend.getErrorDefinition(err.code) ? err : backend.backendError('BAD_REQUEST');
+  sendJson(res, backend.getStatusCode(normalized), backend.toErrorBody(normalized));
 }
 
 function requestToken(req) {
@@ -700,11 +702,7 @@ const TOOL_BY_NAME = new Map(TOOLS.map(function(tool) { return [tool.name, tool]
 
 function requireUser() {
   const user = session.getCurrentUser();
-  if (!user) {
-    const err = new Error('Войдите в NeX Hub, чтобы использовать API');
-    err.code = 'AUTH';
-    throw err;
-  }
+  if (!user) throw backend.backendError('AUTH_LOGIN_REQUIRED');
   return user;
 }
 
@@ -712,10 +710,7 @@ function resolveProjectId(userId, ref, required) {
   const project = content.resolveProjectRef(userId, ref);
   if (!project) {
     if (!required) return undefined;
-    const err = new Error('Укажите projectId');
-    err.code = 'VALIDATION';
-    err.hint = 'Используйте list_projects или find_projects, чтобы найти проект.';
-    throw err;
+    throw backend.backendError('PROJECT_ID_REQUIRED_MCP', {}, { field: 'projectId' });
   }
   return project.id;
 }
@@ -733,6 +728,13 @@ function typeMatches(value, type) {
   }
 }
 
+function fieldIdFromPath(path) {
+  let field = String(path || 'arguments');
+  if (field === 'arguments') return 'arguments';
+  if (field.indexOf('arguments.') === 0) field = field.slice('arguments.'.length);
+  return field || 'arguments';
+}
+
 function validateValue(value, schema, path, errors) {
   if (!schema || typeof schema !== 'object' || errors.length >= 10) return;
 
@@ -740,7 +742,7 @@ function validateValue(value, schema, path, errors) {
     const types = Array.isArray(schema.type) ? schema.type : [schema.type];
     const matches = types.some(function(type) { return typeMatches(value, type); });
     if (!matches) {
-      errors.push(path + ': ожидался ' + types.join(' | '));
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_TYPE', params: { types: types.join(' | ') } });
       return;
     }
   }
@@ -748,25 +750,29 @@ function validateValue(value, schema, path, errors) {
   if (value === null || value === undefined) return;
 
   if (Array.isArray(schema.enum) && schema.enum.indexOf(value) === -1) {
-    errors.push(path + ': допустимо ' + schema.enum.join(', '));
+    errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_ENUM', params: { allowed: schema.enum.join(', ') } });
     return;
   }
 
   if (typeof value === 'string') {
     if (schema.minLength !== undefined && value.length < schema.minLength) {
-      errors.push(path + ': минимум ' + schema.minLength + ' символов');
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_MIN_LENGTH', params: { min: schema.minLength } });
     }
     if (schema.maxLength !== undefined && value.length > schema.maxLength) {
-      errors.push(path + ': максимум ' + schema.maxLength + ' символов');
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_MAX_LENGTH', params: { max: schema.maxLength } });
     }
     if (schema.pattern && !new RegExp(schema.pattern).test(value)) {
-      errors.push(path + ': не соответствует формату ' + schema.pattern);
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_PATTERN', params: { pattern: schema.pattern } });
     }
   }
 
   if (typeof value === 'number') {
-    if (schema.minimum !== undefined && value < schema.minimum) errors.push(path + ': минимум ' + schema.minimum);
-    if (schema.maximum !== undefined && value > schema.maximum) errors.push(path + ': максимум ' + schema.maximum);
+    if (schema.minimum !== undefined && value < schema.minimum) {
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_MINIMUM', params: { min: schema.minimum } });
+    }
+    if (schema.maximum !== undefined && value > schema.maximum) {
+      errors.push({ field: fieldIdFromPath(path), code: 'MCP_ARG_MAXIMUM', params: { max: schema.maximum } });
+    }
   }
 
   if (Array.isArray(value) && schema.items) {
@@ -779,14 +785,16 @@ function validateValue(value, schema, path, errors) {
     const properties = schema.properties || {};
     if (Array.isArray(schema.required)) {
       schema.required.forEach(function(key) {
-        if (value[key] === undefined) errors.push(path + '.' + key + ': обязательное поле');
+        if (value[key] === undefined) {
+          errors.push({ field: fieldIdFromPath(path + '.' + key), code: 'MCP_ARG_REQUIRED', params: {} });
+        }
       });
     }
     Object.keys(value).forEach(function(key) {
       if (Object.prototype.hasOwnProperty.call(properties, key)) {
         validateValue(value[key], properties[key], path + '.' + key, errors);
       } else if (schema.additionalProperties === false) {
-        errors.push(path + '.' + key + ': неизвестный аргумент');
+        errors.push({ field: fieldIdFromPath(path + '.' + key), code: 'MCP_ARG_UNKNOWN', params: {} });
       }
     });
   }
@@ -801,19 +809,18 @@ function validateArgs(schema, args) {
 async function callTool(name, args) {
   const tool = TOOL_BY_NAME.get(name);
   if (!tool) {
-    const err = new Error('Неизвестный инструмент: ' + (name || '(пусто)'));
-    err.code = 'VALIDATION';
-    err.hint = 'Список инструментов: tools/list.';
-    throw err;
+    throw backend.backendError('MCP_UNKNOWN_TOOL', { name: name || '—' });
   }
 
   const input = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   const problems = validateArgs(tool.inputSchema, input);
   if (problems.length) {
-    const err = new Error('Некорректные аргументы: ' + problems.join('; '));
-    err.code = 'VALIDATION';
-    err.hint = 'Проверьте обязательные поля и типы в схеме инструмента (tools/list).';
-    throw err;
+    throw backend.backendError('MCP_INVALID_ARGS', { count: problems.length }, {
+      fieldErrors: problems,
+      detail: problems.map(function(item) {
+        return item.field + ': ' + backend.translateError(item.code, item.params);
+      }).join('; ')
+    });
   }
 
   const user = requireUser();
@@ -868,9 +875,7 @@ async function callTool(name, args) {
     case 'list_activity':
       return content.listActivity(user.id, input.limit);
     default: {
-      const err = new Error('Неизвестный инструмент: ' + name);
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('MCP_UNKNOWN_TOOL', { name: name });
     }
   }
 }
@@ -884,11 +889,17 @@ function rpcError(id, code, message) {
 }
 
 function formatToolError(err) {
-  const code = err && err.code ? '[' + err.code + '] ' : '';
-  let text = 'Ошибка ' + code + (err && err.message ? err.message : String(err));
-  if (err && err.hint) text += '\nПодсказка: ' + err.hint;
-  if (err && Array.isArray(err.candidates) && err.candidates.length) {
-    text += '\nКандидаты:\n' + err.candidates.map(function(candidate) {
+  const body = backend.toErrorBody(err);
+  const code = body.code ? ' [' + body.code + ']' : '';
+  let text = backend.t('errors:mcp.error_header') + code + ' ' + body.error;
+  if (Array.isArray(body.fieldErrors) && body.fieldErrors.length) {
+    text += '\n' + body.fieldErrors.map(function(item) {
+      return '- ' + item.field + ': ' + backend.translateError(item.code, item.params);
+    }).join('\n');
+  }
+  if (body.hint) text += '\n' + backend.t('errors:mcp.hint_prefix') + body.hint;
+  if (Array.isArray(body.candidates) && body.candidates.length) {
+    text += '\n' + backend.t('errors:mcp.candidates_prefix') + '\n' + body.candidates.map(function(candidate) {
       return '- ' + candidate.name + ' (' + candidate.id + ')';
     }).join('\n');
   }
@@ -985,7 +996,7 @@ async function handleRequest(req, res) {
   try {
     url = new URL(req.url || '/', 'http://127.0.0.1');
   } catch (e) {
-    sendJson(res, 400, { error: 'Некорректный адрес' });
+    sendJson(res, 400, backend.errorResponse('API_ADDRESS_INVALID'));
     return;
   }
 
@@ -1000,19 +1011,19 @@ async function handleRequest(req, res) {
   }
 
   if (!safeEqual(requestToken(req), getToken())) {
-    sendJson(res, 401, { error: 'Требуется токен NeX Hub (Authorization: Bearer …)' });
+    sendJson(res, 401, backend.errorResponse('AUTH_TOKEN_REQUIRED'));
     return;
   }
 
   if (url.pathname === '/mcp') {
     if (req.method === 'GET') {
       res.setHeader('Allow', 'POST, OPTIONS');
-      sendJson(res, 405, { error: 'Этот MCP-сервер принимает только POST /mcp (HTTP JSON-RPC, без SSE)' });
+      sendJson(res, 405, backend.errorResponse('API_MCP_POST_ONLY'));
       return;
     }
     if (req.method !== 'POST') {
       res.setHeader('Allow', 'POST, OPTIONS');
-      sendJson(res, 405, { error: 'Метод не поддерживается' });
+      sendJson(res, 405, backend.errorResponse('API_METHOD_NOT_ALLOWED'));
       return;
     }
     try {
@@ -1028,7 +1039,7 @@ async function handleRequest(req, res) {
   if (url.pathname === '/v1' || url.pathname.indexOf('/v1/') === 0) {
     const user = session.getCurrentUser();
     if (!user) {
-      sendJson(res, 401, { error: 'Войдите в NeX Hub, чтобы использовать API' });
+      sendJson(res, 401, backend.errorResponse('AUTH_LOGIN_REQUIRED'));
       return;
     }
 
@@ -1054,12 +1065,12 @@ async function handleRequest(req, res) {
       sendJson(res, result.status || 200, result.body);
     } catch (err) {
       console.error('local api dispatch error:', err);
-      sendJson(res, 500, { error: 'Ошибка сервера' });
+      sendJson(res, 500, backend.errorResponse('SERVER_ERROR'));
     }
     return;
   }
 
-  sendJson(res, 404, { error: 'Не найдено' });
+  sendJson(res, 404, backend.errorResponse('NOT_FOUND'));
 }
 
 /* ============================ Lifecycle ============================ */
@@ -1070,6 +1081,7 @@ function start() {
   ensureToken();
   const port = configuredPort();
   serverError = '';
+  serverErrorCode = '';
 
   return new Promise(function(resolve) {
     let settled = false;
@@ -1080,13 +1092,15 @@ function start() {
         handleRequest(req, res).catch(function(err) {
           console.error('api server request error:', err);
           try {
-            if (!res.headersSent) sendJson(res, 500, { error: 'Ошибка сервера' });
+            if (!res.headersSent) sendJson(res, 500, backend.errorResponse('SERVER_ERROR'));
             else res.end();
           } catch (e) {}
         });
       });
     } catch (e) {
-      serverError = 'Не удалось создать сервер: ' + (e.message || e);
+      console.error('api server create error:', e);
+      serverErrorCode = 'API_SERVER_CREATE_FAILED';
+      serverError = backend.translateError(serverErrorCode);
       resolve({ ok: false, error: serverError });
       return;
     }
@@ -1099,9 +1113,14 @@ function start() {
       settled = true;
       server = null;
       serverPort = 0;
-      serverError = err && err.code === 'EADDRINUSE'
-        ? 'Порт ' + port + ' занят другой программой'
-        : 'Не удалось запустить сервер: ' + (err && err.message ? err.message : err);
+      if (err && err.code === 'EADDRINUSE') {
+        serverErrorCode = 'API_PORT_BUSY';
+        serverError = backend.translateError(serverErrorCode, { port: port });
+      } else {
+        console.error('api server start error:', err);
+        serverErrorCode = 'API_START_FAILED';
+        serverError = backend.translateError(serverErrorCode);
+      }
       resolve({ ok: false, error: serverError });
     }
 
@@ -1155,9 +1174,7 @@ async function applySettings(patch) {
   if (input.port !== undefined) {
     const port = parseInt(input.port, 10);
     if (!port || port < 1024 || port > 65535) {
-      const err = new Error('Порт должен быть от 1024 до 65535');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('PORT_INVALID', {}, { field: 'port' });
     }
     settings.set('api_port', String(port));
   }
@@ -1169,6 +1186,7 @@ async function applySettings(patch) {
   if (!isEnabled()) {
     await stop();
     serverError = '';
+    serverErrorCode = '';
     return getState();
   }
 
@@ -1199,6 +1217,7 @@ function getState() {
     mcpUrl: base + '/mcp',
     token: getToken(),
     error: serverError,
+    errorCode: serverErrorCode || '',
     startedAt: startedAt || null,
     version: appVersion(),
     connections: presenceSnapshot()

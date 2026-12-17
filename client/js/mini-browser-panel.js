@@ -3,6 +3,9 @@
 
 import store from './store.js';
 import { applyAppearance } from './appearance.js';
+import { initI18n, t, format, onLanguageChanged } from './i18n/runtime.mjs';
+
+await initI18n();
 
 (function() {
   function syncAppearance() {
@@ -102,22 +105,52 @@ import { applyAppearance } from './appearance.js';
     const sameDay = date.toDateString() === now.toDateString();
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
+    const timeOptions = { hour: '2-digit', minute: '2-digit' };
 
     if (sameDay) {
-      return 'Сегодня, ' + date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      return t('browser:panel.today', { time: format.formatTime(date, timeOptions) });
     }
     if (date.toDateString() === yesterday.toDateString()) {
-      return 'Вчера, ' + date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      return t('browser:panel.yesterday', { time: format.formatTime(date, timeOptions) });
     }
-    return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+    return format.formatDate(date, { day: 'numeric', month: 'short' });
   }
 
   function formatBytes(value) {
     const bytes = Number(value) || 0;
-    if (bytes < 1024) return bytes + ' Б';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' КБ';
-    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' МБ';
-    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' ГБ';
+    if (bytes <= 0) {
+      return t('browser:downloads.sizeBytes', {
+        value: format.formatNumber(0, { maximumFractionDigits: 0 })
+      });
+    }
+    if (bytes < 1024) {
+      return t('browser:downloads.sizeBytes', {
+        value: format.formatNumber(bytes, { maximumFractionDigits: 0 })
+      });
+    }
+    if (bytes < 1024 * 1024) {
+      return t('browser:downloads.sizeKb', {
+        value: format.formatNumber(bytes / 1024, { maximumFractionDigits: 0 })
+      });
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return t('browser:downloads.sizeMb', {
+        value: format.formatNumber(bytes / (1024 * 1024), {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1
+        })
+      });
+    }
+    return t('browser:downloads.sizeGb', {
+      value: format.formatNumber(bytes / (1024 * 1024 * 1024), {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      })
+    });
+  }
+
+  function formatCount(value) {
+    return format.formatNumber(Number(value) || 0, { maximumFractionDigits: 0 });
   }
 
   function faviconHTML(item) {
@@ -143,7 +176,7 @@ import { applyAppearance } from './appearance.js';
   function headerHTML(title, withSearch, placeholder, withBack) {
     const back = withBack === false
       ? ''
-      : '<button class="mbp-back" type="button" data-action="open-kind" data-kind="menu" title="Назад" aria-label="Назад">' +
+      : '<button class="mbp-back" type="button" data-action="open-kind" data-kind="menu" title="' + escapeHTML(t('browser:panel.back')) + '" aria-label="' + escapeHTML(t('browser:panel.back')) + '">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>' +
         '</button>';
 
@@ -151,7 +184,7 @@ import { applyAppearance } from './appearance.js';
       '<div class="mbp-head">' +
         back +
         '<span class="mbp-title">' + escapeHTML(title) + '</span>' +
-        '<button class="mbp-close" type="button" data-action="close" title="Закрыть" aria-label="Закрыть">' +
+        '<button class="mbp-close" type="button" data-action="close" title="' + escapeHTML(t('browser:panel.close')) + '" aria-label="' + escapeHTML(t('browser:panel.close')) + '">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
         '</button>' +
       '</div>' +
@@ -168,40 +201,43 @@ import { applyAppearance } from './appearance.js';
       engines += '<option value="' + escapeHTML(engine.id) + '"' +
         (engine.id === data.searchEngine ? ' selected' : '') + '>' + escapeHTML(engine.label) + '</option>';
     });
+    const openExternal = data.targetLabel
+      ? t('browser:actions.openInTarget', { target: data.targetLabel })
+      : t('browser:actions.openInBrowser');
 
     return '' +
       '<div class="mbp">' +
         '<div class="mbp-head"><span class="mbp-title">NeX Browser</span>' +
-          '<button class="mbp-close" type="button" data-action="close" aria-label="Закрыть">' +
+          '<button class="mbp-close" type="button" data-action="close" aria-label="' + escapeHTML(t('browser:panel.close')) + '">' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
           '</button>' +
         '</div>' +
         '<div class="mbp-section">' +
           '<button class="mbp-row" type="button" data-action="open-kind" data-kind="history">' +
-            '<span class="mbp-row-label">История</span><span class="mbp-count">' + (data.history || 0) + '</span>' +
+            '<span class="mbp-row-label">' + escapeHTML(t('browser:panel.history')) + '</span><span class="mbp-count">' + formatCount(data.history || 0) + '</span>' +
           '</button>' +
           '<button class="mbp-row" type="button" data-action="open-kind" data-kind="bookmarks">' +
-            '<span class="mbp-row-label">Закладки</span><span class="mbp-count">' + (data.bookmarks || 0) + '</span>' +
+            '<span class="mbp-row-label">' + escapeHTML(t('browser:panel.bookmarks')) + '</span><span class="mbp-count">' + formatCount(data.bookmarks || 0) + '</span>' +
           '</button>' +
           '<button class="mbp-row" type="button" data-action="open-kind" data-kind="downloads">' +
-            '<span class="mbp-row-label">Загрузки</span><span class="mbp-count">' + (data.downloads || 0) + '</span>' +
+            '<span class="mbp-row-label">' + escapeHTML(t('browser:panel.downloads')) + '</span><span class="mbp-count">' + formatCount(data.downloads || 0) + '</span>' +
           '</button>' +
         '</div>' +
         '<div class="mbp-section">' +
-          '<label class="mbp-label" for="mbpEngine">Поиск в адресной строке</label>' +
+          '<label class="mbp-label" for="mbpEngine">' + escapeHTML(t('browser:panel.searchEngine')) + '</label>' +
           '<select class="mbp-select" id="mbpEngine" data-role="engine">' + engines + '</select>' +
         '</div>' +
         '<div class="mbp-section">' +
           (data.currentUrl
             ? '<button class="mbp-row" type="button" data-action="copy-url" data-url="' + escapeHTML(data.currentUrl) + '">' +
-                '<span class="mbp-row-label">Скопировать адрес страницы</span>' +
+                '<span class="mbp-row-label">' + escapeHTML(t('browser:panel.copyPageUrl')) + '</span>' +
               '</button>' +
               '<button class="mbp-row" type="button" data-action="open-external" data-url="' + escapeHTML(data.currentUrl) + '">' +
-                '<span class="mbp-row-label">Открыть в ' + escapeHTML(data.targetLabel || 'браузере') + '</span>' +
+                '<span class="mbp-row-label">' + escapeHTML(openExternal) + '</span>' +
               '</button>'
             : '') +
           '<button class="mbp-row is-danger" type="button" data-action="clear-history" data-confirm="0">' +
-            '<span class="mbp-row-label">Очистить историю</span>' +
+            '<span class="mbp-row-label">' + escapeHTML(t('browser:panel.clearHistory')) + '</span>' +
           '</button>' +
         '</div>' +
       '</div>';
@@ -209,14 +245,14 @@ import { applyAppearance } from './appearance.js';
 
   function suggestionHTML(item, index) {
     const kindLabel = item.kind === 'tab'
-      ? 'Вкладка'
+      ? t('browser:panel.kind.tab')
       : item.kind === 'bookmark'
-        ? 'Закладка'
+        ? t('browser:panel.kind.bookmark')
         : (item.kind === 'search' || item.kind === 'search-query')
-          ? 'Поиск'
+          ? t('browser:panel.kind.search')
           : item.kind === 'url'
-            ? 'Адрес'
-            : 'История';
+            ? t('browser:panel.kind.url')
+            : t('browser:panel.kind.history');
     return '' +
       '<button class="mbp-suggest' + (state.highlight === index ? ' is-active' : '') + '" type="button" ' +
         'data-action="suggestion" data-index="' + index + '">' +
@@ -263,7 +299,7 @@ import { applyAppearance } from './appearance.js';
               '</span>' +
             '</button>' +
             '<span class="mbp-item-time">' + escapeHTML(formatTime(item.lastVisit)) + '</span>' +
-            '<button class="mbp-item-remove" type="button" data-action="history-remove" data-id="' + item.id + '" title="Удалить из истории" aria-label="Удалить из истории">' +
+            '<button class="mbp-item-remove" type="button" data-action="history-remove" data-id="' + item.id + '" title="' + escapeHTML(t('browser:panel.removeHistory')) + '" aria-label="' + escapeHTML(t('browser:panel.removeHistory')) + '">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
             '</button>' +
           '</div>';
@@ -277,7 +313,7 @@ import { applyAppearance } from './appearance.js';
                 '<span class="mbp-item-url">' + escapeHTML(item.url) + '</span>' +
               '</span>' +
             '</button>' +
-            '<button class="mbp-item-remove" type="button" data-action="bookmark-remove" data-id="' + item.id + '" title="Удалить закладку" aria-label="Удалить закладку">' +
+            '<button class="mbp-item-remove" type="button" data-action="bookmark-remove" data-id="' + item.id + '" title="' + escapeHTML(t('browser:panel.removeBookmark')) + '" aria-label="' + escapeHTML(t('browser:panel.removeBookmark')) + '">' +
               '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
             '</button>' +
           '</div>';
@@ -290,7 +326,7 @@ import { applyAppearance } from './appearance.js';
 
     return '' +
       '<div class="mbp">' +
-        headerHTML(title, withSearch, options.placeholder || 'Поиск') +
+        headerHTML(title, withSearch, options.placeholder || t('browser:panel.search')) +
         '<div class="mbp-list">' + rows + '</div>' +
       '</div>';
   }
@@ -300,25 +336,49 @@ import { applyAppearance } from './appearance.js';
     const received = Number(item.receivedBytes) || 0;
     const percent = total ? Math.min(100, Math.round(received / total * 100)) : 0;
     const active = !item.done;
-    const status = active
-      ? (item.paused
-        ? 'Приостановлено'
-        : (total ? formatBytes(received) + ' из ' + formatBytes(total) : formatBytes(received)) +
-          (item.speed ? ' · ' + formatBytes(item.speed) + '/с' : ''))
-      : item.state === 'completed'
-        ? 'Готово · ' + formatBytes(received)
-        : item.state === 'cancelled'
-          ? 'Отменено'
-          : 'Прервано';
+    const speed = Number(item.speed) || 0;
+    let status = '';
+    if (active) {
+      if (item.paused) {
+        status = t('browser:downloads.paused');
+      } else if (total) {
+        const receivedText = formatBytes(received);
+        const totalText = formatBytes(total);
+        status = speed > 0
+          ? t('browser:downloads.progressSpeed', {
+              received: receivedText,
+              total: totalText,
+              speed: formatBytes(speed)
+            })
+          : t('browser:downloads.progress', {
+              received: receivedText,
+              total: totalText
+            });
+      } else {
+        const receivedText = formatBytes(received);
+        status = speed > 0
+          ? t('browser:downloads.receivedSpeed', {
+              received: receivedText,
+              speed: formatBytes(speed)
+            })
+          : receivedText;
+      }
+    } else if (item.state === 'completed') {
+      status = t('browser:downloads.completed', { size: formatBytes(received) });
+    } else if (item.state === 'cancelled') {
+      status = t('browser:downloads.cancelled');
+    } else {
+      status = t('browser:downloads.interrupted');
+    }
 
     let actions = '';
     if (active) {
       actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="' + (item.paused ? 'resume' : 'pause') + '">' +
-        (item.paused ? 'Продолжить' : 'Пауза') + '</button>';
-      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="cancel">Отменить</button>';
+        escapeHTML(item.paused ? t('browser:downloads.resume') : t('browser:downloads.pause')) + '</button>';
+      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="cancel">' + escapeHTML(t('browser:downloads.cancel')) + '</button>';
     } else if (item.savePath) {
-      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="open">Открыть</button>';
-      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="show">В папке</button>';
+      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="open">' + escapeHTML(t('browser:downloads.open')) + '</button>';
+      actions += '<button class="mbp-chip" type="button" data-action="download" data-id="' + escapeHTML(item.id) + '" data-op="show">' + escapeHTML(t('browser:downloads.showInFolder')) + '</button>';
     }
 
     return '' +
@@ -340,12 +400,12 @@ import { applyAppearance } from './appearance.js';
       rows += downloadRow(item);
     });
     if (!items.length) {
-      rows = '<div class="mbp-empty">Пока нет загрузок</div>';
+      rows = '<div class="mbp-empty">' + escapeHTML(t('browser:panel.downloadsEmpty')) + '</div>';
     }
 
     return '' +
       '<div class="mbp">' +
-        headerHTML('Загрузки', false, '', false) +
+        headerHTML(t('browser:panel.downloads'), false, '', false) +
         '<div class="mbp-list">' + rows + '</div>' +
       '</div>';
   }
@@ -359,18 +419,18 @@ import { applyAppearance } from './appearance.js';
     if (kind === 'menu') {
       html = menuHTML(state.data);
     } else if (kind === 'history') {
-      html = listHTML('История', state.data.items || [], {
+      html = listHTML(t('browser:panel.history'), state.data.items || [], {
         kind: 'history',
         withSearch: true,
-        placeholder: 'Поиск по истории',
-        emptyText: 'История пуста'
+        placeholder: t('browser:panel.searchHistory'),
+        emptyText: t('browser:panel.historyEmpty')
       });
     } else if (kind === 'bookmarks') {
-      html = listHTML('Закладки', state.data.items || [], {
+      html = listHTML(t('browser:panel.bookmarks'), state.data.items || [], {
         kind: 'bookmarks',
         withSearch: true,
-        placeholder: 'Поиск по закладкам',
-        emptyText: 'Закладок пока нет'
+        placeholder: t('browser:panel.searchBookmarks'),
+        emptyText: t('browser:panel.bookmarksEmpty')
       });
     } else if (kind === 'downloads') {
       html = downloadsHTML(state.data.items || []);
@@ -487,7 +547,7 @@ import { applyAppearance } from './appearance.js';
         actionEl.dataset.confirm = '1';
         actionEl.classList.add('is-armed');
         const label = actionEl.querySelector('.mbp-row-label');
-        if (label) label.textContent = 'Точно очистить историю?';
+        if (label) label.textContent = t('browser:panel.confirmClearHistory');
         return;
       }
       api.action({ type: 'history-clear' });
@@ -539,6 +599,10 @@ import { applyAppearance } from './appearance.js';
       e.preventDefault();
       api.close();
     }
+  });
+
+  onLanguageChanged(function() {
+    render();
   });
 
   if (api) {

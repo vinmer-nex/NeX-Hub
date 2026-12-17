@@ -1,0 +1,57 @@
+[
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "📤 Сохранение начато...",
+    "reason": "Technical console log for export diagnostics; not user-facing UI and does not need translation."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "📊 Получено проектов:",
+    "reason": "Technical console log for export diagnostics; the count is developer output, never rendered."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "✅ Сохранение завершено",
+    "reason": "Technical console log after a successful export; not shown in the interface."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "Сохранение отменено пользователем",
+    "reason": "Technical console log when the save dialog is cancelled; the user already sees no toast for this path."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "showSaveFilePicker недоступен, используем фолбэк",
+    "reason": "Technical console warning about the browser save-picker fallback; developer output only."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "❌ Ошибка сохранения:",
+    "reason": "Technical console error for export diagnostics; the localized message is shown to the user separately via showToast."
+  },
+  {
+    "file": "client/js/utils/data-io.js",
+    "text": "Ошибки импорта:",
+    "reason": "Technical console error listing per-project import failures; the user sees a localized summary toast instead."
+  },
+  {
+    "file": "client/js/app.js",
+    "text": "Ошибка загрузки проектов:",
+    "reason": "Technical console.error when loading projects fails; it is developer diagnostics and not rendered in the interface (the user sees the localized error state)."
+  },
+  {
+    "file": "client/js/hotkeys.js",
+    "text": "л",
+    "reason": "Cyrillic key character in the Ctrl+K shortcut detection expression for Russian keyboard layout; a keyboard key code, not UI text."
+  },
+  {
+    "file": "client/js/hotkeys.js",
+    "text": "Л",
+    "reason": "Cyrillic key character in the Ctrl+K shortcut detection expression for Russian keyboard layout with Shift; a keyboard key code, not UI text."
+  },
+  {
+    "file": "electron/updater.js",
+    "text": "[updater] не удалось загрузить electron-updater:",
+    "reason": "Technical console.error for developer diagnostics when electron-updater cannot be loaded; the user-facing error is localized separately through state.error (native:updater.error.moduleUnavailable)."
+  }
+]

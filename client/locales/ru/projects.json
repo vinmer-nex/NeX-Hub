@@ -1,0 +1,258 @@
+{
+  "head.backToProjects": {
+    "message": "К проектам",
+    "description": "Кнопка возврата к общему списку проектов из корзины и архива."
+  },
+  "head.allProjects": {
+    "message": "Все проекты",
+    "description": "Кнопка возврата к общему списку проектов из просмотра папки."
+  },
+  "head.trashTitle": {
+    "message": "Корзина",
+    "description": "Заголовок режима списка проектов: удалённые проекты."
+  },
+  "head.trashSubtitle": {
+    "message": "Удалённые проекты",
+    "description": "Подзаголовок режима корзины под заголовком «Корзина»."
+  },
+  "head.archiveTitle": {
+    "message": "Архив",
+    "description": "Заголовок режима списка проектов: архивные проекты."
+  },
+  "head.archiveSubtitle": {
+    "message": "Проекты, убранные из работы",
+    "description": "Подзаголовок режима архива под заголовком «Архив»."
+  },
+  "folder.count": {
+    "message": "{count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}} в папке",
+    "description": "Подзаголовок просмотра папки. {count} — число видимых проектов в этой папке."
+  },
+  "folder.addProjects": {
+    "message": "Добавить проекты",
+    "description": "Кнопка добавления проектов в открытую папку."
+  },
+  "folder.actionsTitle": {
+    "message": "Действия с папкой",
+    "description": "Подсказка (title) кнопки-многоточия в шапке папки."
+  },
+  "folder.rename": {
+    "message": "Переименовать папку",
+    "description": "Пункт меню действий с открытой папкой."
+  },
+  "folder.delete": {
+    "message": "Удалить папку",
+    "description": "Пункт меню действий с открытой папкой."
+  },
+  "search.placeholder": {
+    "message": "Поиск проектов...",
+    "description": "Placeholder поиска в списке проектов."
+  },
+  "filters.favorite": {
+    "message": "Избранное",
+    "description": "Кнопка-фильтр списка проектов: только избранные."
+  },
+  "filters.clearStatus": {
+    "message": "Убрать фильтр статуса",
+    "description": "Подсказка (title) активного фильтра по статусу проекта."
+  },
+  "filters.clearPriority": {
+    "message": "Убрать фильтр приоритета",
+    "description": "Подсказка (title) активного фильтра по приоритету проекта."
+  },
+  "count.all": {
+    "message": "{count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}",
+    "description": "Счётчик проектов в правой части панели списка. {count} — число показанных проектов."
+  },
+  "count.inFolder": {
+    "message": "{count, number} в папке",
+    "description": "Счётчик проектов, когда открыта папка. {count} — число показанных проектов."
+  },
+  "count.inArchive": {
+    "message": "{count, number} в архиве",
+    "description": "Счётчик проектов в режиме архива. {count} — число показанных проектов."
+  },
+  "toolbar.saveTooltip": {
+    "message": "ЛКМ — сохранить | ПКМ — загрузить",
+    "description": "Подсказка кнопки сохранения списка проектов: левый клик экспортирует, правый импортирует."
+  },
+  "toolbar.lock": {
+    "message": "Заблокировать приложение",
+    "description": "Подсказка и aria-label кнопки блокировки приложения."
+  },
+  "tags.label": {
+    "message": "Теги:",
+    "description": "Подпись перед полосой тегов в списке проектов."
+  },
+  "tags.clear": {
+    "message": "Сбросить",
+    "description": "Чип сброса фильтра по тегу, рядом с ним стоит значок ✕."
+  },
+  "selection.selected": {
+    "message": "выбрано",
+    "description": "Подпись рядом с числом выбранных проектов в панели выделения."
+  },
+  "selection.selectAll": {
+    "message": "Выделить все",
+    "description": "Кнопка выделения всех проектов в списке."
+  },
+  "selection.deselectAll": {
+    "message": "Снять выделение",
+    "description": "Кнопка снятия выделения со всех проектов."
+  },
+  "selection.restore": {
+    "message": "Восстановить",
+    "description": "Кнопка восстановления выбранных проектов из корзины."
+  },
+  "selection.deleteForever": {
+    "message": "Удалить навсегда",
+    "description": "Кнопка безвозвратного удаления выбранных проектов."
+  },
+  "selection.unarchive": {
+    "message": "Вернуть из архива",
+    "description": "Кнопка возврата выбранных проектов из архива."
+  },
+  "selection.toTrash": {
+    "message": "В корзину",
+    "description": "Кнопка перемещения выбранных проектов в корзину."
+  },
+  "selection.toFolder": {
+    "message": "В папку",
+    "description": "Кнопка добавления выбранных проектов в папку."
+  },
+  "selection.changeStatus": {
+    "message": "Сменить статус…",
+    "description": "Первый пункт селектора массовой смены статуса проектов."
+  },
+  "selection.cancel": {
+    "message": "Отмена",
+    "description": "Кнопка выхода из режима выделения проектов."
+  },
+  "empty.trash": {
+    "message": "Корзина пуста",
+    "description": "Пустое состояние списка проектов в корзине."
+  },
+  "empty.notFound": {
+    "message": "Ничего не найдено",
+    "description": "Пустое состояние списка проектов, когда фильтры ничего не нашли."
+  },
+  "empty.archiveEmpty": {
+    "message": "В архиве пока пусто",
+    "description": "Пустое состояние архива без активных фильтров."
+  },
+  "empty.folderEmpty": {
+    "message": "В папке пока нет проектов",
+    "description": "Пустое состояние открытой папки без проектов."
+  },
+  "empty.resetFilters": {
+    "message": "Сбросить фильтры",
+    "description": "Кнопка сброса поиска и фильтров в пустом состоянии."
+  },
+  "empty.noProjects": {
+    "message": "Нет проектов",
+    "description": "Заголовок пустого состояния, когда проектов нет совсем."
+  },
+  "empty.noProjectsHint": {
+    "message": "Создайте первый проект или используйте шаблон",
+    "description": "Подсказка под заголовком пустого состояния списка проектов."
+  },
+  "empty.createProject": {
+    "message": "Создать проект",
+    "description": "Кнопка создания первого проекта в пустом состоянии."
+  },
+  "toast.statusChanged": {
+    "message": "Статус изменён: {count, number}",
+    "description": "Toast массовой смены статуса. {count} — число изменённых проектов."
+  },
+  "toast.unarchived": {
+    "message": "Возвращено из архива: {count, number}",
+    "description": "Toast массового возврата из архива. {count} — число проектов."
+  },
+  "toast.movedToTrash": {
+    "message": "Перемещено в корзину: {count, number}",
+    "description": "Toast массового перемещения в корзину. {count} — число проектов."
+  },
+  "toast.restored": {
+    "message": "Восстановлено: {count, number}",
+    "description": "Toast массового восстановления из корзины. {count} — число проектов."
+  },
+  "toast.deleted": {
+    "message": "Удалено: {count, number}",
+    "description": "Toast массового безвозвратного удаления. {count} — число проектов."
+  },
+  "toast.templateCreated": {
+    "message": "Проект создан из шаблона",
+    "description": "Toast после создания проекта из карточки шаблона."
+  },
+  "bulkTrash.prompt": {
+    "message": "Подтвердите перемещение проектов в корзину.",
+    "description": "Запрос пароля перед массовым перемещением проектов в корзину."
+  },
+  "bulkTrash.title": {
+    "message": "Удаление проектов",
+    "description": "Заголовок подтверждения массового перемещения проектов в корзину."
+  },
+  "bulkTrash.body": {
+    "message": "Переместить в корзину {count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}?",
+    "description": "Текст подтверждения массового перемещения в корзину. {count} — число выбранных проектов."
+  },
+  "bulkTrash.confirm": {
+    "message": "В корзину",
+    "description": "Кнопка подтверждения массового перемещения проектов в корзину."
+  },
+  "bulkDelete.prompt": {
+    "message": "Подтвердите безвозвратное удаление проектов.",
+    "description": "Запрос пароля перед массовым безвозвратным удалением проектов."
+  },
+  "bulkDelete.title": {
+    "message": "Удалить навсегда",
+    "description": "Заголовок подтверждения массового безвозвратного удаления проектов."
+  },
+  "bulkDelete.body": {
+    "message": "Удалить навсегда {count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}?",
+    "description": "Текст подтверждения безвозвратного удаления. {count} — число выбранных проектов."
+  },
+  "bulkDelete.warning": {
+    "message": "Это действие нельзя отменить.",
+    "description": "Предупреждение в подтверждении массового безвозвратного удаления."
+  },
+  "bulkDelete.confirm": {
+    "message": "Удалить навсегда",
+    "description": "Кнопка подтверждения массового безвозвратного удаления."
+  },
+  "card.pinned": {
+    "message": "Закреплён",
+    "description": "Подсказка (title) значка закреплённого проекта на карточке."
+  },
+  "card.noDescription": {
+    "message": "Нет описания",
+    "description": "Запасной текст карточки проекта, если описание не заполнено."
+  },
+  "card.archiveDate": {
+    "message": "Дата архивации",
+    "description": "Подсказка (title) бейджа с датой архивации проекта."
+  },
+  "card.created": {
+    "message": "Создан: {date}",
+    "description": "Подсказка карточки проекта с датой создания. {date} — уже отформатированная дата."
+  },
+  "sort.newest": {
+    "message": "Новые",
+    "description": "Подпись сортировки проектов по дате создания: сначала новые."
+  },
+  "sort.oldest": {
+    "message": "Старые",
+    "description": "Подпись сортировки проектов по дате создания: сначала старые."
+  },
+  "sort.name": {
+    "message": "По имени",
+    "description": "Подпись сортировки проектов по названию."
+  },
+  "sort.deadline": {
+    "message": "По дедлайну",
+    "description": "Подпись сортировки проектов по дедлайну."
+  },
+  "sort.default": {
+    "message": "Сортировка",
+    "description": "Подпись кнопки сортировки, если порядок не распознан."
+  }
+}

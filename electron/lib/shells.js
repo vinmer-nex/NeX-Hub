@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const backend = require('./backend-i18n');
 
 const isWin = process.platform === 'win32';
 const DEFAULT_SHELL = isWin ? 'cmd' : 'sh';
@@ -140,9 +141,7 @@ function buildInvocation(shellId, command) {
   const shell = getShell(wanted);
 
   if (!shell || !shell.available) {
-    const err = new Error('Оболочка «' + wanted + '» не найдена. Выберите другую в настройках.');
-    err.code = 'SHELL_MISSING';
-    throw err;
+    throw backend.backendError('SHELL_NOT_FOUND_SCRIPT', { shell: wanted });
   }
 
   let args;
@@ -172,9 +171,7 @@ function buildTerminalInvocation(shellId) {
   const shell = getShell(wanted);
 
   if (!shell || !shell.available) {
-    const err = new Error('Оболочка «' + wanted + '» не найдена. Выберите другую в настройках.');
-    err.code = 'SHELL_MISSING';
-    throw err;
+    throw backend.backendError('SHELL_NOT_FOUND_SCRIPT', { shell: wanted });
   }
 
   let args;

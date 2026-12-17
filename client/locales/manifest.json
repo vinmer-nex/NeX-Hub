@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "sourceLocale": "ru",
+  "fallbackLocale": "ru",
+  "locales": [
+    {
+      "code": "ru",
+      "nativeName": "Русский",
+      "dir": "ltr"
+    },
+    {
+      "code": "en",
+      "nativeName": "English",
+      "dir": "ltr"
+    }
+  ],
+  "namespaces": [
+    "system",
+    "terms",
+    "builtins",
+    "common",
+    "widgets",
+    "auth",
+    "shell",
+    "dashboard",
+    "calendar",
+    "projects",
+    "project-forms",
+    "project-detail",
+    "kanban",
+    "mindmap",
+    "git",
+    "scripts",
+    "settings",
+    "quick-capture",
+    "browser",
+    "errors",
+    "errors-projects",
+    "errors-git",
+    "errors-scripts",
+    "errors-browser",
+    "errors-ui",
+    "notifications-ui",
+    "events",
+    "events-projects",
+    "events-git",
+    "events-scripts",
+    "events-browser",
+    "native"
+  ]
+}

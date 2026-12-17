@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const backend = require('./lib/backend-i18n');
 
 function createRouter() {
   const routes = [];
@@ -122,7 +123,7 @@ async function dispatch(mounts, method, fullUrl, ctx) {
   }
 
   if (!mount || !mount.router) {
-    return { status: 404, body: { error: 'Не найдено' } };
+    return { status: 404, body: backend.errorResponse('NOT_FOUND') };
   }
 
   const routes = mount.router._routes || [];
@@ -143,11 +144,11 @@ async function dispatch(mounts, method, fullUrl, ctx) {
   } catch (e) {
     // decodeURIComponent бросает URIError на некорректном %-кодировании.
     // Это ошибка клиента, а не сервера — отвечаем 400.
-    return { status: 400, body: { error: 'Некорректный URL' } };
+    return { status: 400, body: backend.errorResponse('INVALID_URL') };
   }
 
   if (!found) {
-    return { status: 404, body: { error: 'Не найдено' } };
+    return { status: 404, body: backend.errorResponse('NOT_FOUND') };
   }
 
   const req = {
@@ -172,8 +173,8 @@ async function dispatch(mounts, method, fullUrl, ctx) {
     await found.route.handler(req, res);
     return await finalize(res);
   } catch (e) {
-    console.error('dispatch error:', e);
-    return { status: 500, body: { error: 'Ошибка сервера' } };
+    if (backend.getStatusCode(e) >= 500) console.error('dispatch error:', e);
+    return { status: backend.getStatusCode(e), body: backend.toErrorBody(e) };
   }
 }
 

@@ -1,0 +1,272 @@
+{
+  "tabs.label": {
+    "message": "Tabs"
+  },
+  "tabs.new": {
+    "message": "New tab"
+  },
+  "tabs.newTitle": {
+    "message": "New tab (Ctrl+T)"
+  },
+  "tabs.close": {
+    "message": "Close tab"
+  },
+  "tabs.closeTitle": {
+    "message": "Close tab (Ctrl+W)"
+  },
+  "window.tabTitle": {
+    "message": "{title} — NeX Browser"
+  },
+  "toolbar.back": {
+    "message": "Back"
+  },
+  "toolbar.backTitle": {
+    "message": "Back (Alt+←)"
+  },
+  "toolbar.forward": {
+    "message": "Forward"
+  },
+  "toolbar.forwardTitle": {
+    "message": "Forward (Alt+→)"
+  },
+  "toolbar.reload": {
+    "message": "Reload"
+  },
+  "toolbar.reloadTitle": {
+    "message": "Reload (Ctrl+R)"
+  },
+  "toolbar.stop": {
+    "message": "Stop loading"
+  },
+  "address.placeholder": {
+    "message": "Enter an address or search query"
+  },
+  "address.label": {
+    "message": "Address bar"
+  },
+  "toolbar.bookmarkAdd": {
+    "message": "Add to bookmarks"
+  },
+  "toolbar.bookmarkAddTitle": {
+    "message": "Add to bookmarks (Ctrl+D)"
+  },
+  "toolbar.bookmarkRemove": {
+    "message": "Remove from bookmarks"
+  },
+  "toolbar.bookmarkRemoveTitle": {
+    "message": "Remove from bookmarks (Ctrl+D)"
+  },
+  "toolbar.downloads": {
+    "message": "Downloads"
+  },
+  "toolbar.downloadsActive": {
+    "message": "Downloads: {count, plural, one {# active} other {# active}}"
+  },
+  "toolbar.menu": {
+    "message": "Menu"
+  },
+  "toolbar.devTools": {
+    "message": "Developer tools"
+  },
+  "toolbar.devToolsTitle": {
+    "message": "Developer tools (F12)"
+  },
+  "actions.openInTarget": {
+    "message": "Open in {target}"
+  },
+  "actions.openInSystemBrowser": {
+    "message": "Open in the system browser"
+  },
+  "actions.openInBrowser": {
+    "message": "Open in the browser"
+  },
+  "newtab.placeholder": {
+    "message": "Search the web or enter a site address"
+  },
+  "newtab.label": {
+    "message": "Web search"
+  },
+  "newtab.hint": {
+    "message": "Search query, site address, or file path"
+  },
+  "security.searchOrAddress": {
+    "message": "Web search or site address"
+  },
+  "security.certInvalid": {
+    "message": "Site certificate is invalid"
+  },
+  "security.secure": {
+    "message": "Secure connection (HTTPS)"
+  },
+  "security.insecure": {
+    "message": "Connection is not secure (HTTP)"
+  },
+  "security.local": {
+    "message": "Local file"
+  },
+  "error.certMessage": {
+    "message": "The connection to {host} is not secure. The site may be impersonating another. Don’t enter passwords or card details here."
+  },
+  "error.proceedAnyway": {
+    "message": "Proceed anyway"
+  },
+  "error.copyUrl": {
+    "message": "Copy address"
+  },
+  "error.crashedTitle": {
+    "message": "Page stopped responding"
+  },
+  "error.crashedMessage": {
+    "message": "The page process terminated. You can reload the tab — other tabs are unaffected."
+  },
+  "error.reload": {
+    "message": "Reload"
+  },
+  "error.loadFailed": {
+    "message": "Couldn’t load page"
+  },
+  "error.checkNetwork": {
+    "message": "Check the address and your network connection."
+  },
+  "error.retry": {
+    "message": "Retry"
+  },
+  "error.back": {
+    "message": "Back"
+  },
+  "error.technicalDetails": {
+    "message": "Technical details"
+  },
+  "toast.bookmarkAdded": {
+    "message": "Added to bookmarks"
+  },
+  "toast.bookmarkRemoved": {
+    "message": "Removed from bookmarks"
+  },
+  "panel.back": {
+    "message": "Back"
+  },
+  "panel.close": {
+    "message": "Close"
+  },
+  "panel.history": {
+    "message": "History"
+  },
+  "panel.bookmarks": {
+    "message": "Bookmarks"
+  },
+  "panel.downloads": {
+    "message": "Downloads"
+  },
+  "panel.searchEngine": {
+    "message": "Search in address bar"
+  },
+  "panel.copyPageUrl": {
+    "message": "Copy page address"
+  },
+  "panel.clearHistory": {
+    "message": "Clear history"
+  },
+  "panel.confirmClearHistory": {
+    "message": "Really clear history?"
+  },
+  "panel.kind.tab": {
+    "message": "Tab"
+  },
+  "panel.kind.bookmark": {
+    "message": "Bookmark"
+  },
+  "panel.kind.search": {
+    "message": "Search"
+  },
+  "panel.kind.url": {
+    "message": "Address"
+  },
+  "panel.kind.history": {
+    "message": "History"
+  },
+  "panel.historyEmpty": {
+    "message": "History is empty"
+  },
+  "panel.bookmarksEmpty": {
+    "message": "No bookmarks yet"
+  },
+  "panel.downloadsEmpty": {
+    "message": "No downloads yet"
+  },
+  "panel.searchHistory": {
+    "message": "Search history"
+  },
+  "panel.searchBookmarks": {
+    "message": "Search bookmarks"
+  },
+  "panel.search": {
+    "message": "Search"
+  },
+  "panel.removeHistory": {
+    "message": "Remove from history"
+  },
+  "panel.removeBookmark": {
+    "message": "Remove bookmark"
+  },
+  "panel.today": {
+    "message": "Today, {time}"
+  },
+  "panel.yesterday": {
+    "message": "Yesterday, {time}"
+  },
+  "downloads.sizeBytes": {
+    "message": "{value} B"
+  },
+  "downloads.sizeKb": {
+    "message": "{value} KB"
+  },
+  "downloads.sizeMb": {
+    "message": "{value} MB"
+  },
+  "downloads.sizeGb": {
+    "message": "{value} GB"
+  },
+  "downloads.paused": {
+    "message": "Paused"
+  },
+  "downloads.progress": {
+    "message": "{received} of {total}"
+  },
+  "downloads.progressSpeed": {
+    "message": "{received} of {total} · {speed}/s"
+  },
+  "downloads.receivedSpeed": {
+    "message": "{received} · {speed}/s"
+  },
+  "downloads.completed": {
+    "message": "Done · {size}"
+  },
+  "downloads.cancelled": {
+    "message": "Canceled"
+  },
+  "downloads.interrupted": {
+    "message": "Interrupted"
+  },
+  "downloads.resume": {
+    "message": "Resume"
+  },
+  "downloads.pause": {
+    "message": "Pause"
+  },
+  "downloads.cancel": {
+    "message": "Cancel"
+  },
+  "downloads.open": {
+    "message": "Open"
+  },
+  "downloads.showInFolder": {
+    "message": "Show in folder"
+  },
+  "preview.newTab": {
+    "message": "New tab"
+  },
+  "preview.startPage": {
+    "message": "Start page"
+  }
+}

@@ -1,0 +1,370 @@
+{
+  "greeting.night": {
+    "message": "Доброй ночи",
+    "description": "Приветствие в шапке дашборда с 00:00 до 06:00."
+  },
+  "greeting.morning": {
+    "message": "Доброе утро",
+    "description": "Приветствие в шапке дашборда с 06:00 до 12:00."
+  },
+  "greeting.day": {
+    "message": "Добрый день",
+    "description": "Приветствие в шапке дашборда с 12:00 до 18:00."
+  },
+  "greeting.evening": {
+    "message": "Добрый вечер",
+    "description": "Приветствие в шапке дашборда с 18:00 до 24:00."
+  },
+  "greetingLine": {
+    "message": "{greeting}, {username} · {date}",
+    "description": "Строка под заголовком дашборда. {greeting} — приветствие по времени суток, {username} — имя пользователя, {date} — сегодняшняя дата в формате локали."
+  },
+  "userFallback": {
+    "message": "пользователь",
+    "description": "Запасное имя пользователя в приветствии дашборда, если имя не загружено. Строчная буква, так как идёт после запятой."
+  },
+  "page.back": {
+    "message": "К проектам",
+    "description": "Кнопка возврата из дашборда к списку проектов."
+  },
+  "page.title": {
+    "message": "Дашборд",
+    "description": "Заголовок экрана дашборда."
+  },
+  "page.refresh": {
+    "message": "Обновить",
+    "description": "Кнопка перезагрузки данных дашборда."
+  },
+  "status.active": {
+    "message": "В работе",
+    "description": "Подпись статуса проекта active на дашборде (легенда и метаданные дедлайнов)."
+  },
+  "status.paused": {
+    "message": "На паузе",
+    "description": "Подпись статуса проекта paused на дашборде (легенда и метаданные дедлайнов)."
+  },
+  "status.done": {
+    "message": "Завершён",
+    "description": "Подпись статуса проекта done на дашборде (легенда и метаданные дедлайнов)."
+  },
+  "status.archive": {
+    "message": "Архив",
+    "description": "Подпись статуса проекта archive на дашборде (легенда и метаданные дедлайнов)."
+  },
+  "empty.title": {
+    "message": "Пока нет проектов",
+    "description": "Заголовок пустого состояния дашборда, когда проектов ещё нет."
+  },
+  "empty.subtitle": {
+    "message": "Создайте первый проект, чтобы увидеть статистику, дедлайны и активность.",
+    "description": "Пояснение пустого состояния дашборда."
+  },
+  "actions.createProject": {
+    "message": "Создать проект",
+    "description": "Кнопка создания проекта в пустых состояниях и блоке быстрых действий дашборда."
+  },
+  "empty.allArchived.title": {
+    "message": "Все проекты в архиве",
+    "description": "Заголовок пустого состояния дашборда, когда все проекты отправлены в архив."
+  },
+  "empty.allArchived.subtitle": {
+    "message": "В работе нет проектов. Загляните в архив или создайте новый проект.",
+    "description": "Пояснение состояния «все проекты в архиве» на дашборде."
+  },
+  "empty.allArchived.openArchive": {
+    "message": "Открыть архив",
+    "description": "Кнопка перехода в архив из пустого состояния дашборда."
+  },
+  "stats.projectsTitle": {
+    "message": "Проекты",
+    "description": "Заголовок KPI-карточки с количеством проектов на дашборде."
+  },
+  "stats.tasksTitle": {
+    "message": "Задачи",
+    "description": "Заголовок KPI-карточки выполнения задач на дашборде."
+  },
+  "stats.filesTitle": {
+    "message": "Фото и файлы",
+    "description": "Заголовок KPI-карточки фото и файлов на дашборде."
+  },
+  "stats.overdueTitle": {
+    "message": "Просрочено",
+    "description": "Заголовок KPI-карточки просроченных проектов на дашборде."
+  },
+  "stats.projectsSummary": {
+    "message": "{active} в работе · {done} завершено · {overdue} просрочено",
+    "description": "Подпись карточки «Проекты» на дашборде. {active}, {done}, {overdue} — уже отформатированные числа проектов."
+  },
+  "stats.tasksPercent": {
+    "message": "{percent} выполнено",
+    "description": "Подпись карточки задач на дашборде. {percent} — процент выполненных задач, уже отформатированный как процент."
+  },
+  "stats.noData": {
+    "message": "нет данных",
+    "description": "Заглушка подписи карточки на дашборде, если статистика не загрузилась."
+  },
+  "stats.filesSummary": {
+    "message": "{photos, number} фото · {files, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}",
+    "description": "Подпись карточки «Фото и файлы» и легенды хранилища. {photos} — количество фото, {files} — количество файлов; фото не склоняется."
+  },
+  "stats.storageTitle": {
+    "message": "Хранилище",
+    "description": "Заголовок карточки занятого места в хранилище на дашборде."
+  },
+  "stats.storageHint": {
+    "message": "Файлы и фото пока не загружены.",
+    "description": "Подсказка в карточке хранилища, когда файлов и фото ещё нет."
+  },
+  "storage.photos": {
+    "message": "Фото",
+    "description": "Подпись сегмента фото в легенде полосы хранилища."
+  },
+  "storage.files": {
+    "message": "Файлы",
+    "description": "Подпись сегмента файлов в легенде полосы хранилища."
+  },
+  "storage.bytes": {
+    "message": "{size} Б",
+    "description": "Размер хранилища в байтах на дашборде. {size} — уже отформатированное число."
+  },
+  "storage.kb": {
+    "message": "{size} КБ",
+    "description": "Размер хранилища в килобайтах на дашборде. {size} — уже отформатированное число."
+  },
+  "storage.mb": {
+    "message": "{size} МБ",
+    "description": "Размер хранилища в мегабайтах на дашборде. {size} — уже отформатированное число."
+  },
+  "storage.gb": {
+    "message": "{size} ГБ",
+    "description": "Размер хранилища в гигабайтах на дашборде. {size} — уже отформатированное число."
+  },
+  "stats.overdueAttention": {
+    "message": "требует внимания · клик — к списку",
+    "description": "Подпись карточки «Просрочено», когда есть просроченные проекты; клик открывает список."
+  },
+  "stats.overdueCalm": {
+    "message": "всё под контролем",
+    "description": "Подпись карточки «Просрочено», когда просроченных проектов нет."
+  },
+  "stats.byStatus": {
+    "message": "Проекты по статусам",
+    "description": "Заголовок блока с кольцевой диаграммой распределения проектов по статусам."
+  },
+  "stats.priorities": {
+    "message": "Приоритеты",
+    "description": "Заголовок блока распределения проектов по приоритетам на дашборде."
+  },
+  "stats.priorityFilterHint": {
+    "message": "Клик — фильтр проектов по приоритету",
+    "description": "Подсказка под чипами приоритетов на дашборде."
+  },
+  "legend.showStatus": {
+    "message": "Показать «{status}»",
+    "description": "Подсказка строки легенды статусов на дашборде. {status} — локализованное название статуса."
+  },
+  "priorityFilter.show": {
+    "message": "Показать проекты с приоритетом {priority}",
+    "description": "Подсказка чипа приоритета на дашборде. {priority} — код вида P0, P1 и т. д."
+  },
+  "donut.projects": {
+    "message": "{count, plural, one {проект} few {проекта} many {проектов} other {проекта}}",
+    "description": "Подпись под числом в центре кольцевой диаграммы дашборда. {count} — общее число проектов."
+  },
+  "quick.title": {
+    "message": "Быстрые действия",
+    "description": "Заголовок блока быстрых действий на дашборде."
+  },
+  "quick.openKanban": {
+    "message": "Открыть Kanban",
+    "description": "Кнопка быстрого перехода на Kanban-доску с дашборда; Kanban — фирменное название."
+  },
+  "quick.openCalendar": {
+    "message": "Открыть календарь",
+    "description": "Кнопка быстрого перехода в календарь с дашборда."
+  },
+  "deadlines.title": {
+    "message": "Дедлайны и вехи",
+    "description": "Заголовок блока ближайших дедлайнов и вех на дашборде."
+  },
+  "deadlines.empty": {
+    "message": "Ближайших дедлайнов на 2 недели нет.",
+    "description": "Пустое состояние блока дедлайнов и вех на дашборде."
+  },
+  "deadlines.deadline": {
+    "message": "дедлайн",
+    "description": "Подпись типа события дедлайна в строке дедлайнов/вех. Строчная буква, так как стоит после названия проекта."
+  },
+  "deadlines.milestone": {
+    "message": "веха",
+    "description": "Запасная подпись вехи без названия в строке дедлайнов/вех. Строчная буква."
+  },
+  "deadlines.overdueBy": {
+    "message": "просрочено на {days, plural, one {# день} few {# дня} many {# дней} other {# дня}}",
+    "description": "Срок события в строке дедлайнов, если он уже прошёл. {days} — число прошедших дней."
+  },
+  "deadlines.today": {
+    "message": "сегодня",
+    "description": "Срок события в строке дедлайнов, если он наступает сегодня."
+  },
+  "deadlines.tomorrow": {
+    "message": "завтра",
+    "description": "Срок события в строке дедлайнов, если он наступает завтра."
+  },
+  "deadlines.inDays": {
+    "message": "через {days, plural, one {# день} few {# дня} many {# дней} other {# дня}}",
+    "description": "Срок события в строке дедлайнов, если он в будущем. {days} — число дней до срока."
+  },
+  "months.title": {
+    "message": "Создано проектов",
+    "description": "Заголовок столбчатой диаграммы созданных проектов по месяцам на дашборде."
+  },
+  "months.hint": {
+    "message": "За последние 6 месяцев",
+    "description": "Подпись под диаграммой созданных проектов."
+  },
+  "months.barTitle": {
+    "message": "{month}: {count}",
+    "description": "Подсказка столбца диаграммы созданных проектов. {month} — локализованное сокращение месяца, {count} — количество проектов."
+  },
+  "activity.title": {
+    "message": "Последняя активность",
+    "description": "Заголовок ленты последней активности на дашборде."
+  },
+  "activity.empty": {
+    "message": "Активность появится здесь по мере работы над проектами.",
+    "description": "Пустое состояние ленты активности на дашборде."
+  },
+  "activity.noProject": {
+    "message": "Без проекта",
+    "description": "Подпись записи активности, у которой нет связанного проекта."
+  },
+  "activity.unknownType": {
+    "message": "событие",
+    "description": "Запасная подпись типа записи активности, если тип неизвестен и сервер не передал его код."
+  },
+  "activity.type.created": {
+    "message": "создан проект",
+    "description": "Тип записи активности created: проект создан."
+  },
+  "activity.type.edited": {
+    "message": "изменён проект",
+    "description": "Тип записи активности edited: проект отредактирован."
+  },
+  "activity.type.folder_set": {
+    "message": "выбрана папка",
+    "description": "Тип записи активности folder_set: выбрана папка проекта."
+  },
+  "activity.type.trashed": {
+    "message": "перемещён в корзину",
+    "description": "Тип записи активности trashed: проект перемещён в корзину."
+  },
+  "activity.type.restored": {
+    "message": "восстановлен из корзины",
+    "description": "Тип записи активности restored: проект восстановлен из корзины."
+  },
+  "activity.type.archived": {
+    "message": "перемещён в архив",
+    "description": "Тип записи активности archived: проект перемещён в архив."
+  },
+  "activity.type.unarchived": {
+    "message": "возвращён из архива",
+    "description": "Тип записи активности unarchived: проект возвращён из архива."
+  },
+  "activity.type.deleted_permanent": {
+    "message": "удалён навсегда",
+    "description": "Тип записи активности deleted_permanent: проект удалён безвозвратно."
+  },
+  "activity.type.note_add": {
+    "message": "добавлена заметка",
+    "description": "Тип записи активности note_add: добавлена заметка проекта."
+  },
+  "activity.type.note_edit": {
+    "message": "изменена заметка",
+    "description": "Тип записи активности note_edit: заметка проекта изменена."
+  },
+  "activity.type.note_delete": {
+    "message": "удалена заметка",
+    "description": "Тип записи активности note_delete: заметка проекта удалена."
+  },
+  "activity.type.version_add": {
+    "message": "добавлена версия",
+    "description": "Тип записи активности version_add: добавлена версия проекта."
+  },
+  "activity.type.checklist_add": {
+    "message": "добавлена задача",
+    "description": "Тип записи активности checklist_add: добавлена задача чек-листа."
+  },
+  "activity.type.checklist_toggle": {
+    "message": "изменена задача",
+    "description": "Тип записи активности checklist_toggle: задача чек-листа отмечена или снята."
+  },
+  "activity.type.checklist_delete": {
+    "message": "удалена задача",
+    "description": "Тип записи активности checklist_delete: задача чек-листа удалена."
+  },
+  "activity.type.category_add": {
+    "message": "создана папка задач",
+    "description": "Тип записи активности category_add: создана папка задач проекта."
+  },
+  "activity.type.category_edit": {
+    "message": "изменена папка задач",
+    "description": "Тип записи активности category_edit: папка задач проекта изменена."
+  },
+  "activity.type.category_delete": {
+    "message": "удалена папка задач",
+    "description": "Тип записи активности category_delete: папка задач проекта удалена."
+  },
+  "activity.type.milestone_add": {
+    "message": "добавлена веха",
+    "description": "Тип записи активности milestone_add: добавлена веха проекта."
+  },
+  "activity.type.comment_add": {
+    "message": "добавлен комментарий",
+    "description": "Тип записи активности comment_add: добавлен комментарий к проекту."
+  },
+  "activity.type.photos_add": {
+    "message": "загружены фото",
+    "description": "Тип записи активности photos_add: загружены фотографии проекта."
+  },
+  "activity.type.photo_delete": {
+    "message": "удалено фото",
+    "description": "Тип записи активности photo_delete: фотография проекта удалена."
+  },
+  "activity.type.files_add": {
+    "message": "загружены файлы",
+    "description": "Тип записи активности files_add: загружены файлы проекта."
+  },
+  "activity.type.file_delete": {
+    "message": "удалён файл",
+    "description": "Тип записи активности file_delete: файл проекта удалён."
+  },
+  "activity.type.script_add": {
+    "message": "добавлен скрипт",
+    "description": "Тип записи активности script_add: добавлен скрипт проекта."
+  },
+  "activity.type.script_edit": {
+    "message": "изменён скрипт",
+    "description": "Тип записи активности script_edit: скрипт проекта изменён."
+  },
+  "activity.type.script_delete": {
+    "message": "удалён скрипт",
+    "description": "Тип записи активности script_delete: скрипт проекта удалён."
+  },
+  "activity.type.script_run": {
+    "message": "запущен скрипт",
+    "description": "Тип записи активности script_run: скрипт проекта запущен."
+  },
+  "activity.type.script_stop": {
+    "message": "остановлен скрипт",
+    "description": "Тип записи активности script_stop: скрипт проекта остановлен."
+  },
+  "activity.type.script_autostart": {
+    "message": "автостарт скрипта",
+    "description": "Тип записи активности script_autostart: скрипт проекта запущен автоматически."
+  },
+  "activity.type.import": {
+    "message": "импорт проектов",
+    "description": "Тип записи активности import: выполнен импорт проектов из файла."
+  }
+}

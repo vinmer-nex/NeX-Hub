@@ -1,6 +1,8 @@
 // Общее меню выбора редактора: используется в карточке проекта и в меню Git.
 import api from '../api.js';
 import { svgIcon, escapeHTML, showToast } from './dom.js';
+import { t } from '../i18n/runtime.mjs';
+import { getErrorMessage } from './errors.mjs';
 
 var editorsCache = null;
 var menuEl = null;
@@ -41,7 +43,7 @@ export async function showEditorMenu(anchor, projectId, relPath, options) {
 
   var menu = document.createElement('div');
   menu.className = 'editor-menu';
-  menu.innerHTML = '<div class="editor-menu-empty">Загрузка…</div>';
+  menu.innerHTML = '<div class="editor-menu-empty">' + escapeHTML(t('common:loading')) + '</div>';
   document.body.appendChild(menu);
   menuEl = menu;
 
@@ -119,7 +121,7 @@ export async function showEditorMenu(anchor, projectId, relPath, options) {
     if (!menuEl) return;
     var renderList = function(editors) {
       if (!editors.length) {
-        menu.innerHTML = '<div class="editor-menu-empty">Редакторы не найдены</div>';
+        menu.innerHTML = '<div class="editor-menu-empty">' + escapeHTML(t('common:editorMenu.notFound')) + '</div>';
         return;
       }
       menu.innerHTML = editors.map(function(ed) {
@@ -129,7 +131,7 @@ export async function showEditorMenu(anchor, projectId, relPath, options) {
       }).join('') +
         '<div class="editor-menu-sep"></div>' +
         '<button type="button" class="editor-menu-item editor-menu-refresh">' +
-          svgIcon('refresh', 'sm') + '<span class="editor-menu-name">Обновить список</span>' +
+          svgIcon('refresh', 'sm') + '<span class="editor-menu-name">' + escapeHTML(t('common:editorMenu.refresh')) + '</span>' +
         '</button>';
       menu.querySelectorAll('.editor-menu-item[data-cmd]').forEach(function(item) {
         item.addEventListener('click', async function() {
@@ -138,27 +140,27 @@ export async function showEditorMenu(anchor, projectId, relPath, options) {
           if (typeof options.onPick === 'function') options.onPick();
           try {
             var r = await api.openPath(projectId, relPath || '', 'editor', picked);
-            showToast(r.message || 'Открыто');
-          } catch (err) { showToast(err.message || 'Ошибка', true); }
+            showToast(r.message || t('common:editorMenu.opened'));
+          } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
         });
       });
       var rf = menu.querySelector('.editor-menu-refresh');
       if (rf) rf.addEventListener('click', async function() {
         editorsCache = null;
-        menu.innerHTML = '<div class="editor-menu-empty">Поиск редакторов…</div>';
+        menu.innerHTML = '<div class="editor-menu-empty">' + escapeHTML(t('common:editorMenu.searching')) + '</div>';
         try {
           var d = await api.getEditors(true);
           editorsCache = d;
           if (menuEl === menu) { renderList((d && d.editors) || []); place(); requestAnimationFrame(place); }
         } catch (e) {
-          if (menuEl === menu) menu.innerHTML = '<div class="editor-menu-empty">Ошибка</div>';
+          if (menuEl === menu) menu.innerHTML = '<div class="editor-menu-empty">' + escapeHTML(t('common:actions.error')) + '</div>';
         }
       });
     };
 
     renderList((data && data.editors) || []);
   } catch (err) {
-    if (menuEl) menu.innerHTML = '<div class="editor-menu-empty">Не удалось получить список редакторов</div>';
+    if (menuEl) menu.innerHTML = '<div class="editor-menu-empty">' + escapeHTML(t('common:editorMenu.loadFailed')) + '</div>';
   }
 
   place();

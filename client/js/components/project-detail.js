@@ -1,8 +1,9 @@
 import store from '../store.js';
 import api from '../api.js';
 import CONFIG from '../config.js';
-import { svgIcon, escapeHTML, formatDate, showToast, projectAvatar } from '../utils/dom.js';
+import { svgIcon, escapeHTML, formatDate, formatFileSize, showToast, projectAvatar } from '../utils/dom.js';
 import { highlightText, renderMarkdown, clearSearchHighlights, highlightSearchInElement } from '../utils/format.js';
+import { t, format, onLanguageChanged, has } from '../i18n/runtime.mjs';
 import { openExternalLink } from '../utils/links.js';
 import { showEditorMenu } from '../utils/editor-menu.js';
 import { highlightCode } from '../utils/highlight.js';
@@ -14,6 +15,7 @@ import { renderScriptsTab, bindScriptsTab, maybeAutostart } from './scripts.js';
 import { renderGitTab, bindGitTab } from './git-tab.js';
 import { PROJECT_TABS, getVisibleProjectTabs } from '../appearance.js';
 import { isProjectPinned, isProjectFavorite, isFolderView, setProjectPinned, setProjectFavorite } from '../utils/pins.js';
+import { getErrorMessage, isFolderMissingError } from '../utils/errors.mjs';
 
 let currentProjectData = null;
 export function clearDetailCache() {
@@ -123,6 +125,70 @@ function tagColor(label) {
   return TAG_COLORS[h % TAG_COLORS.length];
 }
 
+// Стабильные значения → ключи каталога. Подписи вкладок в appearance.js пока
+// содержат русский текст для ещё не мигрированных экранов, поэтому карточка
+// проекта берёт свои подписи из `project-detail`.
+const STATUS_KEYS = {
+  active: 'common:status.active',
+  paused: 'common:status.paused',
+  done: 'common:status.done',
+  archive: 'common:status.archive'
+};
+
+const TAB_LABEL_KEYS = {
+  notes: 'project-detail:tab.notes',
+  checklist: 'project-detail:tab.checklist',
+  milestones: 'project-detail:tab.milestones',
+  versions: 'project-detail:tab.versions',
+  photos: 'project-detail:tab.photos',
+  comments: 'project-detail:tab.comments',
+  activity: 'project-detail:tab.activity',
+  files: 'project-detail:tab.files',
+  scripts: 'project-detail:tab.scripts'
+};
+
+const TAB_SHORT_KEYS = {
+  comments: 'project-detail:tab.commentsShort'
+};
+
+function statusLabel(status) {
+  const key = STATUS_KEYS[status];
+  return key ? t(key) : (status || '');
+}
+
+function tabLabel(tab) {
+  const short = TAB_SHORT_KEYS[tab.id] ? t(TAB_SHORT_KEYS[tab.id]) : '';
+  if (short) return short;
+  const key = TAB_LABEL_KEYS[tab.id];
+  return key ? t(key) : (tab.short || tab.label);
+}
+
+// Всплывающие поверхности (просмотрщик фото, предпросмотр вложений, меню) живут
+// вне #app и не попадают в общую перерисовку. После смены языка они остались бы
+// на старом языке, поэтому закрываем их.
+onLanguageChanged(function () {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.photo-viewer, #attachPreviewOverlay, .context-menu').forEach(function (node) {
+    node.remove();
+  });
+  if (fileTreeState && fileTreeState.projectId) {
+    fileTreeState.rowsDirty = true;
+    fileTreeState.renderedFirst = -1;
+    fileTreeState.renderedLast = -1;
+    try { fileTreeRender(fileTreeState.projectId); } catch (e) { /* ignore */ }
+  }
+});
+
+function fileTreeErrorText(err) {
+  if (!err) return t('common:actions.error');
+  if (typeof err === 'string') {
+    if (err === 'folder_missing') return t('project-detail:files.folderUnavailable');
+    return err;
+  }
+  if (isFolderMissingError(err)) return t('project-detail:files.folderUnavailable');
+  return getErrorMessage(err, t, t('common:actions.error'));
+}
+
 export async function renderProjectDetail() {
   if (!store.currentProjectId) {
     store.currentView = 'list';
@@ -142,7 +208,7 @@ export async function renderProjectDetail() {
       const data = await api.getProject(store.currentProjectId);
       currentProjectData = data.project;
     } catch (err) {
-      showToast('Проект не найден', true);
+      showToast(t('project-detail:toast.projectNotFound'), true);
       store.currentView = 'list';
       const { render } = await import('../app.js');
       render();
@@ -185,7 +251,7 @@ export async function renderProjectDetail() {
   const tabsHTML = PROJECT_TABS
     .filter(function(tab) { return visibleTabs.indexOf(tab.id) !== -1; })
     .map(function(tab) {
-      return `<button class="detail-tab ${store.currentDetailTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">${svgIcon(tab.icon, 'sm')} ${tab.short || tab.label}</button>`;
+      return `<button class="detail-tab ${store.currentDetailTab === tab.id ? 'active' : ''}" data-tab="${tab.id}">${svgIcon(tab.icon, 'sm')} ${escapeHTML(tabLabel(tab))}</button>`;
     })
     .join('\n      ');
 
@@ -197,7 +263,7 @@ export async function renderProjectDetail() {
 
   let html = `
     <button class="detail-back" id="btnGoBack">
-      ${svgIcon('chevron-left', 'sm')} Все проекты
+      ${svgIcon('chevron-left', 'sm')} ${escapeHTML(t('project-detail:header.back'))}
     </button>
     
     <div class="detail-header">
@@ -205,36 +271,40 @@ export async function renderProjectDetail() {
         ${projectAvatar(proj)}
       </div>
       <div class="detail-info">
-        <h1>${escapeHTML(proj.name) || 'Без названия'}</h1>
-        <div class="detail-desc">${escapeHTML(proj.description || 'Нет описания')}</div>
+        <h1>${escapeHTML(proj.name) || escapeHTML(t('common:untitled'))}</h1>
+        <div class="detail-desc">${escapeHTML(proj.description || t('project-detail:header.noDescription'))}</div>
         <div class="detail-meta-row">
-          <span class="badge badge-default">${CONFIG.STATUS_LABELS[proj.status] || proj.status}</span>
+          <span class="badge badge-default">${escapeHTML(statusLabel(proj.status))}</span>
           ${proj.priority ? `<span class="priority-badge priority-${proj.priority}">${proj.priority.toUpperCase()}</span>` : ''}
-          ${favorite ? `<span class="badge" style="background:var(--yellow-light);color:var(--yellow)">${svgIcon('star-filled', 'sm')} Избранное</span>` : ''}
-          ${pinned ? `<span class="badge badge-accent">${svgIcon('pin-filled', 'sm')} Закреплён${inFolder ? ' в папке' : ''}</span>` : ''}
-          ${proj.deadline ? `<span class="badge ${over ? 'badge-danger' : 'badge-accent'}">${svgIcon('clock', 'sm')} ${formatDate(proj.deadline)}</span>` : ''}
-          ${proj.start_date ? `<span class="badge badge-default">Старт: ${formatDate(proj.start_date)}</span>` : ''}
-          ${proj.estimated_hours ? `<span class="badge badge-default">⏱ ${proj.estimated_hours}ч</span>` : ''}
-          ${(proj.tags || []).map(t => `<span class="badge badge-default">${escapeHTML(t)}</span>`).join('')}
+          ${favorite ? `<span class="badge" style="background:var(--yellow-light);color:var(--yellow)">${svgIcon('star-filled', 'sm')} ${escapeHTML(t('project-detail:header.favorite'))}</span>` : ''}
+          ${pinned ? `<span class="badge badge-accent">${svgIcon('pin-filled', 'sm')} ${escapeHTML(t(inFolder ? 'project-detail:header.pinnedInFolder' : 'project-detail:header.pinned'))}</span>` : ''}
+          ${proj.deadline ? `<span class="badge ${over ? 'badge-danger' : 'badge-accent'}">${svgIcon('clock', 'sm')} ${escapeHTML(formatDate(proj.deadline))}</span>` : ''}
+          ${proj.start_date ? `<span class="badge badge-default">${escapeHTML(t('project-detail:header.startDate', { date: formatDate(proj.start_date) }))}</span>` : ''}
+          ${proj.estimated_hours ? `<span class="badge badge-default">${escapeHTML(t('project-detail:header.estimatedHours', { hours: format.formatNumber(proj.estimated_hours) }))}</span>` : ''}
+          ${(proj.tags || []).map(tag => `<span class="badge badge-default">${escapeHTML(tag)}</span>`).join('')}
         </div>
         <div class="detail-actions">
           <button class="btn btn-sm btn-tertiary" id="btnEditProject">
-            ${svgIcon('edit', 'sm')} Редактировать
+            ${svgIcon('edit', 'sm')} ${escapeHTML(t('common:actions.edit'))}
           </button>
           <button class="btn btn-sm btn-tertiary" id="btnToggleFavorite">
             ${svgIcon(favorite ? 'star-filled' : 'star', 'sm')} 
-            ${favorite ? (inFolder ? 'В избранном в папке' : 'В избранном') : (inFolder ? 'В избранное в папке' : 'В избранное')}
+            ${escapeHTML(t(favorite
+              ? (inFolder ? 'project-detail:header.favoriteOnInFolder' : 'project-detail:header.favoriteOn')
+              : (inFolder ? 'project-detail:header.favoriteOffInFolder' : 'project-detail:header.favoriteOff')))}
           </button>
           <button class="btn btn-sm btn-tertiary" id="btnTogglePin">
             ${svgIcon(pinned ? 'pin-filled' : 'pin', 'sm')} 
-            ${pinned ? (inFolder ? 'Открепить в папке' : 'Открепить') : (inFolder ? 'Закрепить в папке' : 'Закрепить')}
+            ${escapeHTML(t(pinned
+              ? (inFolder ? 'common:contextMenu.unpinFolder' : 'common:contextMenu.unpin')
+              : (inFolder ? 'common:contextMenu.pinFolder' : 'common:contextMenu.pin')))}
           </button>
           <button class="btn btn-sm btn-tertiary" id="btnToggleArchive">
             ${svgIcon('archive', 'sm')}
-            ${proj.status === 'archive' ? 'Вернуть из архива' : 'В архив'}
+            ${escapeHTML(t(proj.status === 'archive' ? 'common:contextMenu.restoreFromArchive' : 'common:contextMenu.toArchive'))}
           </button>
           <button class="btn btn-sm btn-danger" id="btnDeleteProject">
-            ${svgIcon('trash', 'sm')} В корзину
+            ${svgIcon('trash', 'sm')} ${escapeHTML(t('common:contextMenu.toTrash'))}
           </button>
         </div>
       </div>
@@ -283,7 +353,7 @@ function renderMindMapTab(proj) {
   if (mindmapModule) {
     mindmapHTML = mindmapModule.renderMindMap(containerId, proj);
   } else {
-    mindmapHTML = '<p style="color:var(--text-secondary);padding:16px">Загрузка Mind Map...</p>';
+    mindmapHTML = '<p style="color:var(--text-secondary);padding:16px">' + escapeHTML(t('project-detail:mindmap.loading')) + '</p>';
     import('./mindmap.js').then(function(mod) {
       window._mindmapModule = mod;
       var container = document.getElementById(containerId);
@@ -297,24 +367,24 @@ function renderMindMapTab(proj) {
     });
   }
 
-  var rootLinksLabel = 'Связи с проектом';
+  var rootLinksLabel = t('project-detail:mindmap.rootLinks');
   if (mindmapModule && typeof mindmapModule.isRootLinksVisible === 'function' && !mindmapModule.isRootLinksVisible()) {
-    rootLinksLabel = 'Связи скрыты';
+    rootLinksLabel = t('project-detail:mindmap.rootLinksHidden');
   }
 
   return '<div class="notes-section mindmap-section" id="mindmapSection">' +
     '<div class="section-header">' +
       '<span class="section-title">' + svgIcon('mindmap') + ' Mind Map</span>' +
       '<div style="display:flex;gap:8px">' +
-        '<button class="btn btn-sm btn-secondary" id="btnMmRootLinks" onclick="window._toggleMindMapRootLinks(this)">' + rootLinksLabel + '</button>' +
-        '<button class="btn btn-sm btn-secondary" onclick="window._refreshMindMap()">Обновить</button>' +
-        '<button class="btn btn-sm btn-secondary mm-more-btn" id="btnMmMenu" onclick="window._openMindMapMenu(this, event)" title="Действия с картой" aria-label="Действия с картой">' + svgIcon('ellipsis', 'sm') + '</button>' +
+        '<button class="btn btn-sm btn-secondary" id="btnMmRootLinks" onclick="window._toggleMindMapRootLinks(this)">' + escapeHTML(rootLinksLabel) + '</button>' +
+        '<button class="btn btn-sm btn-secondary" onclick="window._refreshMindMap()">' + escapeHTML(t('common:actions.refresh')) + '</button>' +
+        '<button class="btn btn-sm btn-secondary mm-more-btn" id="btnMmMenu" onclick="window._openMindMapMenu(this, event)" title="' + escapeHTML(t('project-detail:mindmap.menuTitle')) + '" aria-label="' + escapeHTML(t('project-detail:mindmap.menuTitle')) + '">' + svgIcon('ellipsis', 'sm') + '</button>' +
       '</div>' +
     '</div>' +
     '<div class="mm-toolbar">' +
       '<div class="notes-search-wrap mm-search-wrap">' +
         svgIcon('search', 'sm') +
-        '<input class="form-input notes-search" id="mmSearch" placeholder="Поиск по блокам карты" autocomplete="off" spellcheck="false">' +
+        '<input class="form-input notes-search" id="mmSearch" placeholder="' + escapeHTML(t('project-detail:mindmap.searchPlaceholder')) + '" autocomplete="off" spellcheck="false">' +
         '<span class="mm-search-count" id="mmSearchCount"></span>' +
         '<kbd>Ctrl K</kbd>' +
       '</div>' +
@@ -424,7 +494,7 @@ window._toggleMindMapRootLinks = function(btn) {
   var mod = window._mindmapModule;
   if (!mod || typeof mod.toggleRootLinks !== 'function') return;
   var on = mod.toggleRootLinks();
-  if (btn) btn.textContent = on ? 'Связи с проектом' : 'Связи скрыты';
+  if (btn) btn.textContent = on ? t('project-detail:mindmap.rootLinks') : t('project-detail:mindmap.rootLinksHidden');
 };
 
 window._openMindMapMenu = function(btn, e) {
@@ -549,7 +619,7 @@ function bindDetailEvents(proj) {
       if (!isFolderView()) syncProjectIntoStore(proj);
       const { render } = await import('../app.js');
       await render();
-    } catch (err) { showToast('Ошибка', true); }
+    } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
   });
 
   const btnPin = document.getElementById('btnTogglePin');
@@ -562,11 +632,11 @@ function bindDetailEvents(proj) {
       const { render } = await import('../app.js');
       await render();
       if (inFolder) {
-        showToast(next ? 'Проект закреплён в папке' : 'Проект откреплён в папке');
+        showToast(t(next ? 'common:contextMenu.pinnedInFolder' : 'common:contextMenu.unpinnedInFolder'));
       } else {
-        showToast(next ? 'Проект закреплён' : 'Проект откреплён');
+        showToast(t(next ? 'common:contextMenu.pinned' : 'common:contextMenu.unpinned'));
       }
-    } catch (err) { showToast('Ошибка', true); }
+    } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
   });
 
   const btnArchive = document.getElementById('btnToggleArchive');
@@ -586,25 +656,25 @@ function bindDetailEvents(proj) {
       store.filterStatus = '';
       store.filterPriority = '';
       await refreshDetail();
-      showToast(isArchived ? 'Проект возвращён из архива' : 'Проект в архиве');
+      showToast(isArchived ? t('common:contextMenu.restoredFromArchive') : t('common:contextMenu.archived'));
     } catch (err) {
-      showToast('Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
     }
   });
 
   const btnDel = document.getElementById('btnDeleteProject');
   if (btnDel) btnDel.addEventListener('click', async () => {
     const { requirePassword } = await import('../security.js');
-    if (!(await requirePassword('Подтвердите перемещение проекта в корзину.'))) return;
+    if (!(await requirePassword(t('common:contextMenu.trashPrompt')))) return;
     const { openModal } = await import('./modal.js');
     const body = `
-      <p>Переместить проект <strong>${escapeHTML(proj.name)}</strong> в корзину?</p>
+      <p>${escapeHTML(t('common:contextMenu.trashBody', { name: proj.name }))}</p>
       <div class="form-row">
-        <button class="btn btn-secondary modal-close-x">Отмена</button>
-        <button class="btn btn-danger" id="modalSaveBtn">В корзину</button>
+        <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+        <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('common:contextMenu.toTrash'))}</button>
       </div>
     `;
-    openModal('Удаление проекта', body, async () => {
+    openModal(t('common:contextMenu.trashTitle'), body, async () => {
       try {
         await api.deleteProject(proj.id);
         store.currentView = 'list';
@@ -612,8 +682,8 @@ function bindDetailEvents(proj) {
         const { loadProjects, render } = await import('../app.js');
         await loadProjects();
         render();
-        showToast('Проект в корзине');
-      } catch (err) { showToast('Ошибка', true); }
+        showToast(t('common:contextMenu.movedToTrash'));
+      } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
       return true;
     });
   });
@@ -660,7 +730,7 @@ function bindDetailEvents(proj) {
         setChecklistItemState(el, prev);
         updateChecklistStats();
         applyChecklistView();
-        showToast('Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       } finally {
         delete el.dataset.busy;
       }
@@ -745,7 +815,7 @@ function bindDetailEvents(proj) {
         sub.done = prev;
         setSubtaskState(el, prev);
         updateSubtaskCount(el);
-        showToast('Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       } finally {
         delete el.dataset.busy;
       }
@@ -772,7 +842,7 @@ function bindDetailEvents(proj) {
       try {
         await api.deleteMilestone(proj.id, parseInt(btn.dataset.id));
         await refreshDetail();
-      } catch (err) { showToast('Ошибка', true); }
+      } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
     });
   });
 
@@ -796,18 +866,18 @@ function bindDetailEvents(proj) {
       const version = (currentProjectData?.versions || []).find(v => String(v.id) === btn.dataset.id);
       const { openModal } = await import('./modal.js');
       const body = `
-        <p>Удалить версию <strong>${version ? escapeHTML(version.number) : ''}</strong>?</p>
+        <p>${escapeHTML(t('project-detail:modal.deleteVersion.body', { name: version ? version.number : '' }))}</p>
         <div class="form-row">
-          <button class="btn btn-secondary modal-close-x">Отмена</button>
-          <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+          <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+          <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('project-detail:action.delete'))}</button>
         </div>
       `;
-      openModal('Удаление версии', body, async () => {
+      openModal(t('project-detail:modal.deleteVersion.title'), body, async () => {
         try {
           await api.deleteVersion(proj.id, btn.dataset.id);
           await refreshDetail();
-          showToast('Версия удалена');
-        } catch (err) { showToast('Ошибка', true); }
+          showToast(t('project-detail:toast.versionDeleted'));
+        } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
         return true;
       });
     });
@@ -832,18 +902,18 @@ function bindDetailEvents(proj) {
     btn.addEventListener('click', async () => {
       const { openModal } = await import('./modal.js');
       const body = `
-        <p>Удалить этот комментарий?</p>
+        <p>${escapeHTML(t('project-detail:modal.deleteComment.body'))}</p>
         <div class="form-row">
-          <button class="btn btn-secondary modal-close-x">Отмена</button>
-          <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+          <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+          <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('project-detail:action.delete'))}</button>
         </div>
       `;
-      openModal('Удаление комментария', body, async () => {
+      openModal(t('project-detail:modal.deleteComment.title'), body, async () => {
         try {
           await api.deleteComment(proj.id, btn.dataset.id);
           await refreshDetail();
-          showToast('Комментарий удалён');
-        } catch (err) { showToast('Ошибка', true); }
+          showToast(t('project-detail:toast.commentDeleted'));
+        } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
         return true;
       });
     });
@@ -862,9 +932,9 @@ function bindDetailEvents(proj) {
         try {
           await api.uploadPhotos(proj.id, Array.from(input.files));
           await refreshDetail();
-          showToast('Фото загружены');
+          showToast(t('project-detail:toast.photosUploaded'));
         } catch (err) {
-          showToast('Ошибка загрузки', true);
+          showToast(t('project-detail:toast.uploadFailed'), true);
         }
       };
       input.click();
@@ -884,19 +954,19 @@ function bindDetailEvents(proj) {
       var photoId = parseInt(btn.dataset.photoId);
       const { openModal } = await import('./modal.js');
       const body = `
-        <p>Удалить это фото?</p>
+        <p>${escapeHTML(t('project-detail:modal.deletePhoto.body'))}</p>
         <div class="form-row">
-          <button class="btn btn-secondary modal-close-x">Отмена</button>
-          <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+          <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+          <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('project-detail:action.delete'))}</button>
         </div>
       `;
-      openModal('Удаление фото', body, async () => {
+      openModal(t('project-detail:modal.deletePhoto.title'), body, async () => {
         try {
           await api.deletePhoto(proj.id, photoId);
           await refreshDetail();
-          showToast('Фото удалено');
+          showToast(t('project-detail:toast.photoDeleted'));
         } catch (err) {
-          showToast('Ошибка', true);
+          showToast(getErrorMessage(err, t, t('common:actions.error')), true);
         }
         return true;
       });
@@ -915,9 +985,9 @@ function bindDetailEvents(proj) {
         try {
           await api.uploadFiles(proj.id, Array.from(input.files));
           await refreshDetail();
-          showToast('Файлы загружены');
+          showToast(t('project-detail:toast.filesUploaded'));
         } catch (err) {
-          showToast('Ошибка загрузки', true);
+          showToast(t('project-detail:toast.uploadFailed'), true);
         }
       };
       input.click();
@@ -946,7 +1016,8 @@ function bindDetailEvents(proj) {
       const body = btn.closest('.note-card')?.querySelector('.note-body');
       if (!body) return;
       const collapsed = body.classList.toggle('collapsed');
-      btn.innerHTML = svgIcon(collapsed ? 'chevron-down' : 'chevron-up', 'sm') + (collapsed ? ' Показать полностью' : ' Свернуть');
+      btn.innerHTML = svgIcon(collapsed ? 'chevron-down' : 'chevron-up', 'sm') +
+        ' ' + escapeHTML(t(collapsed ? 'project-detail:notes.expand' : 'project-detail:notes.collapse'));
     });
   });
 
@@ -969,7 +1040,7 @@ function bindDetailEvents(proj) {
       e.preventDefault();
       e.stopPropagation();
       openExternalLink(href).catch(function() {
-        showToast('Не удалось открыть ссылку', true);
+        showToast(t('project-detail:toast.linkFailed'), true);
       });
     });
   }
@@ -1065,7 +1136,7 @@ async function revealFsFileTarget(proj, target) {
   if (store.currentView !== 'detail' || store.currentDetailTab !== 'files' ||
       String(store.currentProjectId) !== String(proj.id)) return;
   if (!row) {
-    showToast('Файл не найден', true);
+    showToast(t('project-detail:ref.fileNotFound'), true);
     return;
   }
   focusRefTarget(row);
@@ -1077,7 +1148,7 @@ function revealRefTarget(proj, target) {
   const id = target.id;
   if (target.type === 'note') {
     const card = findRefElement('.note-card', 'noteId', id);
-    if (!card) { showToast('Заметка не найдена', true); return; }
+    if (!card) { showToast(t('project-detail:ref.noteNotFound'), true); return; }
     const expand = card.querySelector('.note-expand');
     if (expand && card.querySelector('.note-body.collapsed')) expand.click();
     focusRefTarget(card);
@@ -1086,7 +1157,7 @@ function revealRefTarget(proj, target) {
 
   if (target.type === 'checklist') {
     const item = findRefElement('.checklist-item', 'itemId', id);
-    if (!item) { showToast('Задача не найдена', true); return; }
+    if (!item) { showToast(t('project-detail:ref.taskNotFound'), true); return; }
     const group = item.closest('.checklist-category');
     if (group) {
       group.classList.remove('collapsed');
@@ -1105,21 +1176,21 @@ function revealRefTarget(proj, target) {
 
   if (target.type === 'milestone') {
     const card = findRefElement('.version-card', 'milestoneId', id);
-    if (!card) { showToast('Веха не найдена', true); return; }
+    if (!card) { showToast(t('project-detail:ref.milestoneNotFound'), true); return; }
     focusRefTarget(card);
     return;
   }
 
   if (target.type === 'version') {
     const card = findRefElement('.version-card', 'versionId', id);
-    if (!card) { showToast('Версия не найдена', true); return; }
+    if (!card) { showToast(t('project-detail:ref.versionNotFound'), true); return; }
     focusRefTarget(card);
     return;
   }
 
   if (target.type === 'file') {
     const row = findRefElement('.uploaded-file-row', 'fileId', id);
-    if (!row) { showToast('Файл не найден', true); return; }
+    if (!row) { showToast(t('project-detail:ref.fileNotFound'), true); return; }
     focusRefTarget(row);
     return;
   }
@@ -1160,11 +1231,11 @@ function openPhotoViewer(proj, photoId) {
   viewer.className = 'photo-viewer';
   viewer.innerHTML = '<img src="/uploads/photos/' + photos[index].filename + '" alt="">' +
     '<div class="photo-viewer-controls">' +
-      '<button class="btn btn-sm btn-secondary" id="photoPrev">← Назад</button>' +
-      '<span style="color:#fff;font-size:13px">' + (index + 1) + ' / ' + photos.length + '</span>' +
-      '<button class="btn btn-sm btn-secondary" id="photoNext">Вперёд →</button>' +
+      '<button class="btn btn-sm btn-secondary" id="photoPrev">' + escapeHTML(t('project-detail:photoViewer.prev')) + '</button>' +
+      '<span style="color:#fff;font-size:13px">' + format.formatNumber(index + 1) + ' / ' + format.formatNumber(photos.length) + '</span>' +
+      '<button class="btn btn-sm btn-secondary" id="photoNext">' + escapeHTML(t('project-detail:photoViewer.next')) + '</button>' +
       '<button class="btn btn-sm btn-danger" id="photoDelete">' + svgIcon('trash', 'sm') + '</button>' +
-      '<button class="btn btn-sm btn-secondary" id="photoClose">Закрыть</button>' +
+      '<button class="btn btn-sm btn-secondary" id="photoClose">' + escapeHTML(t('common:actions.close')) + '</button>' +
     '</div>';
   document.body.appendChild(viewer);
 
@@ -1190,9 +1261,9 @@ function openPhotoViewer(proj, photoId) {
       await api.deletePhoto(proj.id, photoId);
       close();
       refreshDetail();
-      showToast('Фото удалено');
+      showToast(t('project-detail:toast.photoDeleted'));
     } catch (err) {
-      showToast('Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
     }
   });
 
@@ -1238,12 +1309,12 @@ function renderNotesTab(proj) {
   // Собираем все теги для фильтра
   const tagMap = {};
   notes.forEach(n => (n.tags || []).forEach(t => { tagMap[t.toLowerCase()] = tagMap[t.toLowerCase()] || t; }));
-  const allTags = Object.keys(tagMap).map(k => tagMap[k]).sort((a, b) => a.localeCompare(b, 'ru'));
+  const allTags = format.sort(Object.keys(tagMap).map(k => tagMap[k]));
 
   const sortOptions = [
-    { v: 'new', l: 'Сначала новые' },
-    { v: 'old', l: 'Сначала старые' },
-    { v: 'title', l: 'По заголовку' }
+    { v: 'new', l: t('project-detail:notes.sort.new') },
+    { v: 'old', l: t('project-detail:notes.sort.old') },
+    { v: 'title', l: t('project-detail:notes.sort.title') }
   ];
 
   const tagFilterHTML = allTags.length ? `
@@ -1255,18 +1326,18 @@ function renderNotesTab(proj) {
   if (notes.length) {
     notesHTML = notes.map(n => renderNoteCard(n, proj)).join('');
   } else {
-    notesHTML = '<p class="notes-empty">Заметок пока нет.</p>';
+    notesHTML = '<p class="notes-empty">' + escapeHTML(t('project-detail:notes.empty')) + '</p>';
   }
 
   const toolbarHTML = notes.length ? `
     <div class="notes-toolbar">
       <div class="notes-search-wrap">
         ${svgIcon('search', 'sm')}
-        <input class="form-input notes-search" id="notesSearch" placeholder="Поиск по заметкам" value="${escapeHTML(notesView.search)}">
+        <input class="form-input notes-search" id="notesSearch" placeholder="${escapeHTML(t('project-detail:notes.searchPlaceholder'))}" value="${escapeHTML(notesView.search)}">
         <kbd>Ctrl K</kbd>
       </div>
       <select class="form-select notes-sort" id="notesSort">
-        ${sortOptions.map(o => `<option value="${o.v}" ${notesView.sort === o.v ? 'selected' : ''}>${o.l}</option>`).join('')}
+        ${sortOptions.map(o => `<option value="${o.v}" ${notesView.sort === o.v ? 'selected' : ''}>${escapeHTML(o.l)}</option>`).join('')}
       </select>
     </div>
     ${tagFilterHTML}
@@ -1275,13 +1346,13 @@ function renderNotesTab(proj) {
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('note')} Заметки ${notes.length ? `<span class="section-count">${notes.length}</span>` : ''}</span>
-        <button class="btn btn-sm btn-primary" id="btnAddNote">${svgIcon('plus', 'sm')} Добавить</button>
+        <span class="section-title">${svgIcon('note')} ${escapeHTML(t('project-detail:notes.title'))} ${notes.length ? `<span class="section-count">${format.formatNumber(notes.length)}</span>` : ''}</span>
+        <button class="btn btn-sm btn-primary" id="btnAddNote">${svgIcon('plus', 'sm')} ${escapeHTML(t('project-detail:action.add'))}</button>
       </div>
       ${toolbarHTML}
       <div class="notes-list" id="notesList">
         ${notesHTML}
-        ${notes.length ? '<p class="notes-empty notes-no-results" id="notesNoResults" style="display:none">Ничего не найдено.</p>' : ''}
+        ${notes.length ? `<p class="notes-empty notes-no-results" id="notesNoResults" style="display:none">${escapeHTML(t('project-detail:notes.noResults'))}</p>` : ''}
       </div>
     </div>
   `;
@@ -1291,8 +1362,11 @@ function renderNoteCard(n, proj) {
   const text = n.text || '';
   const collapsed = text.length > 320;
   const updated = n.updated_at && n.updated_at !== n.created_at;
-  const timeLabel = updated ? 'Обновлено ' + formatDate(n.updated_at) : formatDate(n.created_at);
-  const timeTitle = 'Создано: ' + formatDate(n.created_at) + (updated ? '\nОбновлено: ' + formatDate(n.updated_at) : '');
+  const timeLabel = updated
+    ? t('project-detail:notes.updated', { date: formatDate(n.updated_at) })
+    : formatDate(n.created_at);
+  const timeTitle = t('project-detail:notes.createdTitle', { date: formatDate(n.created_at) }) +
+    (updated ? '\n' + t('project-detail:notes.updatedTitle', { date: formatDate(n.updated_at) }) : '');
 
   const tagsHTML = (n.tags && n.tags.length) ? `
     <div class="note-tags">
@@ -1310,13 +1384,13 @@ function renderNoteCard(n, proj) {
          data-updated="${n.updated_at || ''}"
          data-pinned="${n.pinned ? 1 : 0}">
       <div class="note-top">
-        <span class="note-title">${svgIcon('note', 'sm')} ${escapeHTML(n.title || 'Без заголовка')}</span>
-        ${n.pinned ? `<span class="note-pinned-mark" title="Закреплено">${svgIcon('pin', 'sm')}</span>` : ''}
-        <span class="note-time" title="${timeTitle}">${timeLabel}</span>
+        <span class="note-title">${svgIcon('note', 'sm')} ${escapeHTML(n.title || t('project-detail:notes.untitled'))}</span>
+        ${n.pinned ? `<span class="note-pinned-mark" title="${escapeHTML(t('project-detail:notes.pinnedTitle'))}">${svgIcon('pin', 'sm')}</span>` : ''}
+        <span class="note-time" title="${escapeHTML(timeTitle)}">${escapeHTML(timeLabel)}</span>
       </div>
       ${tagsHTML}
       <div class="note-body ${collapsed ? 'collapsed' : ''}">${renderMarkdown(text)}</div>
-      ${collapsed ? `<button class="note-expand" data-note-id="${n.id}">${svgIcon('chevron-down', 'sm')} Показать полностью</button>` : ''}
+      ${collapsed ? `<button class="note-expand" data-note-id="${n.id}">${svgIcon('chevron-down', 'sm')} ${escapeHTML(t('project-detail:notes.expand'))}</button>` : ''}
       ${renderAttachmentChips(n.attachments, proj)}
       ${linksHTML}
     </div>
@@ -1348,7 +1422,7 @@ function applyNotesView() {
     const pa = parseInt(a.dataset.pinned, 10), pb = parseInt(b.dataset.pinned, 10);
     if (pa !== pb) return pb - pa;
     if (notesView.sort === 'title') {
-      return (a.dataset.title || '').localeCompare(b.dataset.title || '', 'ru');
+      return format.compare(a.dataset.title || '', b.dataset.title || '');
     }
     const ca = a.dataset.created || '', cb = b.dataset.created || '';
     return notesView.sort === 'old' ? ca.localeCompare(cb) : cb.localeCompare(ca);
@@ -1401,9 +1475,9 @@ function renderChecklistTab(proj) {
   if (!validFilters.includes(checklistView.category)) checklistView.category = 'all';
 
   const categoryOptions = [
-    `<option value="all" ${checklistView.category === 'all' ? 'selected' : ''}>Все папки</option>`,
+    `<option value="all" ${checklistView.category === 'all' ? 'selected' : ''}>${escapeHTML(t('project-detail:checklist.allFolders'))}</option>`,
     ...categories.map(c => `<option value="${c.id}" ${checklistView.category === String(c.id) ? 'selected' : ''}>${escapeHTML(c.name)}</option>`),
-    `<option value="uncat" ${checklistView.category === 'uncat' ? 'selected' : ''}>Без папки</option>`
+    `<option value="uncat" ${checklistView.category === 'uncat' ? 'selected' : ''}>${escapeHTML(t('project-detail:checklist.uncategorized'))}</option>`
   ].join('');
 
   const categoryIds = new Set(categories.map(c => String(c.id)));
@@ -1417,13 +1491,13 @@ function renderChecklistTab(proj) {
     <div class="checklist-toolbar">
       <div class="notes-search-wrap checklist-search-wrap">
         ${svgIcon('search', 'sm')}
-        <input class="form-input notes-search" id="checklistSearch" placeholder="Поиск по задачам и подзадачам" value="${escapeHTML(checklistView.search)}">
+        <input class="form-input notes-search" id="checklistSearch" placeholder="${escapeHTML(t('project-detail:checklist.searchPlaceholder'))}" value="${escapeHTML(checklistView.search)}">
         <kbd>Ctrl K</kbd>
       </div>
       <select class="form-select notes-sort" id="checklistCategoryFilter">${categoryOptions}</select>
-      <label class="checklist-hide-done" title="Скрыть выполненные задачи">
+      <label class="checklist-hide-done" title="${escapeHTML(t('project-detail:checklist.hideDoneTitle'))}">
         <input type="checkbox" id="checklistHideDone" ${checklistView.hideDone ? 'checked' : ''}>
-        <span>Скрыть выполненные</span>
+        <span>${escapeHTML(t('project-detail:checklist.hideDone'))}</span>
       </label>
     </div>
   ` : '';
@@ -1431,18 +1505,18 @@ function renderChecklistTab(proj) {
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('check')} Чеклист <span class="checklist-total-count">${items.length ? `(${doneCount}/${items.length})` : ''}</span></span>
+        <span class="section-title">${svgIcon('check')} ${escapeHTML(t('project-detail:checklist.title'))} <span class="checklist-total-count">${items.length ? `(${format.formatNumber(doneCount)}/${format.formatNumber(items.length)})` : ''}</span></span>
         <div class="checklist-header-actions">
-          <button class="btn btn-sm btn-secondary" id="btnAddChecklistCategory">${svgIcon('folder', 'sm')} Папка</button>
-          <button class="btn btn-sm btn-primary" id="btnAddChecklist">${svgIcon('plus', 'sm')} Добавить</button>
+          <button class="btn btn-sm btn-secondary" id="btnAddChecklistCategory">${svgIcon('folder', 'sm')} ${escapeHTML(t('project-detail:checklist.folder'))}</button>
+          <button class="btn btn-sm btn-primary" id="btnAddChecklist">${svgIcon('plus', 'sm')} ${escapeHTML(t('project-detail:action.add'))}</button>
         </div>
       </div>
       ${toolbarHTML}
       <div class="checklist-categories" id="checklistCategories" data-total="${items.length}">
         ${groupsHTML}
-        <p class="notes-empty checklist-no-results" id="checklistNoResults" style="display:none">Ничего не найдено.</p>
+        <p class="notes-empty checklist-no-results" id="checklistNoResults" style="display:none">${escapeHTML(t('project-detail:checklist.noResults'))}</p>
         ${!items.length && !categories.length ? `<div class="checklist-empty-state">
-          <p>Чеклист пуст. Создайте папку или добавьте первую задачу.</p>
+          <p>${escapeHTML(t('project-detail:checklist.empty'))}</p>
         </div>` : ''}
       </div>
     </div>
@@ -1455,23 +1529,23 @@ function renderChecklistCategory(cat, items, proj) {
   const done = items.filter(i => i.done).length;
   const pct = items.length ? Math.round(done / items.length * 100) : 0;
   const color = cat ? (cat.color || 'var(--accent)') : 'var(--text-tertiary)';
-  const name = cat ? cat.name : 'Без папки';
+  const name = cat ? cat.name : t('project-detail:checklist.uncategorized');
 
   const itemsHTML = items.length
     ? `<div class="checklist-items${items.length > 1 ? ' is-grouped' : ''}">${items.map((item, idx) => renderChecklistItem(item, proj, idx === 0)).join('')}</div>`
-    : '<p class="checklist-category-empty">В этой папке пока нет задач.</p>';
+    : '<p class="checklist-category-empty">' + escapeHTML(t('project-detail:checklist.emptyCategory')) + '</p>';
 
   return `
     <div class="checklist-category ${collapsed ? 'collapsed' : ''}" data-category-key="${key}" style="--category-color:${color}">
-      <div class="checklist-category-head" title="${cat ? 'ПКМ — действия с папкой' : 'ПКМ — добавить задачу'}">
-        <button class="checklist-category-toggle" type="button" aria-label="Свернуть папку">
+      <div class="checklist-category-head" title="${escapeHTML(t(cat ? 'project-detail:checklist.categoryMenuHint' : 'project-detail:checklist.categoryAddHint'))}">
+        <button class="checklist-category-toggle" type="button" aria-label="${escapeHTML(t('project-detail:checklist.collapseFolder'))}">
           ${svgIcon('chevron-down', 'sm')}
         </button>
         <span class="checklist-category-dot"></span>
         <span class="checklist-category-name">${escapeHTML(name)}</span>
         <span class="checklist-category-progress"><span style="width:${pct}%"></span></span>
-        <span class="checklist-category-count">${done}/${items.length}</span>
-        ${cat ? `<button class="delete-checklist-btn checklist-category-add btn-add-checklist-in-cat" data-cat-id="${cat.id}" title="Добавить задачу в папку" aria-label="Добавить задачу в папку">${svgIcon('plus', 'sm')}</button>` : ''}
+        <span class="checklist-category-count">${format.formatNumber(done)}/${format.formatNumber(items.length)}</span>
+        ${cat ? `<button class="delete-checklist-btn checklist-category-add btn-add-checklist-in-cat" data-cat-id="${cat.id}" title="${escapeHTML(t('project-detail:checklist.addToFolder'))}" aria-label="${escapeHTML(t('project-detail:checklist.addToFolder'))}">${svgIcon('plus', 'sm')}</button>` : ''}
       </div>
       <div class="checklist-category-body">
         ${itemsHTML}
@@ -1490,7 +1564,7 @@ function renderChecklistItem(item, proj, isFirstVisible) {
     <div class="subtask-item ${s.done ? 'checked' : ''}" data-sub-id="${s.id}" data-item-id="${item.id}">
       <input type="checkbox" ${s.done ? 'checked' : ''} tabindex="-1">
       <span class="subtask-text">${escapeHTML(s.text)}</span>
-      <button class="subtask-btn btn-subtask-menu" data-sub-id="${s.id}" data-item-id="${item.id}" title="Действия с подзадачей" aria-label="Действия с подзадачей">${svgIcon('ellipsis', 'sm')}</button>
+      <button class="subtask-btn btn-subtask-menu" data-sub-id="${s.id}" data-item-id="${item.id}" title="${escapeHTML(t('project-detail:checklist.subtaskActions'))}" aria-label="${escapeHTML(t('project-detail:checklist.subtaskActions'))}">${svgIcon('ellipsis', 'sm')}</button>
     </div>
   `).join('');
 
@@ -1504,9 +1578,9 @@ function renderChecklistItem(item, proj, isFirstVisible) {
           ${item.priority ? `<span class="priority-badge priority-${item.priority}">${item.priority.toUpperCase()}</span>` : ''}
           ${subs.length ? `<button type="button" class="subtask-toggle ${subtasksCollapsed ? 'collapsed' : ''}"
             data-item-id="${item.id}" aria-expanded="${subtasksCollapsed ? 'false' : 'true'}"
-            title="${subtasksCollapsed ? 'Показать подзадачи' : 'Свернуть подзадачи'}">${svgIcon('chevron-down', 'sm')}<span class="subtask-count">${subDone}/${subs.length}</span></button>` : ''}
+            title="${escapeHTML(t(subtasksCollapsed ? 'project-detail:checklist.subtasksShow' : 'project-detail:checklist.subtasksHide'))}">${svgIcon('chevron-down', 'sm')}<span class="subtask-count">${format.formatNumber(subDone)}/${format.formatNumber(subs.length)}</span></button>` : ''}
         </span>
-        <button class="delete-checklist-btn btn-task-menu" data-item-id="${item.id}" title="Действия с задачей" aria-label="Действия с задачей">${svgIcon('ellipsis', 'sm')}</button>
+        <button class="delete-checklist-btn btn-task-menu" data-item-id="${item.id}" title="${escapeHTML(t('project-detail:checklist.taskActions'))}" aria-label="${escapeHTML(t('project-detail:checklist.taskActions'))}">${svgIcon('ellipsis', 'sm')}</button>
       </div>
       ${renderAttachmentChips(item.attachments, proj)}
       ${subs.length ? `<div class="subtasks">${subsHTML}</div>` : ''}
@@ -1683,7 +1757,7 @@ function bindChecklistView() {
       group.classList.remove('subtasks-search-open');
       btn.classList.toggle('collapsed', collapsed);
       btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-      btn.title = collapsed ? 'Показать подзадачи' : 'Свернуть подзадачи';
+      btn.title = t(collapsed ? 'project-detail:checklist.subtasksShow' : 'project-detail:checklist.subtasksHide');
       saveChecklistCollapsed(checklistViewProjectId);
     });
   });
@@ -1699,7 +1773,7 @@ function openSubtaskModalForItem(proj, itemId) {
       saveChecklistCollapsed(checklistViewProjectId);
       await refreshDetail();
     });
-  }).catch(() => showToast('Ошибка', true));
+  }).catch((err) => showToast(getErrorMessage(err, t, t('common:actions.error')), true));
 }
 
 function showContextMenuWithHighlight(e, menuItems, targetEl) {
@@ -1709,7 +1783,7 @@ function showContextMenuWithHighlight(e, menuItems, targetEl) {
     });
     document.querySelectorAll('.is-context-target').forEach(node => node.classList.remove('is-context-target'));
     if (targetEl) targetEl.classList.add('is-context-target');
-  }).catch(() => showToast('Ошибка', true));
+  }).catch((err) => showToast(getErrorMessage(err, t, t('common:actions.error')), true));
 }
 
 function openTaskContextMenu(e, proj, item) {
@@ -1718,23 +1792,23 @@ function openTaskContextMenu(e, proj, item) {
   const targetEl = e.target.closest('.checklist-item');
 
   const menuItems = [
-    { label: 'Добавить подзадачу', icon: 'plus', action: () => openSubtaskModalForItem(proj, item.id) },
-    { label: 'Редактировать', icon: 'edit', action: () => editChecklistItem(proj, item) },
+    { label: t('project-detail:menu.addSubtask'), icon: 'plus', action: () => openSubtaskModalForItem(proj, item.id) },
+    { label: t('common:actions.edit'), icon: 'edit', action: () => editChecklistItem(proj, item) },
     { separator: true },
-    { label: 'Копировать текст', icon: 'copy', action: () => copyTaskToClipboard(item, false) }
+    { label: t('project-detail:menu.copyText'), icon: 'copy', action: () => copyTaskToClipboard(item, false) }
   ];
 
   if (subs.length) {
-    menuItems.push({ label: 'Копировать с подзадачами', icon: 'copy', action: () => copyTaskToClipboard(item, true) });
+    menuItems.push({ label: t('project-detail:menu.copyWithSubtasks'), icon: 'copy', action: () => copyTaskToClipboard(item, true) });
   }
 
   menuItems.push(
-    { label: 'Дублировать задачу', icon: 'duplicate', action: () => duplicateChecklistItem(proj, item) }
+    { label: t('project-detail:menu.duplicateTask'), icon: 'duplicate', action: () => duplicateChecklistItem(proj, item) }
   );
 
   if (categories.length) {
     menuItems.push({
-      label: 'Переместить в папку',
+      label: t('project-detail:menu.moveToFolder'),
       icon: 'folder',
       children: buildMoveToFolderItems(proj, item, categories)
     });
@@ -1742,7 +1816,7 @@ function openTaskContextMenu(e, proj, item) {
 
   menuItems.push(
     { separator: true },
-    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteChecklistItemFromMenu(proj, item) }
+    { label: t('project-detail:action.delete'), icon: 'trash', danger: true, action: () => deleteChecklistItemFromMenu(proj, item) }
   );
 
   showContextMenuWithHighlight(e, menuItems, targetEl);
@@ -1758,14 +1832,14 @@ async function editChecklistItem(proj, item) {
 function openNoteContextMenu(e, proj, note, card) {
   const menuItems = [
     {
-      label: note.pinned ? 'Открепить' : 'Закрепить',
+      label: t(note.pinned ? 'common:contextMenu.unpin' : 'common:contextMenu.pin'),
       icon: 'pin',
       action: () => toggleNotePinned(proj, note)
     },
-    { label: 'Редактировать', icon: 'edit', action: () => editNoteFromMenu(proj, note) },
-    { label: 'Копировать текст', icon: 'copy', action: () => copyNoteText(note) },
+    { label: t('common:actions.edit'), icon: 'edit', action: () => editNoteFromMenu(proj, note) },
+    { label: t('project-detail:menu.copyText'), icon: 'copy', action: () => copyNoteText(note) },
     { separator: true },
-    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteNoteFromMenu(proj, note) }
+    { label: t('project-detail:action.delete'), icon: 'trash', danger: true, action: () => deleteNoteFromMenu(proj, note) }
   ];
 
   showContextMenuWithHighlight(e, menuItems, card || e.target.closest('.note-card'));
@@ -1776,9 +1850,9 @@ async function toggleNotePinned(proj, note) {
     await api.updateNote(proj.id, note.id, { pinned: !note.pinned });
     note.pinned = !note.pinned;
     await refreshDetail();
-    showToast(note.pinned ? 'Заметка закреплена' : 'Заметка откреплена');
+    showToast(t(note.pinned ? 'project-detail:toast.notePinned' : 'project-detail:toast.noteUnpinned'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -1790,27 +1864,27 @@ async function editNoteFromMenu(proj, note) {
 async function copyNoteText(note) {
   try {
     await navigator.clipboard.writeText(note.text || '');
-    showToast('Текст скопирован');
+    showToast(t('project-detail:toast.copiedText'));
   } catch (err) {
-    showToast('Не удалось скопировать', true);
+    showToast(t('project-detail:toast.copyFailed'), true);
   }
 }
 
 async function deleteNoteFromMenu(proj, note) {
-  const noteTitle = note.title || 'Без заголовка';
+  const noteTitle = note.title || t('project-detail:notes.untitled');
   const { openModal } = await import('./modal.js');
   const body = `
-    <p>Удалить заметку <strong>${escapeHTML(noteTitle)}</strong>?</p>
+    <p>${escapeHTML(t('project-detail:modal.deleteNote.body', { name: noteTitle }))}</p>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('project-detail:action.delete'))}</button>
     </div>
   `;
-  openModal('Удаление заметки', body, async () => {
+  openModal(t('project-detail:modal.deleteNote.title'), body, async () => {
     try {
       await api.deleteNote(proj.id, note.id);
       await refreshDetail();
-    } catch (err) { showToast('Ошибка', true); }
+    } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
     return true;
   });
 }
@@ -1819,16 +1893,16 @@ function openSubtaskContextMenu(e, proj, item, sub) {
   const targetEl = e.target.closest('.subtask-item');
   const menuItems = [
     {
-      label: sub.done ? 'Вернуть в работу' : 'Отметить выполненной',
+      label: t(sub.done ? 'project-detail:menu.markUndone' : 'project-detail:menu.markDone'),
       icon: 'check',
       action: () => toggleSubtaskFromMenu(proj, item, sub)
     },
     { separator: true },
-    { label: 'Редактировать', icon: 'edit', action: () => editSubtask(proj, item, sub) },
-    { label: 'Копировать текст', icon: 'copy', action: () => copyPlainText(sub.text || '') },
-    { label: 'Дублировать подзадачу', icon: 'duplicate', action: () => duplicateSubtask(proj, item, sub) },
+    { label: t('common:actions.edit'), icon: 'edit', action: () => editSubtask(proj, item, sub) },
+    { label: t('project-detail:menu.copyText'), icon: 'copy', action: () => copyPlainText(sub.text || '') },
+    { label: t('project-detail:menu.duplicateSubtask'), icon: 'duplicate', action: () => duplicateSubtask(proj, item, sub) },
     { separator: true },
-    { label: 'Удалить', icon: 'trash', danger: true, action: () => deleteSubtaskFromMenu(proj, item, sub) }
+    { label: t('project-detail:action.delete'), icon: 'trash', danger: true, action: () => deleteSubtaskFromMenu(proj, item, sub) }
   ];
 
   showContextMenuWithHighlight(e, menuItems, targetEl);
@@ -1844,7 +1918,7 @@ function openCategoryContextMenu(e, proj, headEl) {
 
   const menuItems = [
     {
-      label: 'Добавить задачу',
+      label: t('project-detail:menu.addTask'),
       icon: 'plus',
       action: async () => {
         const { openAddChecklistModal } = await import('./modal-forms.js');
@@ -1857,14 +1931,14 @@ function openCategoryContextMenu(e, proj, headEl) {
     menuItems.push(
       { separator: true },
       {
-        label: 'Редактировать папку',
+        label: t('project-detail:menu.editFolder'),
         icon: 'edit',
         action: async () => {
           const { openChecklistCategoryModal } = await import('./modal-forms.js');
           openChecklistCategoryModal(proj.id, refreshDetail, category);
         }
       },
-      { label: 'Удалить папку', icon: 'trash', danger: true, action: () => deleteChecklistCategory(proj, category) }
+      { label: t('project-detail:menu.deleteFolder'), icon: 'trash', danger: true, action: () => deleteChecklistCategory(proj, category) }
     );
   }
 
@@ -1874,19 +1948,19 @@ function openCategoryContextMenu(e, proj, headEl) {
 async function deleteChecklistCategory(proj, category) {
   const { openModal } = await import('./modal.js');
   const body = `
-    <p>Удалить папку <strong>${escapeHTML(category.name)}</strong>?</p>
-    <p style="font-size:12.5px;color:var(--text-secondary)">Задачи из этой папки не удалятся, а перейдут в «Без папки».</p>
+    <p>${escapeHTML(t('project-detail:modal.deleteFolder.body', { name: category.name }))}</p>
+    <p style="font-size:12.5px;color:var(--text-secondary)">${escapeHTML(t('project-detail:modal.deleteFolder.warning'))}</p>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-danger" id="modalSaveBtn">Удалить</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-danger" id="modalSaveBtn">${escapeHTML(t('project-detail:action.delete'))}</button>
     </div>
   `;
-  openModal('Удаление папки', body, async () => {
+  openModal(t('project-detail:modal.deleteFolder.title'), body, async () => {
     try {
       await api.deleteChecklistCategory(proj.id, category.id);
-      showToast('Папка удалена, задачи перенесены');
+      showToast(t('project-detail:toast.folderDeleted'));
       await refreshDetail();
-    } catch (err) { showToast('Ошибка', true); }
+    } catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
     return true;
   });
 }
@@ -1898,15 +1972,15 @@ async function editSubtask(proj, item, sub) {
 
 async function duplicateSubtask(proj, item, sub) {
   try {
-    const added = await api.addSubtask(proj.id, item.id, { text: (sub.text || '') + ' (копия)' });
+    const added = await api.addSubtask(proj.id, item.id, { text: (sub.text || '') + ' ' + t('project-detail:copySuffix') });
     const newSubId = added && added.subtask ? added.subtask.id : null;
     if (sub.done && newSubId) {
       await api.updateSubtask(proj.id, item.id, newSubId, { done: true });
     }
     await refreshDetail();
-    showToast('Подзадача дублирована');
+    showToast(t('project-detail:toast.subtaskDuplicated'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -1915,7 +1989,7 @@ async function toggleSubtaskFromMenu(proj, item, sub) {
     await api.updateSubtask(proj.id, item.id, sub.id, { done: !sub.done });
     await refreshDetail();
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -1923,9 +1997,9 @@ async function deleteSubtaskFromMenu(proj, item, sub) {
   try {
     await api.deleteSubtask(proj.id, item.id, sub.id);
     await refreshDetail();
-    showToast('Подзадача удалена');
+    showToast(t('project-detail:toast.subtaskDeleted'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -1947,13 +2021,13 @@ async function copyPlainText(text) {
     } else {
       copyTextFallback(text);
     }
-    showToast('Скопировано');
+    showToast(t('project-detail:toast.copied'));
   } catch (err) {
     try {
       copyTextFallback(text);
-      showToast('Скопировано');
+      showToast(t('project-detail:toast.copied'));
     } catch (fallbackErr) {
-      showToast('Не удалось скопировать', true);
+      showToast(t('project-detail:toast.copyFailed'), true);
     }
   }
 }
@@ -1974,7 +2048,7 @@ function copyTextFallback(text) {
 async function duplicateChecklistItem(proj, item) {
   try {
     const created = await api.addChecklistItem(proj.id, {
-      text: (item.text || '') + ' (копия)',
+      text: (item.text || '') + ' ' + t('project-detail:copySuffix'),
       priority: item.priority || 'p3',
       category_id: item.category_id != null ? item.category_id : null,
       attachments: Array.isArray(item.attachments) ? item.attachments : []
@@ -1990,9 +2064,9 @@ async function duplicateChecklistItem(proj, item) {
       }
     }
     await refreshDetail();
-    showToast('Задача дублирована');
+    showToast(t('project-detail:toast.taskDuplicated'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -2000,7 +2074,7 @@ function buildMoveToFolderItems(proj, item, categories) {
   const currentId = item.category_id != null ? String(item.category_id) : '';
   return [
     {
-      label: 'Без папки',
+      label: t('project-detail:checklist.uncategorized'),
       icon: 'folder',
       checked: !currentId,
       action: () => moveChecklistItem(proj, item, null)
@@ -2020,9 +2094,9 @@ async function moveChecklistItem(proj, item, categoryId) {
   try {
     await api.updateChecklistItem(proj.id, item.id, { category_id: categoryId });
     await refreshDetail();
-    showToast('Задача перемещена');
+    showToast(t('project-detail:toast.taskMoved'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -2030,9 +2104,9 @@ async function deleteChecklistItemFromMenu(proj, item) {
   try {
     await api.deleteChecklistItem(proj.id, item.id);
     await refreshDetail();
-    showToast('Задача удалена');
+    showToast(t('project-detail:toast.taskDeleted'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -2049,24 +2123,33 @@ function renderMilestonesTab(proj) {
         </div>
         ${m.created_at ? `<div class="ver-date" style="font-size:11px;color:var(--text-tertiary);white-space:nowrap">${formatDate(m.created_at)}</div>` : ''}
         <div class="version-actions">
-          <button class="btn btn-xs btn-secondary btn-edit-milestone" data-id="${m.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
-          <button class="btn btn-xs btn-danger btn-delete-milestone" data-id="${m.id}" title="Удалить">${svgIcon('trash', 'sm')}</button>
+          <button class="btn btn-xs btn-secondary btn-edit-milestone" data-id="${m.id}" title="${escapeHTML(t('common:actions.edit'))}">${svgIcon('edit', 'sm')}</button>
+          <button class="btn btn-xs btn-danger btn-delete-milestone" data-id="${m.id}" title="${escapeHTML(t('project-detail:action.delete'))}">${svgIcon('trash', 'sm')}</button>
         </div>
       </div>
     `).join('');
   } else {
-    html = '<p style="color:var(--text-secondary);font-size:13px">Вех пока нет.</p>';
+    html = '<p style="color:var(--text-secondary);font-size:13px">' + escapeHTML(t('project-detail:milestones.empty')) + '</p>';
   }
 
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('flag')} Вехи</span>
-        <button class="btn btn-sm btn-primary" id="btnAddMilestone">${svgIcon('plus', 'sm')} Добавить</button>
+        <span class="section-title">${svgIcon('flag')} ${escapeHTML(t('project-detail:milestones.title'))}</span>
+        <button class="btn btn-sm btn-primary" id="btnAddMilestone">${svgIcon('plus', 'sm')} ${escapeHTML(t('project-detail:action.add'))}</button>
       </div>
       ${html}
     </div>
   `;
+}
+
+function builtinText(value, fallback) {
+  if (typeof value === 'string' && value.indexOf('builtin:') === 0) {
+    const key = 'builtins:' + value.slice('builtin:'.length);
+    if (has(key)) return t(key);
+    return fallback || '';
+  }
+  return value || fallback || '';
 }
 
 function renderVersionsTab(proj) {
@@ -2079,31 +2162,32 @@ function renderVersionsTab(proj) {
         const isMinor = parts[2] === '0' && !isMajor;
         const dotClass = isMajor ? 'major' : isMinor ? 'minor' : 'patch';
         const refsHTML = refsChipsHTML(v, proj);
+        const versionDescription = builtinText(v.description, '');
         return `
             <div class="version-card" data-version-id="${v.id}" style="display:flex;align-items:center;gap:12px">
             <div class="version-dot ${dotClass}"></div>
             <div class="version-info" style="flex:1">
                 <div class="ver-number">v${v.number}</div>
-                ${v.description ? `<div class="ver-desc">${escapeHTML(v.description)}</div>` : ''}
+                ${versionDescription ? `<div class="ver-desc">${escapeHTML(versionDescription)}</div>` : ''}
                 ${refsHTML}
             </div>
             <div class="ver-date" style="font-size:11px;color:var(--text-tertiary);white-space:nowrap">${formatDate(v.date)}</div>
             <div class="version-actions">
-              <button class="btn btn-xs btn-secondary btn-edit-version" data-id="${v.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
-              <button class="btn btn-xs btn-danger btn-delete-version" data-id="${v.id}" title="Удалить">${svgIcon('trash', 'sm')}</button>
+              <button class="btn btn-xs btn-secondary btn-edit-version" data-id="${v.id}" title="${escapeHTML(t('common:actions.edit'))}">${svgIcon('edit', 'sm')}</button>
+              <button class="btn btn-xs btn-danger btn-delete-version" data-id="${v.id}" title="${escapeHTML(t('project-detail:action.delete'))}">${svgIcon('trash', 'sm')}</button>
             </div>
             </div>
         `;
         }).join('');
   } else {
-    html = '<p style="color:var(--text-secondary);font-size:13px">Версий пока нет.</p>';
+    html = '<p style="color:var(--text-secondary);font-size:13px">' + escapeHTML(t('project-detail:versions.empty')) + '</p>';
   }
 
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('git-branch')} Версии</span>
-        <button class="btn btn-sm btn-primary" id="btnAddVersion">${svgIcon('plus', 'sm')} Новая</button>
+        <span class="section-title">${svgIcon('git-branch')} ${escapeHTML(t('project-detail:versions.title'))}</span>
+        <button class="btn btn-sm btn-primary" id="btnAddVersion">${svgIcon('plus', 'sm')} ${escapeHTML(t('project-detail:versions.add'))}</button>
       </div>
       ${html}
     </div>
@@ -2115,17 +2199,17 @@ function renderPhotosTab(proj) {
   if (!photos.length) {
     return '<div class="notes-section">' +
       '<div class="section-header">' +
-        '<span class="section-title">' + svgIcon('image') + ' Фото (0)</span>' +
-        '<button class="btn btn-sm btn-primary" id="btnUploadPhotos">' + svgIcon('plus', 'sm') + ' Добавить</button>' +
+        '<span class="section-title">' + svgIcon('image') + ' ' + escapeHTML(t('project-detail:photos.title', { count: format.formatNumber(0) })) + '</span>' +
+        '<button class="btn btn-sm btn-primary" id="btnUploadPhotos">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('project-detail:action.add')) + '</button>' +
       '</div>' +
-      '<p style="color:var(--text-secondary);font-size:13px">Фотографий пока нет.</p>' +
+      '<p style="color:var(--text-secondary);font-size:13px">' + escapeHTML(t('project-detail:photos.empty')) + '</p>' +
     '</div>';
   }
 
   var html = '<div class="notes-section">' +
     '<div class="section-header">' +
-      '<span class="section-title">' + svgIcon('image') + ' Фото (' + photos.length + ')</span>' +
-      '<button class="btn btn-sm btn-primary" id="btnUploadPhotos">' + svgIcon('plus', 'sm') + ' Добавить</button>' +
+      '<span class="section-title">' + svgIcon('image') + ' ' + escapeHTML(t('project-detail:photos.title', { count: format.formatNumber(photos.length) })) + '</span>' +
+      '<button class="btn btn-sm btn-primary" id="btnUploadPhotos">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('project-detail:action.add')) + '</button>' +
     '</div>' +
     '<div class="photo-grid">';
 
@@ -2138,7 +2222,7 @@ function renderPhotosTab(proj) {
     var src = unsupported.includes(ext) ? full : '/uploads/photos/thumb_' + ph.filename + '.jpg';
     var fallbackAttr = src === full ? '' : ' data-full-src="' + escapeHTML(full) + '"';
     html += '<div class="photo-card" data-photo-id="' + ph.id + '">' +
-      '<img src="' + escapeHTML(src) + '"' + fallbackAttr + ' alt="' + escapeHTML(ph.original_name || 'Фото') + '" loading="lazy" decoding="async">' +
+      '<img src="' + escapeHTML(src) + '"' + fallbackAttr + ' alt="' + escapeHTML(ph.original_name || t('project-detail:photos.alt')) + '" loading="lazy" decoding="async">' +
       '<div class="photo-info">' +
         '<span>' + escapeHTML((ph.original_name || '').slice(0, 15)) + '</span>' +
         '<button class="btn btn-xs btn-delete-photo" data-photo-id="' + ph.id + '" style="color:var(--red)">' + svgIcon('trash', 'sm') + '</button>' +
@@ -2157,23 +2241,23 @@ function renderCommentsTab(proj) {
     html = comments.map(c => `
     <div class="activity-item comment-item" data-comment-id="${c.id}" style="display:flex;align-items:center;gap:10px">
         <div class="activity-icon" style="background:var(--accent-light);color:var(--accent);width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0">${svgIcon('message-square', 'sm')}</div>
-        <div class="activity-content" style="flex:1;font-size:13px;line-height:1.4"><strong>${escapeHTML(c.author || 'Аноним')}</strong><br>${escapeHTML(c.text)}</div>
+        <div class="activity-content" style="flex:1;font-size:13px;line-height:1.4"><strong>${escapeHTML(builtinText(c.author, t('project-detail:comments.anonymous')))}</strong><br>${escapeHTML(c.text)}</div>
         <div class="activity-time" style="margin-top:0;margin-left:auto;font-size:10px;color:var(--text-tertiary);white-space:nowrap">${formatDate(c.created_at)}</div>
         <div class="comment-actions">
-          <button class="btn btn-xs btn-tertiary btn-edit-comment" data-id="${c.id}" title="Редактировать">${svgIcon('edit', 'sm')}</button>
-          <button class="btn btn-xs btn-danger btn-delete-comment" data-id="${c.id}" title="Удалить">${svgIcon('trash', 'sm')}</button>
+          <button class="btn btn-xs btn-tertiary btn-edit-comment" data-id="${c.id}" title="${escapeHTML(t('common:actions.edit'))}">${svgIcon('edit', 'sm')}</button>
+          <button class="btn btn-xs btn-danger btn-delete-comment" data-id="${c.id}" title="${escapeHTML(t('project-detail:action.delete'))}">${svgIcon('trash', 'sm')}</button>
         </div>
     </div>
     `).join('');
   } else {
-    html = '<p style="color:var(--text-secondary);font-size:13px">Комментариев пока нет.</p>';
+    html = '<p style="color:var(--text-secondary);font-size:13px">' + escapeHTML(t('project-detail:comments.empty')) + '</p>';
   }
 
   return `
     <div class="notes-section">
       <div class="section-header">
-        <span class="section-title">${svgIcon('message-square')} Комментарии</span>
-        <button class="btn btn-sm btn-primary" id="btnAddComment">${svgIcon('plus', 'sm')} Добавить</button>
+        <span class="section-title">${svgIcon('message-square')} ${escapeHTML(t('project-detail:comments.title'))}</span>
+        <button class="btn btn-sm btn-primary" id="btnAddComment">${svgIcon('plus', 'sm')} ${escapeHTML(t('project-detail:action.add'))}</button>
       </div>
       ${html}
     </div>
@@ -2182,51 +2266,51 @@ function renderCommentsTab(proj) {
 
 // Иконка, цвета и подпись для каждого типа события в журнале активности
 const ACTIVITY_META = {
-  created:           { icon: 'plus',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Проект создан' },
-  edited:            { icon: 'edit',           color: 'var(--orange)', light: 'var(--orange-light)', label: 'Проект изменён' },
-  folder_set:        { icon: 'folder',         color: 'var(--accent)', light: 'var(--accent-light)', label: 'Выбрана папка' },
-  note_add:          { icon: 'note',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Заметка добавлена' },
-  note_edit:         { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Заметка изменена' },
-  note_delete:       { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Заметка удалена' },
-  version_add:       { icon: 'git-branch',     color: 'var(--purple)', light: 'var(--purple-light)', label: 'Новая версия' },
-  checklist_add:     { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)',  label: 'Задача добавлена' },
-  checklist_toggle:  { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)',  label: 'Задача обновлена' },
-  checklist_delete:  { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Задача удалена' },
-  category_add:      { icon: 'folder',         color: 'var(--green)',  light: 'var(--green-light)',  label: 'Папка задач создана' },
-  category_edit:     { icon: 'edit',           color: 'var(--orange)', light: 'var(--orange-light)', label: 'Папка задач изменена' },
-  category_delete:   { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Папка задач удалена' },
-  milestone_add:     { icon: 'flag',           color: 'var(--purple)', light: 'var(--purple-light)', label: 'Новая веха' },
-  comment_add:       { icon: 'message-square', color: 'var(--accent)', light: 'var(--accent-light)', label: 'Комментарий' },
-  comment_edit:      { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Комментарий изменён' },
-  comment_delete:    { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Комментарий удалён' },
-  photos_add:        { icon: 'image',          color: 'var(--purple)', light: 'var(--purple-light)', label: 'Фото добавлены' },
-  photo_delete:      { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Фото удалено' },
-  files_add:         { icon: 'upload',         color: 'var(--accent)', light: 'var(--accent-light)', label: 'Файлы добавлены' },
-  file_delete:       { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Файл удалён' },
-  script_add:        { icon: 'terminal',       color: 'var(--accent)', light: 'var(--accent-light)', label: 'Скрипт добавлен' },
-  script_edit:       { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)', label: 'Скрипт изменён' },
-  script_delete:     { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Скрипт удалён' },
-  script_run:        { icon: 'play',           color: 'var(--green)',  light: 'var(--green-light)',  label: 'Скрипт запущен' },
-  script_stop:       { icon: 'stop',           color: 'var(--orange)', light: 'var(--orange-light)', label: 'Скрипт остановлен' },
-  script_autostart:  { icon: 'terminal',       color: 'var(--accent)', light: 'var(--accent-light)', label: 'Скрипт запущен автоматически' },
-  trashed:           { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'В корзину' },
-  restored:          { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)',  label: 'Восстановлен' },
-  archived:          { icon: 'archive',        color: 'var(--text-secondary)', light: 'var(--surface-3)', label: 'В архиве' },
-  unarchived:        { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)',  label: 'Возвращён из архива' },
-  deleted_permanent: { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)',    label: 'Удалён навсегда' },
-  import:            { icon: 'database',       color: 'var(--accent)', light: 'var(--accent-light)', label: 'Импорт данных' }
+  created:           { icon: 'plus',           color: 'var(--accent)', light: 'var(--accent-light)' },
+  edited:            { icon: 'edit',           color: 'var(--orange)', light: 'var(--orange-light)' },
+  folder_set:        { icon: 'folder',         color: 'var(--accent)', light: 'var(--accent-light)' },
+  note_add:          { icon: 'note',           color: 'var(--accent)', light: 'var(--accent-light)' },
+  note_edit:         { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)' },
+  note_delete:       { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  version_add:       { icon: 'git-branch',     color: 'var(--purple)', light: 'var(--purple-light)' },
+  checklist_add:     { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)' },
+  checklist_toggle:  { icon: 'check',          color: 'var(--green)',  light: 'var(--green-light)' },
+  checklist_delete:  { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  category_add:      { icon: 'folder',         color: 'var(--green)',  light: 'var(--green-light)' },
+  category_edit:     { icon: 'edit',           color: 'var(--orange)', light: 'var(--orange-light)' },
+  category_delete:   { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  milestone_add:     { icon: 'flag',           color: 'var(--purple)', light: 'var(--purple-light)' },
+  comment_add:       { icon: 'message-square', color: 'var(--accent)', light: 'var(--accent-light)' },
+  comment_edit:      { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)' },
+  comment_delete:    { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  photos_add:        { icon: 'image',          color: 'var(--purple)', light: 'var(--purple-light)' },
+  photo_delete:      { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  files_add:         { icon: 'upload',         color: 'var(--accent)', light: 'var(--accent-light)' },
+  file_delete:       { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  script_add:        { icon: 'terminal',       color: 'var(--accent)', light: 'var(--accent-light)' },
+  script_edit:       { icon: 'edit',           color: 'var(--accent)', light: 'var(--accent-light)' },
+  script_delete:     { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  script_run:        { icon: 'play',           color: 'var(--green)',  light: 'var(--green-light)' },
+  script_stop:       { icon: 'stop',           color: 'var(--orange)', light: 'var(--orange-light)' },
+  script_autostart:  { icon: 'terminal',       color: 'var(--accent)', light: 'var(--accent-light)' },
+  trashed:           { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  restored:          { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)' },
+  archived:          { icon: 'archive',        color: 'var(--text-secondary)', light: 'var(--surface-3)' },
+  unarchived:        { icon: 'undo',           color: 'var(--green)',  light: 'var(--green-light)' },
+  deleted_permanent: { icon: 'trash',          color: 'var(--red)',    light: 'var(--red-light)' },
+  import:            { icon: 'database',       color: 'var(--accent)', light: 'var(--accent-light)' }
 };
 
 // ==================== Лог активности ====================
 
 const ACTIVITY_CATEGORIES = [
-  { id: 'all', label: 'Все' },
-  { id: 'project', label: 'Проект' },
-  { id: 'notes', label: 'Заметки' },
-  { id: 'tasks', label: 'Задачи' },
-  { id: 'files', label: 'Файлы' },
-  { id: 'scripts', label: 'Скрипты' },
-  { id: 'comments', label: 'Комментарии' }
+  { id: 'all' },
+  { id: 'project' },
+  { id: 'notes' },
+  { id: 'tasks' },
+  { id: 'files' },
+  { id: 'scripts' },
+  { id: 'comments' }
 ];
 
 const ACTIVITY_CAT_TYPES = {
@@ -2260,12 +2344,16 @@ const ACTIVITY_CAT_TONE = {
 };
 
 function activityVisual(type) {
-  const meta = ACTIVITY_META[type] || { icon: 'activity', label: 'Событие' };
+  const known = Object.prototype.hasOwnProperty.call(ACTIVITY_META, type);
+  const meta = known ? ACTIVITY_META[type] : { icon: 'activity' };
   const cat = ACTIVITY_TYPE_CAT[type] || 'project';
   const tone = ACTIVITY_DANGER_TYPES.indexOf(type) !== -1
     ? 'danger'
     : (ACTIVITY_CAT_TONE[cat] || 'project');
-  return { icon: meta.icon, label: meta.label, cat: cat, tone: tone };
+  const label = t(known
+    ? 'project-detail:activity.type.' + type
+    : 'project-detail:activity.type.unknown');
+  return { icon: meta.icon, label: label, cat: cat, tone: tone };
 }
 
 function parseActivityDate(iso) {
@@ -2282,14 +2370,14 @@ function activityDayKey(iso) {
 
 function activityDayLabel(iso) {
   const d = parseActivityDate(iso);
-  if (isNaN(d.getTime())) return 'Ранее';
+  if (isNaN(d.getTime())) return t('project-detail:activity.day.earlier');
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const diff = Math.round((today - day) / 86400000);
-  if (diff === 0) return 'Сегодня';
-  if (diff === 1) return 'Вчера';
-  return d.toLocaleDateString('ru', {
+  if (diff === 0) return t('common:date.today');
+  if (diff === 1) return t('common:date.yesterday');
+  return format.formatDateOnly(d, {
     day: 'numeric', month: 'long',
     year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
   });
@@ -2298,15 +2386,7 @@ function activityDayLabel(iso) {
 function activityClock(iso) {
   const d = parseActivityDate(iso);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
-}
-
-function pluralRu(n, one, few, many) {
-  const n10 = n % 10;
-  const n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return one;
-  if (n10 >= 2 && n10 <= 4 && (n100 < 10 || n100 >= 20)) return few;
-  return many;
+  return format.formatTime(d, { hour: '2-digit', minute: '2-digit' });
 }
 
 function activityRelative(iso) {
@@ -2314,14 +2394,18 @@ function activityRelative(iso) {
   if (isNaN(d.getTime())) return '';
   const now = new Date();
   const diff = now - d;
-  if (diff < 60000) return 'только что';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
+  if (diff < 60000) return t('common:time.justNowLower');
+  if (diff < 3600000) {
+    return t('project-detail:activity.relative.minutes', { count: Math.floor(diff / 60000) });
+  }
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
   const dayDiff = Math.round((today - day) / 86400000);
-  if (dayDiff === 0) return Math.floor(diff / 3600000) + ' ч назад';
-  if (dayDiff === 1) return 'вчера';
-  return dayDiff + ' ' + pluralRu(dayDiff, 'день', 'дня', 'дней') + ' назад';
+  if (dayDiff === 0) {
+    return t('project-detail:activity.relative.hours', { count: Math.floor(diff / 3600000) });
+  }
+  if (dayDiff === 1) return t('project-detail:activity.relative.yesterday');
+  return t('project-detail:activity.relative.days', { days: dayDiff });
 }
 
 const ACTIVITY_PAGE_SIZE = 50;
@@ -2381,10 +2465,12 @@ function activityQueryOptions(state, extra) {
 }
 
 function activityUpdatedLabel(state) {
-  if (state.loading) return 'обновляется…';
-  if (!state.updatedAt) return 'загрузка…';
+  if (state.loading) return t('project-detail:activity.updatedRefreshing');
+  if (!state.updatedAt) return t('project-detail:activity.updatedLoading');
   const d = new Date(state.updatedAt);
-  return 'обновлено в ' + d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  return t('project-detail:activity.updatedAt', {
+    time: format.formatTime(d, { hour: '2-digit', minute: '2-digit' })
+  });
 }
 
 function renderActivityFilters(state) {
@@ -2394,8 +2480,8 @@ function renderActivityFilters(state) {
   return ACTIVITY_CATEGORIES.map(function(cat) {
     const count = cat.id === 'all' ? all : (counts[cat.id] || 0);
     return '<button class="log-chip' + (state.filter === cat.id ? ' active' : '') + '" data-cat="' + cat.id + '">' +
-      escapeHTML(cat.label) +
-      (hasCounts ? '<span class="count">' + count + '</span>' : '') +
+      escapeHTML(t('project-detail:activity.category.' + cat.id)) +
+      (hasCounts ? '<span class="count">' + format.formatNumber(count) + '</span>' : '') +
     '</button>';
   }).join('');
 }
@@ -2418,15 +2504,15 @@ function activityEmptyHTML(state) {
   if (state.query || state.filter !== 'all') {
     return '<div class="activity-empty-state">' +
       '<span class="activity-empty-icon">' + svgIcon('search', 'lg') + '</span>' +
-      '<p>Ничего не найдено</p>' +
-      '<span class="activity-empty-sub">Попробуйте изменить запрос или сбросить фильтр</span>' +
-      '<div><button class="btn btn-sm btn-secondary" id="btnResetActivityFilter" type="button">' + svgIcon('refresh', 'sm') + ' Сбросить фильтры</button></div>' +
+      '<p>' + escapeHTML(t('project-detail:activity.empty.noResults')) + '</p>' +
+      '<span class="activity-empty-sub">' + escapeHTML(t('project-detail:activity.empty.searchHint')) + '</span>' +
+      '<div><button class="btn btn-sm btn-secondary" id="btnResetActivityFilter" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('project-detail:activity.empty.reset')) + '</button></div>' +
     '</div>';
   }
   return '<div class="activity-empty-state">' +
     '<span class="activity-empty-icon">' + svgIcon('activity', 'lg') + '</span>' +
-    '<p>Пока нет записей</p>' +
-    '<span class="activity-empty-sub">Здесь появятся действия по проекту</span>' +
+    '<p>' + escapeHTML(t('project-detail:activity.empty.noRecords')) + '</p>' +
+    '<span class="activity-empty-sub">' + escapeHTML(t('project-detail:activity.empty.noRecordsHint')) + '</span>' +
   '</div>';
 }
 
@@ -2458,7 +2544,7 @@ function renderActivityGroupsHTML(items, startDayKey, query) {
           '<span>' + escapeHTML(activityRelative(item.timestamp)) + '</span>' +
         '</div>' +
       '</div>' +
-      '<time class="tl-time" title="' + escapeHTML(parseActivityDate(item.timestamp).toLocaleString('ru')) + '">' + escapeHTML(activityClock(item.timestamp)) + '</time>' +
+      '<time class="tl-time" title="' + escapeHTML(format.formatDateTime(parseActivityDate(item.timestamp), { dateStyle: 'medium', timeStyle: 'short' })) + '">' + escapeHTML(activityClock(item.timestamp)) + '</time>' +
     '</div>';
     i++;
   }
@@ -2478,17 +2564,17 @@ function renderActivityShell(state) {
   const total = activityTotalCount(state);
   return '<div class="notes-section activity-panel">' +
     '<div class="section-header">' +
-      '<span class="section-title">' + svgIcon('activity') + ' Лог активности' +
-        '<span class="section-count" id="activityTotal">' + total + '</span>' +
+      '<span class="section-title">' + svgIcon('activity') + ' ' + escapeHTML(t('project-detail:activity.title')) +
+        '<span class="section-count" id="activityTotal">' + format.formatNumber(total) + '</span>' +
       '</span>' +
-      '<button class="btn btn-sm btn-secondary btn-refresh" id="btnRefreshActivity" title="Обновить лог">' +
-        svgIcon('refresh', 'sm') + ' Обновить' +
+      '<button class="btn btn-sm btn-secondary btn-refresh" id="btnRefreshActivity" title="' + escapeHTML(t('project-detail:activity.refreshTitle')) + '">' +
+        svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('common:actions.refresh')) +
       '</button>' +
     '</div>' +
     '<div class="notes-toolbar log-toolbar-search">' +
       '<div class="notes-search-wrap log-search-wrap">' +
         svgIcon('search', 'sm') +
-        '<input class="form-input notes-search" type="text" id="activitySearch" placeholder="Поиск по логу…" value="' + escapeHTML(state.draft || '') + '" autocomplete="off" spellcheck="false">' +
+        '<input class="form-input notes-search" type="text" id="activitySearch" placeholder="' + escapeHTML(t('project-detail:activity.searchPlaceholder')) + '" value="' + escapeHTML(state.draft || '') + '" autocomplete="off" spellcheck="false">' +
         '<kbd>Ctrl K</kbd>' +
       '</div>' +
     '</div>' +
@@ -2509,7 +2595,7 @@ function updateActivityCounters(state) {
   const totalEl = document.getElementById('activityTotal');
   if (totalEl) totalEl.textContent = String(activityTotalCount(state));
   const refreshBtn = document.getElementById('btnRefreshActivity');
-  if (refreshBtn) refreshBtn.title = 'Обновить лог · ' + activityUpdatedLabel(state);
+  if (refreshBtn) refreshBtn.title = t('project-detail:activity.refreshTitleWithStatus', { status: activityUpdatedLabel(state) });
   const filtersEl = document.getElementById('activityFilters');
   if (filtersEl) {
     // Не перерисовываем фильтры без нужды: иначе при каждой подгрузке
@@ -2532,7 +2618,7 @@ function updateActivitySentinel(state) {
   }
   sentinel.hidden = false;
   sentinel.innerHTML = state.loadingMore
-    ? '<span class="activity-spinner"></span><span>Загружаем…</span>'
+    ? '<span class="activity-spinner"></span><span>' + escapeHTML(t('project-detail:activity.loadingMore')) + '</span>'
     : '';
 }
 
@@ -2659,10 +2745,10 @@ async function loadActivityFirstPage(proj) {
     state.loading = false;
     state.loaded = true;
     const listEl = document.getElementById('activityList');
-    if (listEl) listEl.innerHTML = '<p class="activity-empty">Не удалось загрузить лог</p>';
+    if (listEl) listEl.innerHTML = '<p class="activity-empty">' + escapeHTML(t('project-detail:activity.error.load')) + '</p>';
     updateActivityCounters(state);
     updateActivitySentinel(state);
-    showToast('Не удалось загрузить лог', true);
+    showToast(t('project-detail:activity.error.load'), true);
   }
 }
 
@@ -2707,7 +2793,7 @@ async function loadActivityMore() {
   } catch (e) {
     state.hasMore = false;
     updateActivitySentinel(state);
-    showToast('Не удалось загрузить старые записи', true);
+    showToast(t('project-detail:activity.error.loadMore'), true);
   } finally {
     if (activityState === state && state.requestSeq === seq) {
       state.loadingMore = false;
@@ -2778,11 +2864,11 @@ async function refreshActivity(proj) {
     }
 
     showToast(fresh.length
-      ? 'Лог обновлён: ' + fresh.length + ' ' + pluralRu(fresh.length, 'новое событие', 'новых события', 'новых событий')
-      : 'Новых событий нет');
+      ? t('project-detail:activity.refreshed', { count: fresh.length })
+      : t('project-detail:activity.noNewEvents'));
     setTimeout(maybeLoadMoreActivity, 80);
   } catch (e) {
-    showToast('Не удалось обновить лог', true);
+    showToast(t('project-detail:activity.error.refresh'), true);
   } finally {
     if (btn) {
       btn.classList.remove('is-loading');
@@ -2935,12 +3021,12 @@ function renderFilesTab(proj) {
   var html = '<div class="notes-section">';
 
   html += '<div class="section-header">';
-  html += '<span class="section-title">' + svgIcon('folder') + ' Файлы проекта</span>';
+  html += '<span class="section-title">' + svgIcon('folder') + ' ' + escapeHTML(t('project-detail:files.title')) + '</span>';
   html += '<div class="files-actions">';
-  html += '<button class="btn btn-sm btn-primary" id="btnPickFolder">' + svgIcon('folder', 'sm') + ' ' + (folder ? 'Сменить папку' : 'Выбрать папку') + '</button>';
+  html += '<button class="btn btn-sm btn-primary" id="btnPickFolder">' + svgIcon('folder', 'sm') + ' ' + escapeHTML(t(folder ? 'project-detail:files.changeFolder' : 'project-detail:files.chooseFolder')) + '</button>';
   if (folder) {
-    html += '<button class="btn btn-sm btn-secondary btn-dropdown" id="btnOpenVscode" title="Открыть в редакторе">' + svgIcon('code', 'sm') + ' Редактор ' + svgIcon('chevron-down', 'sm') + '</button>';
-    html += '<button class="btn btn-sm btn-secondary" id="btnOpenExplorer">' + svgIcon('external-link', 'sm') + ' Проводник</button>';
+    html += '<button class="btn btn-sm btn-secondary btn-dropdown" id="btnOpenVscode" title="' + escapeHTML(t('project-detail:files.editorTitle')) + '">' + svgIcon('code', 'sm') + ' ' + escapeHTML(t('project-detail:files.editor')) + ' ' + svgIcon('chevron-down', 'sm') + '</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="btnOpenExplorer">' + svgIcon('external-link', 'sm') + ' ' + escapeHTML(t('project-detail:files.explorer')) + '</button>';
   }
   html += '</div></div>';
 
@@ -2949,20 +3035,20 @@ function renderFilesTab(proj) {
     var savedTreeWidth = loadFilesTreeWidth();
     var layoutStyle = savedTreeWidth ? ' style="--file-tree-w:' + Math.round(savedTreeWidth) + 'px"' : '';
     html += '<div class="files-layout" id="filesLayout"' + layoutStyle + '>';
-    html += '<div class="file-tree" id="fileTree" role="tree" aria-label="Дерево файлов проекта"><p class="fp-empty">Загрузка…</p></div>';
-    html += '<div class="files-resizer" id="filesResizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Изменить ширину дерева файлов" title="Потяните, чтобы изменить ширину"></div>';
-    html += '<div class="file-preview" id="filePreview"><p class="fp-empty">Выберите файл в дереве</p></div>';
+    html += '<div class="file-tree" id="fileTree" role="tree" aria-label="' + escapeHTML(t('project-detail:files.treeAria')) + '"><p class="fp-empty">' + escapeHTML(t('common:loading')) + '</p></div>';
+    html += '<div class="files-resizer" id="filesResizer" role="separator" aria-orientation="vertical" tabindex="0" aria-label="' + escapeHTML(t('project-detail:files.resizeAria')) + '" title="' + escapeHTML(t('project-detail:files.resizeTitle')) + '"></div>';
+    html += '<div class="file-preview" id="filePreview"><p class="fp-empty">' + escapeHTML(t('project-detail:files.previewHint')) + '</p></div>';
     html += '</div>';
   } else {
     html += '<div class="folder-empty">' + svgIcon('folder', 'lg') +
-      '<p>Папка проекта не выбрана</p>' +
-      '<p class="fp-sub">Нажмите «Выбрать папку», чтобы подключить её и увидеть дерево файлов.</p>' +
+      '<p>' + escapeHTML(t('project-detail:files.noFolder')) + '</p>' +
+      '<p class="fp-sub">' + escapeHTML(t('project-detail:files.noFolderHint')) + '</p>' +
     '</div>';
   }
 
   html += '<div class="section-subheader">' +
-    '<span>' + svgIcon('upload', 'sm') + ' Загруженные файлы (' + uploaded.length + ')</span>' +
-    '<button class="btn btn-sm btn-secondary" id="btnUploadFiles">' + svgIcon('plus', 'sm') + ' Загрузить</button>' +
+    '<span>' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('project-detail:files.uploaded', { count: format.formatNumber(uploaded.length) })) + '</span>' +
+    '<button class="btn btn-sm btn-secondary" id="btnUploadFiles">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('project-detail:files.upload')) + '</button>' +
   '</div>';
 
   if (uploaded.length) {
@@ -2980,7 +3066,7 @@ function renderFilesTab(proj) {
       '</div>';
     }
   } else {
-    html += '<p class="fp-empty" style="padding:4px 0">Загруженных файлов нет.</p>';
+    html += '<p class="fp-empty" style="padding:4px 0">' + escapeHTML(t('project-detail:files.emptyUploaded')) + '</p>';
   }
 
   html += '</div>';
@@ -3101,13 +3187,13 @@ function fileTreeRowHTML(item, pinned, usage) {
 
   if (item.loading) {
     return '<div class="tree-row tree-loading" style="padding-left:' + pad + 'px">' +
-      '<span class="tree-arrow"></span><span class="tree-name">Загрузка…</span></div>';
+      '<span class="tree-arrow"></span><span class="tree-name">' + escapeHTML(t('common:loading')) + '</span></div>';
   }
   if (item.error) {
     return '<div class="tree-row tree-error" data-type="retry" data-path="' + escapeHTML(item.path) + '"' +
-      ' style="padding-left:' + pad + 'px" title="Нажмите, чтобы повторить">' +
+      ' style="padding-left:' + pad + 'px" title="' + escapeHTML(t('project-detail:files.retryTitle')) + '">' +
       '<span class="tree-arrow"></span>' + svgIcon('alert', 'sm') +
-      '<span class="tree-name">' + escapeHTML(item.message || 'Ошибка') + '</span></div>';
+      '<span class="tree-name">' + escapeHTML(fileTreeErrorText(item.message)) + '</span></div>';
   }
 
   var entry = item.entry;
@@ -3155,15 +3241,15 @@ function fileTreeRender(projectId, opts) {
   }
 
   if (st.rootError && !st.rootLoaded) {
-    container.innerHTML = '<p class="fp-empty tree-empty">' + escapeHTML(st.rootError) + '</p>';
+    container.innerHTML = '<p class="fp-empty tree-empty">' + escapeHTML(fileTreeErrorText(st.rootError)) + '</p>';
     return;
   }
   if (!st.rootLoaded) {
-    container.innerHTML = '<p class="fp-empty tree-empty">Загрузка…</p>';
+    container.innerHTML = '<p class="fp-empty tree-empty">' + escapeHTML(t('common:loading')) + '</p>';
     return;
   }
   if (!st.rows.length) {
-    container.innerHTML = '<p class="fp-empty tree-empty">Пусто</p>';
+    container.innerHTML = '<p class="fp-empty tree-empty">' + escapeHTML(t('project-detail:files.treeEmpty')) + '</p>';
     return;
   }
 
@@ -3262,9 +3348,7 @@ function fileTreeInit(projectId) {
     return true;
   }).catch(function(err) {
     if (fileTreeState !== st) return false;
-    st.rootError = (err && err.message === 'folder_missing')
-      ? 'Папка недоступна'
-      : ((err && err.message) || 'Ошибка');
+    st.rootError = err || { message: t('common:actions.error') };
     st.rootLoading = false;
     st.rootPromise = null;
     return false;
@@ -3292,7 +3376,7 @@ function fileTreeLoadDir(projectId, path) {
     return true;
   }).catch(function(err) {
     if (fileTreeState !== st) return false;
-    st.errors.set(path, (err && err.message) || 'Ошибка');
+    st.errors.set(path, err || { message: t('common:actions.error') });
     return false;
   }).then(function(ok) {
     if (fileTreeState === st) {
@@ -3439,7 +3523,7 @@ async function openFilePathPreview(projectId, relPath, opts) {
 
   var name = String(relPath || '').split('/').pop() || relPath;
   panel.classList.remove('preview-code-mode');
-  panel.innerHTML = '<p class="fp-empty">Загрузка…</p>';
+  panel.innerHTML = '<p class="fp-empty">' + escapeHTML(t('common:loading')) + '</p>';
   try {
     const info = await api.readFile(projectId, relPath);
     if (fileTreeState !== st || st.previewToken !== token) return false;
@@ -3450,9 +3534,9 @@ async function openFilePathPreview(projectId, relPath, opts) {
   } catch (err) {
     if (fileTreeState !== st || st.previewToken !== token) return false;
     if (opts && opts.silent) {
-      panel.innerHTML = '<p class="fp-empty">Выберите файл в дереве</p>';
+      panel.innerHTML = '<p class="fp-empty">' + escapeHTML(t('project-detail:files.previewHint')) + '</p>';
     } else {
-      panel.innerHTML = '<p class="fp-empty">' + escapeHTML((err && err.message) || 'Ошибка') + '</p>';
+      panel.innerHTML = '<p class="fp-empty">' + escapeHTML(getErrorMessage(err, t, t('common:actions.error'))) + '</p>';
     }
     return false;
   }
@@ -3609,7 +3693,7 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
   var isCode = info.type === 'text' && !info.tooLarge;
   panel.classList.toggle('preview-code-mode', isCode);
   var browserBtn = isHtmlExt(name)
-    ? '<button class="btn btn-xs btn-secondary" data-act="browser" title="Открыть в браузере">' + svgIcon('globe', 'sm') + ' Браузер</button>'
+    ? '<button class="btn btn-xs btn-secondary" data-act="browser" title="' + escapeHTML(t('project-detail:files.openInBrowserTitle')) + '">' + svgIcon('globe', 'sm') + ' ' + escapeHTML(t('project-detail:files.browser')) + '</button>'
     : '';
 
   var head = '<div class="preview-head">' +
@@ -3617,14 +3701,14 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
     '<span class="preview-size">' + formatFileSize(info.size) + '</span>' +
     '<div class="preview-actions">' +
       browserBtn +
-      '<button class="btn btn-xs btn-secondary btn-dropdown" data-act="editor" title="Открыть в редакторе">' + svgIcon('code', 'sm') + ' Редактор ' + svgIcon('chevron-down', 'sm') + '</button>' +
-      '<button class="btn btn-xs btn-secondary" data-act="explorer" title="Открыть в проводнике">' + svgIcon('external-link', 'sm') + '</button>' +
+      '<button class="btn btn-xs btn-secondary btn-dropdown" data-act="editor" title="' + escapeHTML(t('project-detail:files.editorTitle')) + '">' + svgIcon('code', 'sm') + ' ' + escapeHTML(t('project-detail:files.editor')) + ' ' + svgIcon('chevron-down', 'sm') + '</button>' +
+      '<button class="btn btn-xs btn-secondary" data-act="explorer" title="' + escapeHTML(t('project-detail:files.explorerTitle')) + '">' + svgIcon('external-link', 'sm') + '</button>' +
     '</div>' +
   '</div>';
 
   if (info.type === 'text') {
     if (info.tooLarge) {
-      panel.innerHTML = head + '<p class="fp-empty">Файл слишком большой для предпросмотра (' + formatFileSize(info.size) + ')</p>';
+      panel.innerHTML = head + '<p class="fp-empty">' + escapeHTML(t('project-detail:files.tooLarge', { size: formatFileSize(info.size) })) + '</p>';
     } else {
       var codeText = String(info.content || '');
       var codeLines = codeText.split('\n');
@@ -3632,17 +3716,18 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
       bindCodeScroll(panel, codeLines);
     }
   } else if (info.type === 'image') {
-    panel.innerHTML = head + '<div class="preview-image"><p class="fp-empty">Загрузка…</p></div>';
+    panel.innerHTML = head + '<div class="preview-image"><p class="fp-empty">' + escapeHTML(t('common:loading')) + '</p></div>';
     try {
       const blob = await api.readFileRaw(projectId, relPath);
       var wrap = panel.querySelector('.preview-image');
       if (wrap) wrap.innerHTML = '<img src="' + URL.createObjectURL(blob) + '" alt="">';
     } catch (e) {
-      panel.innerHTML = head + '<p class="fp-empty">Не удалось загрузить изображение</p>';
+      panel.innerHTML = head + '<p class="fp-empty">' + escapeHTML(t('project-detail:files.imageFailed')) + '</p>';
     }
   } else {
-    panel.innerHTML = head + '<p class="fp-empty">Предпросмотр недоступен для этого типа файла (' +
-      escapeHTML(info.ext || '?') + ').<br>Откройте во внешнем приложении.</p>';
+    panel.innerHTML = head + '<p class="fp-empty">' +
+      escapeHTML(t('project-detail:files.previewUnavailable', { ext: info.ext || '?' })) +
+      '<br>' + escapeHTML(t('project-detail:files.openExternal')) + '</p>';
   }
 
   panel.querySelectorAll('[data-act]').forEach(function(btn) {
@@ -3650,9 +3735,9 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
       if (btn.dataset.act === 'editor') { showEditorMenu(btn, projectId, relPath); return; }
       try {
         const r = await api.openPath(projectId, relPath, btn.dataset.act);
-        showToast(r.message || 'Открыто');
+        showToast(r.message || t('project-detail:toast.opened'));
       } catch (err) {
-        showToast(err.message || 'Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       }
     });
   });
@@ -3662,9 +3747,9 @@ async function renderFilePreview(panel, projectId, relPath, name, info, opts) {
 
 function openProjectFileInBrowser(projectId, relPath) {
   api.openPath(projectId, relPath, 'browser').then(function(r) {
-    showToast((r && r.message) || 'Открыто в браузере');
+    showToast((r && r.message) || t('project-detail:toast.openedInBrowser'));
   }).catch(function(err) {
-    showToast((err && err.message) || 'Не удалось открыть в браузере', true);
+    showToast(getErrorMessage(err, t, t('project-detail:toast.browserFailed')), true);
   });
 }
 
@@ -3730,9 +3815,9 @@ function fileUsageIndex(proj) {
 
 function usageBadgesHTML(map, note, check) {
   var h = '';
-  if (map) h += '<span class="usage-badge usage-map" title="Есть на Mind Map">' + svgIcon('mindmap', 'sm') + '</span>';
-  if (note) h += '<span class="usage-badge usage-note" title="Упоминается в заметке">' + svgIcon('note', 'sm') + '</span>';
-  if (check) h += '<span class="usage-badge usage-check" title="Упоминается в задаче">' + svgIcon('check', 'sm') + '</span>';
+  if (map) h += '<span class="usage-badge usage-map" title="' + escapeHTML(t('project-detail:files.onMap')) + '">' + svgIcon('mindmap', 'sm') + '</span>';
+  if (note) h += '<span class="usage-badge usage-note" title="' + escapeHTML(t('project-detail:files.inNote')) + '">' + svgIcon('note', 'sm') + '</span>';
+  if (check) h += '<span class="usage-badge usage-check" title="' + escapeHTML(t('project-detail:files.inTask')) + '">' + svgIcon('check', 'sm') + '</span>';
   return h ? '<span class="file-badges">' + h + '</span>' : '';
 }
 
@@ -3769,26 +3854,26 @@ async function toggleMapFile(proj, entry) {
       });
     }
 
-    showToast(added ? 'Файл добавлен на карту' : 'Файл убран с карты');
+    showToast(t(added ? 'project-detail:toast.fileAddedToMap' : 'project-detail:toast.fileRemovedFromMap'));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
 async function deleteUploadedFile(proj, fileId, name) {
   const { openModal } = await import('./modal.js');
-  var body = '<p>Удалить файл <strong>' + escapeHTML(name) + '</strong>?</p>' +
+  var body = '<p>' + escapeHTML(t('project-detail:modal.deleteFile.body', { name: name })) + '</p>' +
     '<div class="form-row">' +
-      '<button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-danger" id="modalSaveBtn">Удалить</button>' +
+      '<button class="btn btn-secondary modal-close-x">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+      '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('project-detail:action.delete')) + '</button>' +
     '</div>';
-  openModal('Удаление файла', body, async function() {
+  openModal(t('project-detail:modal.deleteFile.title'), body, async function() {
     try {
       await api.deleteFile(proj.id, fileId);
       await refreshDetail();
-      showToast('Файл удалён');
+      showToast(t('project-detail:toast.fileDeleted'));
     } catch (err) {
-      showToast('Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
     }
     return true;
   });
@@ -3821,7 +3906,7 @@ function openAttachmentPreview(projectId, relPath, name) {
         '<span class="attach-preview-title">' + fileIcon(name || relPath, 'sm') + ' ' + escapeHTML(name || relPath) + '</span>' +
         '<button type="button" class="btn btn-icon attach-preview-close">' + svgIcon('x', 'sm') + '</button>' +
       '</div>' +
-      '<div class="file-preview attach-preview-body"><p class="fp-empty">Загрузка…</p></div>' +
+      '<div class="file-preview attach-preview-body"><p class="fp-empty">' + escapeHTML(t('common:loading')) + '</p></div>' +
     '</div>';
   document.body.appendChild(overlay);
 
@@ -3837,7 +3922,7 @@ function openAttachmentPreview(projectId, relPath, name) {
   var panel = overlay.querySelector('.attach-preview-body');
   api.readFile(projectId, relPath)
     .then(function(info) { renderFilePreview(panel, projectId, relPath, name || relPath, info, { hideName: true }); })
-    .catch(function(err) { panel.innerHTML = '<p class="fp-empty">' + escapeHTML(err.message || 'Ошибка') + '</p>'; });
+    .catch(function(err) { panel.innerHTML = '<p class="fp-empty">' + escapeHTML(getErrorMessage(err, t, t('common:actions.error'))) + '</p>'; });
 }
 
 function setupFilesResizer() {
@@ -3941,17 +4026,17 @@ function bindFilesTab(proj) {
     try {
       selected = await bridge.pickFolder(proj.folder_path || '');
     } catch (err) {
-      showToast('Не удалось открыть диалог выбора папки');
+      showToast(t('project-detail:toast.pickFolderFailed'));
       return;
     }
     if (!selected) return;
     try {
       await api.setFolder(proj.id, selected);
       clearLastFile(proj.id);
-      showToast('Папка проекта обновлена');
+      showToast(t('project-detail:toast.folderUpdated'));
       await refreshDetail();
     } catch (err) {
-      showToast(err.message || 'Не удалось сохранить папку');
+      showToast(getErrorMessage(err, t, t('project-detail:toast.folderSaveFailed')));
     }
   });
 
@@ -3960,8 +4045,8 @@ function bindFilesTab(proj) {
 
   var openExplorer = document.getElementById('btnOpenExplorer');
   if (openExplorer) openExplorer.addEventListener('click', async () => {
-    try { const r = await api.openPath(proj.id, '', 'explorer'); showToast(r.message || 'Открыто'); }
-    catch (err) { showToast(err.message || 'Ошибка', true); }
+    try { const r = await api.openPath(proj.id, '', 'explorer'); showToast(r.message || t('project-detail:toast.opened')); }
+    catch (err) { showToast(getErrorMessage(err, t, t('common:actions.error')), true); }
   });
 
   // ПКМ по загруженным файлам
@@ -3972,23 +4057,23 @@ function bindFilesTab(proj) {
       if (!file) return;
       var onMap = hasUploadFile(parseMindmapFiles(proj.mindmap_files), fileId);
       var items = [
-        { label: onMap ? 'Убрать с карты' : 'Добавить на карту', icon: 'mindmap',
+        { label: t(onMap ? 'project-detail:menu.removeFromMap' : 'project-detail:menu.addToMap'), icon: 'mindmap',
           action: function() { toggleMapFile(proj, { kind: 'upload', id: fileId }); } },
-        { label: 'Открыть в новой вкладке', icon: 'external-link',
+        { label: t('project-detail:menu.openInNewTab'), icon: 'external-link',
           action: function() { window.open('/uploads/files/' + file.filename, '_blank'); } }
       ];
       if (isHtmlExt(file.original_name)) {
-        items.push({ label: 'Открыть в браузере', icon: 'globe',
+        items.push({ label: t('project-detail:menu.openInBrowser'), icon: 'globe',
           action: function() {
             api.openUploadInBrowser('/uploads/files/' + file.filename).then(function(ok) {
-              showToast(ok ? 'Открыто в браузере' : 'Не удалось открыть в браузере', !ok);
+              showToast(ok ? t('project-detail:toast.openedInBrowser') : t('project-detail:toast.browserFailed'), !ok);
             }).catch(function() {
-              showToast('Не удалось открыть в браузере', true);
+              showToast(t('project-detail:toast.browserFailed'), true);
             });
           } });
       }
       items.push({ separator: true });
-      items.push({ label: 'Удалить', icon: 'trash', danger: true,
+      items.push({ label: t('project-detail:action.delete'), icon: 'trash', danger: true,
         action: function() { deleteUploadedFile(proj, fileId, file.original_name); } });
       showFilesContextMenu(e, items);
     });
@@ -4006,13 +4091,13 @@ function bindFilesTab(proj) {
       var name = nameEl ? nameEl.textContent : path;
       var onMap = hasPathFile(parseMindmapFiles(proj.mindmap_files), path);
       var items = [
-        { label: onMap ? 'Убрать с карты' : 'Добавить на карту', icon: 'mindmap',
+        { label: t(onMap ? 'project-detail:menu.removeFromMap' : 'project-detail:menu.addToMap'), icon: 'mindmap',
           action: function() { toggleMapFile(proj, { kind: 'path', path: path }); } },
-        { label: 'Открыть', icon: 'external-link',
+        { label: t('project-detail:menu.open'), icon: 'external-link',
           action: function() { openFilePathPreview(proj.id, path); } }
       ];
       if (isHtmlExt(name) || isHtmlExt(path)) {
-        items.push({ label: 'Открыть в браузере', icon: 'globe',
+        items.push({ label: t('project-detail:menu.openInBrowser'), icon: 'globe',
           action: function() { openProjectFileInBrowser(proj.id, path); } });
       }
       showFilesContextMenu(e, items);
@@ -4097,11 +4182,4 @@ async function refreshFileTree(projectId) {
   if (!changed) return;
   st.rowsDirty = true;
   fileTreeRender(projectId);
-}
-
-function formatFileSize(bytes) {
-  if (!bytes) return '0 B';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
 }

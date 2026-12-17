@@ -2,12 +2,13 @@ const { createRouter } = require('../router');
 const controller = require('../controllers/projectController');
 const scriptController = require('../controllers/scriptController');
 const gitController = require('../controllers/gitController');
+const backend = require('../lib/backend-i18n');
 
 const router = createRouter();
 
 function authMiddleware(req, res, next) {
   if (!req.user || !req.user.id) {
-    return res.status(401).json({ error: 'Требуется авторизация' });
+    return backend.sendErrorCode(res, 'AUTH_REQUIRED');
   }
   next();
 }
@@ -106,6 +107,7 @@ router.post('/:id/git/stage', gitController.stageFile);
 router.post('/:id/git/unstage', gitController.unstageFile);
 router.post('/:id/git/discard', gitController.discardChanges);
 router.post('/:id/git/commit', gitController.commit);
+router.post('/:id/git/undo-commit', gitController.undoCommit);
 router.post('/:id/git/fetch', gitController.fetchRemote);
 router.post('/:id/git/pull', gitController.pullRemote);
 router.post('/:id/git/push', gitController.pushRemote);

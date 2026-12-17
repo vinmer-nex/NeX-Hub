@@ -1,0 +1,12 @@
+{
+  "save": {
+    "message": "Сохранить",
+    "description": "Кнопка сохранения"
+  },
+  "files": {
+    "message": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+  },
+  "onlyRu": {
+    "message": "Только русский"
+  }
+}

@@ -1,3 +1,6 @@
+import { createErrorFromResponse } from './utils/errors.mjs';
+import { t } from './i18n/runtime.mjs';
+
 // ID проектов и сущностей непрозрачны и могут содержать символы вроде '%',
 // поэтому в URL их всегда кодируем (сервер декодирует сегменты обратно).
 const enc = (value) => encodeURIComponent(String(value));
@@ -35,17 +38,21 @@ class API {
 
   async request(method, path, body = null, upload = null) {
     if (!window.nexhub || !window.nexhub.request) {
-      throw new Error('Приложение запущено вне Electron');
+      throw createErrorFromResponse(0, null, t('errors-ui:client.notElectron'));
     }
-    const res = await window.nexhub.request(method, path, body, upload);
+    let res;
+    try {
+      res = await window.nexhub.request(method, path, body, upload);
+    } catch (err) {
+      throw createErrorFromResponse(0, null, (err && err.message) || t('errors-ui:client.serverError'));
+    }
     const status = res ? res.status : 0;
     const data = res ? res.body : null;
     if (status >= 400) {
-      const msg = (data && data.error) || 'Ошибка сервера';
       if (status === 401) {
         await handleUnauthorized();
       }
-      throw new Error(msg);
+      throw createErrorFromResponse(status, data, t('errors-ui:client.serverError'));
     }
     return data;
   }
@@ -253,8 +260,15 @@ class API {
   }
 
   async readFileRaw(projectId, relPath) {
-    const res = await window.nexhub.request('GET', `/projects/${enc(projectId)}/file?raw=1&path=${encodeURIComponent(relPath)}`);
-    if (!res || res.status >= 400) throw new Error((res && res.body && res.body.error) || 'Не удалось прочитать файл');
+    let res;
+    try {
+      res = await window.nexhub.request('GET', `/projects/${enc(projectId)}/file?raw=1&path=${encodeURIComponent(relPath)}`);
+    } catch (err) {
+      throw createErrorFromResponse(0, null, (err && err.message) || t('errors-ui:client.fileReadFailed'));
+    }
+    if (!res || res.status >= 400) {
+      throw createErrorFromResponse(res ? res.status : 0, res ? res.body : null, t('errors-ui:client.fileReadFailed'));
+    }
     const b = res.body;
     const bytes = b.buffer instanceof Uint8Array ? b.buffer : new Uint8Array(b.buffer);
     return new Blob([bytes], { type: b.mime || 'application/octet-stream' });
@@ -306,6 +320,10 @@ class API {
 
   gitCommit(projectId, message) {
     return this.request('POST', `/projects/${enc(projectId)}/git/commit`, { message });
+  }
+
+  gitUndoCommit(projectId, hash) {
+    return this.request('POST', `/projects/${enc(projectId)}/git/undo-commit`, { hash });
   }
 
   gitFetch(projectId) {

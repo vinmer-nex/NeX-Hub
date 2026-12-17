@@ -4,8 +4,14 @@ import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
 import { URL_PATTERN, trimLink, normalizeHref, openExternalLink } from '../utils/links.js';
 import { openModal } from './modal.js';
 import { showMenu } from './context-menu.js';
+import { t, format } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 const MAX_LINES = 2000;
+
+function escAttr(value) {
+  return escapeHTML(String(value == null ? '' : value)).replace(/"/g, '&quot;');
+}
 
 let currentProject = null;
 let scriptsCache = [];
@@ -168,11 +174,22 @@ function appendTerminalChunk(state, streamKey, lineType, chunk) {
 
 function formatDuration(ms) {
   if (!ms && ms !== 0) return '';
-  if (ms < 1000) return ms + ' мс';
-  if (ms < 60000) return (ms / 1000).toFixed(1) + ' с';
+  if (ms < 1000) {
+    return t('scripts:duration.ms', { value: format.formatNumber(ms) });
+  }
+  if (ms < 60000) {
+    const seconds = format.formatNumber(ms / 1000, {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    });
+    return t('scripts:duration.seconds', { value: seconds });
+  }
   const minutes = Math.floor(ms / 60000);
   const seconds = Math.round((ms % 60000) / 1000);
-  return minutes + ' мин ' + seconds + ' с';
+  return t('scripts:duration.minutesSeconds', {
+    minutes: format.formatNumber(minutes),
+    seconds: format.formatNumber(seconds)
+  });
 }
 
 function handleScriptEvent(ev) {
@@ -193,7 +210,10 @@ function handleScriptEvent(ev) {
     state.shellLabel = ev.shellLabel || ev.shell || '';
     state.command = ev.command || '';
     pushLine(state, 'system', '$ ' + state.command);
-    pushLine(state, 'system', 'Оболочка: ' + state.shellLabel + ' · ' + (ev.cwd || ''));
+    pushLine(state, 'system', t('scripts:event.shellHeader', {
+      shell: state.shellLabel,
+      cwd: ev.cwd || ''
+    }));
   } else if (ev.type === 'stdout' || ev.type === 'stderr') {
     appendChunk(state, ev.type, ev.type, ev.chunk);
   } else if (ev.type === 'console_session') {
@@ -201,7 +221,10 @@ function handleScriptEvent(ev) {
     state.terminalShell = ev.shellLabel || ev.shell || '';
     state.terminalRunId = ev.runId || null;
     state.cwd = ev.cwd || state.cwd;
-    pushLine(state, 'system', 'Терминал · ' + state.terminalShell + ' · ' + state.cwd);
+    pushLine(state, 'system', t('scripts:event.terminalHeader', {
+      shell: state.terminalShell,
+      cwd: state.cwd
+    }));
     trimState(state);
   } else if (ev.type === 'console_command') {
     if (ev.cwd) state.cwd = ev.cwd;
@@ -220,9 +243,10 @@ function handleScriptEvent(ev) {
       state.partial.console_stdout = '';
       state.partial.console_stderr = '';
       if (state.terminalActive) {
+        const duration = formatDuration(ev.durationMs);
         pushLine(state, 'system', ev.stopped
-          ? 'Терминал остановлен · ' + formatDuration(ev.durationMs)
-          : 'Терминал завершён · ' + formatDuration(ev.durationMs));
+          ? t('scripts:event.terminalStopped', { duration })
+          : t('scripts:event.terminalFinished', { duration }));
       }
       state.terminalActive = false;
       state.terminalRunId = null;
@@ -231,9 +255,14 @@ function handleScriptEvent(ev) {
       flushStream(state, 'console_stdout', 'stdout');
       flushStream(state, 'console_stderr', 'stderr');
       if (ev.stopped) {
-        pushLine(state, 'system', 'Команда остановлена · ' + formatDuration(ev.durationMs));
+        pushLine(state, 'system', t('scripts:event.commandStopped', {
+          duration: formatDuration(ev.durationMs)
+        }));
       } else if (ev.code !== 0) {
-        pushLine(state, 'system', 'Команда завершена с кодом ' + ev.code + ' · ' + formatDuration(ev.durationMs));
+        pushLine(state, 'system', t('scripts:event.commandFinishedCode', {
+          code: ev.code,
+          duration: formatDuration(ev.durationMs)
+        }));
       }
       trimState(state);
     }
@@ -243,20 +272,27 @@ function handleScriptEvent(ev) {
     state.durationMs = ev.durationMs;
     if (ev.stopped) {
       state.status = 'stopped';
-      pushLine(state, 'system', 'Процесс остановлен · ' + formatDuration(ev.durationMs));
+      pushLine(state, 'system', t('scripts:event.processStopped', {
+        duration: formatDuration(ev.durationMs)
+      }));
     } else if (ev.code === 0) {
       state.status = 'exited';
-      pushLine(state, 'success', 'Процесс завершён с кодом 0 · ' + formatDuration(ev.durationMs));
+      pushLine(state, 'success', t('scripts:event.processFinishedZero', {
+        duration: formatDuration(ev.durationMs)
+      }));
     } else if (state.status === 'error' && ev.code == null) {
       state.status = 'error';
     } else {
       state.status = 'failed';
-      pushLine(state, 'system', 'Процесс завершён с кодом ' + ev.code + ' · ' + formatDuration(ev.durationMs));
+      pushLine(state, 'system', t('scripts:event.processFinishedCode', {
+        code: ev.code,
+        duration: formatDuration(ev.durationMs)
+      }));
     }
     trimState(state);
   } else if (ev.type === 'error') {
     state.status = 'error';
-    pushLine(state, 'stderr', ev.message || 'Не удалось запустить скрипт');
+    pushLine(state, 'stderr', ev.message || t('scripts:error.runFailed'));
     trimState(state);
   }
 
@@ -284,12 +320,12 @@ function ensureScriptEvents() {
 
 function statusLabel(status) {
   const map = {
-    idle: 'не запущен',
-    running: 'работает',
-    exited: 'завершён',
-    failed: 'ошибка',
-    stopped: 'остановлен',
-    error: 'ошибка'
+    idle: t('scripts:status.idle'),
+    running: t('scripts:status.running'),
+    exited: t('scripts:status.exited'),
+    failed: t('scripts:status.failed'),
+    stopped: t('scripts:status.stopped'),
+    error: t('scripts:status.error')
   };
   return map[status] || status;
 }
@@ -308,7 +344,9 @@ function shellDisplayName(id) {
     const def = terminalInfo && Array.isArray(terminalInfo.shells)
       ? terminalInfo.shells.find(function(shell) { return shell.default; })
       : null;
-    return def ? 'Авто (' + def.label + ')' : 'Авто';
+    return def
+      ? t('scripts:shell.autoWith', { shell: def.label })
+      : t('scripts:shell.auto');
   }
   const found = terminalInfo && Array.isArray(terminalInfo.shells)
     ? terminalInfo.shells.find(function(shell) { return shell.id === value; })
@@ -359,23 +397,23 @@ function renderScriptsTab(proj) {
 
   let html = '<div class="notes-section scripts-section" id="scriptsSection">';
   html += '<div class="section-header">';
-  html += '<span class="section-title">' + svgIcon('terminal') + ' Скрипты проекта</span>';
+  html += '<span class="section-title">' + svgIcon('terminal') + ' ' + escapeHTML(t('scripts:tab.title')) + '</span>';
   html += '<div class="files-actions">';
-  html += '<button class="btn btn-sm btn-secondary" id="btnDiscoverScripts" title="Сканировать package.json, Makefile, composer.json, pyproject.toml, Cargo.toml и docker-compose.yml"' +
-    (hasFolder ? '' : ' disabled') + '>' + svgIcon('search', 'sm') + ' Найти команды</button>';
-  html += '<button class="btn btn-sm btn-primary" id="btnAddScript">' + svgIcon('plus', 'sm') + ' Добавить скрипт</button>';
+  html += '<button class="btn btn-sm btn-secondary" id="btnDiscoverScripts" title="' + escAttr(t('scripts:tab.discoverTooltip')) + '"' +
+    (hasFolder ? '' : ' disabled') + '>' + svgIcon('search', 'sm') + ' ' + escapeHTML(t('scripts:tab.discover')) + '</button>';
+  html += '<button class="btn btn-sm btn-primary" id="btnAddScript">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('scripts:tab.add')) + '</button>';
   if (scriptsCache.length) {
-    html += '<button class="btn btn-sm btn-secondary" id="btnStopAllScripts">' + svgIcon('stop', 'sm') + ' Остановить все</button>';
-    html += '<button class="btn btn-sm btn-secondary" id="btnRefreshScripts" title="Обновить">' + svgIcon('refresh', 'sm') + '</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="btnStopAllScripts">' + svgIcon('stop', 'sm') + ' ' + escapeHTML(t('scripts:tab.stopAll')) + '</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="btnRefreshScripts" title="' + escAttr(t('common:actions.refresh')) + '">' + svgIcon('refresh', 'sm') + '</button>';
   }
   html += '</div></div>';
 
   if (!hasFolder) {
     html += '<div class="script-folder-warning">' + svgIcon('alert', 'sm') +
-      ' Сначала выберите папку проекта во вкладке «Файлы» — иначе скрипты не смогут запуститься.</div>';
+      ' ' + escapeHTML(t('scripts:tab.folderWarning')) + '</div>';
   }
 
-  html += '<p class="script-hint">Команда выполняется в папке проекта. Внизу — встроенный терминал: команды и переходы по папкам (cd) сохраняются между запросами. Выйти за пределы папки проекта нельзя.</p>';
+  html += '<p class="script-hint">' + escapeHTML(t('scripts:tab.hint')) + '</p>';
 
   html += '<div class="scripts-layout">';
   html += '<div class="scripts-list" id="scriptsList">' + renderScriptCards() + '</div>';
@@ -385,7 +423,7 @@ function renderScriptsTab(proj) {
   html += '<div class="script-console-foot" id="scriptConsoleFoot">';
   html += '<span class="script-console-prompt" id="scriptConsolePrompt">$</span>';
   html += '<span class="script-console-entry">';
-  html += '<input class="script-console-input" id="scriptConsoleInput" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Команда терминала" placeholder=" "' +
+  html += '<input class="script-console-input" id="scriptConsoleInput" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="' + escAttr(t('scripts:console.inputAria')) + '" placeholder=" "' +
     (consoleDisabled ? ' disabled' : '') + '>';
   html += '<span class="script-console-caret" aria-hidden="true"></span>';
   html += '</span>';
@@ -400,8 +438,8 @@ function renderScriptCards() {
   if (!scriptsCache.length) {
     return '<div class="script-empty">' +
       '<div class="script-empty-icon">' + svgIcon('terminal', 'lg') + '</div>' +
-      '<p>Скриптов пока нет</p>' +
-      '<p class="fp-sub">Добавьте команду для запуска dev-сервера, сборки или git push.</p>' +
+      '<p>' + escapeHTML(t('scripts:cards.emptyTitle')) + '</p>' +
+      '<p class="fp-sub">' + escapeHTML(t('scripts:cards.emptyText')) + '</p>' +
     '</div>';
   }
 
@@ -412,23 +450,23 @@ function renderScriptCards() {
     const canRun = !!(currentProject && currentProject.folder_path);
 
     let badges = '';
-    if (script.auto_start) badges += '<span class="badge badge-accent badge-xs">автостарт</span>';
-    if (script.confirm) badges += '<span class="badge badge-default badge-xs">с подтверждением</span>';
+    if (script.auto_start) badges += '<span class="badge badge-accent badge-xs">' + escapeHTML(t('scripts:cards.autoStart')) + '</span>';
+    if (script.confirm) badges += '<span class="badge badge-default badge-xs">' + escapeHTML(t('scripts:cards.withConfirm')) + '</span>';
 
     let action = '';
     if (running) {
-      action = '<button class="btn btn-icon btn-xs btn-secondary" data-act="restart" title="Перезапустить">' + svgIcon('refresh', 'sm') + '</button>' +
-        '<button class="btn btn-icon btn-xs btn-danger" data-act="stop" title="Остановить">' + svgIcon('stop', 'sm') + '</button>';
+      action = '<button class="btn btn-icon btn-xs btn-secondary" data-act="restart" title="' + escAttr(t('scripts:action.restart')) + '">' + svgIcon('refresh', 'sm') + '</button>' +
+        '<button class="btn btn-icon btn-xs btn-danger" data-act="stop" title="' + escAttr(t('scripts:action.stop')) + '">' + svgIcon('stop', 'sm') + '</button>';
     } else {
-      action = '<button class="btn btn-icon btn-xs btn-primary" data-act="run" title="Запустить"' + (canRun ? '' : ' disabled') + '>' + svgIcon('play', 'sm') + '</button>';
+      action = '<button class="btn btn-icon btn-xs btn-primary" data-act="run" title="' + escAttr(t('scripts:action.run')) + '"' + (canRun ? '' : ' disabled') + '>' + svgIcon('play', 'sm') + '</button>';
     }
 
     return '<div class="script-card' + active + '" data-script-id="' + escapeHTML(script.id) + '" draggable="true">' +
       '<div class="script-card-main" data-act="select">' +
         '<div class="script-card-top">' +
           '<span class="script-name">' + escapeHTML(script.name) + '</span>' +
-          (script.favorite ? '<span class="script-favorite" title="Избранное">' + svgIcon('star-filled', 'sm') + '</span>' : '') +
-          '<span class="script-status ' + statusClass(state.status) + '">' + statusLabel(state.status) + '</span>' +
+          (script.favorite ? '<span class="script-favorite" title="' + escAttr(t('scripts:cards.favorite')) + '">' + svgIcon('star-filled', 'sm') + '</span>' : '') +
+          '<span class="script-status ' + statusClass(state.status) + '">' + escapeHTML(statusLabel(state.status)) + '</span>' +
         '</div>' +
         '<div class="script-command">' + escapeHTML(script.command) + '</div>' +
         '<div class="script-meta">' + escapeHTML(shellLabelFor(script)) +
@@ -437,8 +475,8 @@ function renderScriptCards() {
       '</div>' +
       '<div class="script-card-actions">' +
         action +
-        '<button class="btn btn-icon btn-xs btn-secondary" data-act="edit" title="Редактировать">' + svgIcon('edit', 'sm') + '</button>' +
-        '<button class="btn btn-icon btn-xs btn-secondary" data-act="delete" title="Удалить">' + svgIcon('trash', 'sm') + '</button>' +
+        '<button class="btn btn-icon btn-xs btn-secondary" data-act="edit" title="' + escAttr(t('scripts:action.edit')) + '">' + svgIcon('edit', 'sm') + '</button>' +
+        '<button class="btn btn-icon btn-xs btn-secondary" data-act="delete" title="' + escAttr(t('scripts:action.delete')) + '">' + svgIcon('trash', 'sm') + '</button>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -606,7 +644,7 @@ function appendLinkedText(el, text) {
     link.className = 'script-link';
     link.href = normalizeHref(trimmed.url);
     link.dataset.url = link.href;
-    link.title = 'Открыть ссылку: ' + link.href;
+    link.title = t('scripts:console.linkTitle', { href: link.href });
     link.textContent = trimmed.url;
     el.appendChild(link);
 
@@ -630,7 +668,7 @@ function openScriptLink(url) {
   if (!url) return;
 
   openExternalLink(url).catch(function() {
-    showToast('Не удалось открыть ссылку', true);
+    showToast(t('scripts:console.linkFailed'), true);
   });
 }
 
@@ -687,13 +725,13 @@ function runConsoleInput() {
   if (!command) return;
 
   if (!currentProject || !currentProject.folder_path) {
-    showToast('Сначала выберите папку проекта во вкладке «Файлы»', true);
+    showToast(t('scripts:folderRequired'), true);
     return;
   }
 
   const script = scriptsCache.find(function(s) { return s.id === selectedScriptId; });
   if (!script) {
-    showToast('Сначала выберите или добавьте скрипт', true);
+    showToast(t('scripts:console.noScript'), true);
     return;
   }
 
@@ -707,10 +745,10 @@ function runConsoleInput() {
     shell: script.shell || ''
   }).catch(function(err) {
     const state = getState(script.id);
-    pushLine(state, 'stderr', err.message || 'Не удалось выполнить команду');
+    pushLine(state, 'stderr', getErrorMessage(err, t, t('scripts:console.commandFailed')));
     trimState(state);
     paintConsole();
-    showToast(err.message || 'Не удалось выполнить команду', true);
+    showToast(getErrorMessage(err, t, t('scripts:console.commandFailed')), true);
   }).then(function() {
     const field = document.getElementById('scriptConsoleInput');
     if (field && document.activeElement !== field) field.focus();
@@ -727,9 +765,14 @@ function shortenCwd(value) {
 
 function consoleActionsHTML() {
   let html = '<div class="script-console-actions">';
-  html += '<button class="script-console-action" id="btnResetScriptConsole" title="Перезапустить терминал" aria-label="Перезапустить терминал">' + svgIcon('refresh', 'sm') + '</button>';
-  html += '<button class="script-console-action" id="btnClearScriptConsole" title="Очистить (Ctrl+L)" aria-label="Очистить">' + svgIcon('trash', 'sm') + '</button>';
-  html += '<button class="script-console-action" id="btnCopyScriptConsole" title="Копировать вывод" aria-label="Копировать">' + svgIcon('copy', 'sm') + '</button>';
+  const restartLabel = escAttr(t('scripts:console.restartTerminal'));
+  html += '<button class="script-console-action" id="btnResetScriptConsole" title="' + restartLabel + '" aria-label="' + restartLabel + '">' + svgIcon('refresh', 'sm') + '</button>';
+  const clearLabel = escAttr(t('scripts:console.clearTooltip'));
+  const clearAria = escAttr(t('scripts:console.clear'));
+  html += '<button class="script-console-action" id="btnClearScriptConsole" title="' + clearLabel + '" aria-label="' + clearAria + '">' + svgIcon('trash', 'sm') + '</button>';
+  const copyTitle = escAttr(t('scripts:console.copyOutput'));
+  const copyAria = escAttr(t('scripts:console.copy'));
+  html += '<button class="script-console-action" id="btnCopyScriptConsole" title="' + copyTitle + '" aria-label="' + copyAria + '">' + svgIcon('copy', 'sm') + '</button>';
   html += '</div>';
   return html;
 }
@@ -770,12 +813,12 @@ function paintConsole() {
 
   const script = scriptsCache.find(function(s) { return s.id === selectedScriptId; });
   if (!script) {
-    const html = '<span class="script-console-title">Консоль</span>';
+    const html = '<span class="script-console-title">' + escapeHTML(t('scripts:console.title')) + '</span>';
     if (consoleView.headHTML !== html) {
       head.innerHTML = html;
       consoleView.headHTML = html;
     }
-    body.innerHTML = '<p class="fp-empty">Выберите скрипт слева</p>';
+    body.innerHTML = '<p class="fp-empty">' + escapeHTML(t('scripts:console.selectScript')) + '</p>';
     resetConsoleView();
     consoleView.headHTML = html;
     return;
@@ -783,12 +826,12 @@ function paintConsole() {
 
   const state = getState(script.id);
   const exitText = state.exitCode !== null && state.exitCode !== undefined
-    ? ' · код ' + state.exitCode
+    ? escapeHTML(t('scripts:console.exitCode', { code: state.exitCode }))
     : '';
-  const durationText = state.durationMs ? ' · ' + formatDuration(state.durationMs) : '';
+  const durationText = state.durationMs ? ' · ' + escapeHTML(formatDuration(state.durationMs)) : '';
 
   const headHTML = '<div class="script-console-title">' + escapeHTML(script.name) +
-    ' <span class="script-status ' + statusClass(state.status) + '">' + statusLabel(state.status) + '</span></div>' +
+    ' <span class="script-status ' + statusClass(state.status) + '">' + escapeHTML(statusLabel(state.status)) + '</span></div>' +
     '<div class="script-console-head-right">' +
     '<div class="script-console-meta">' + escapeHTML(state.shellLabel || shellLabelFor(script)) + exitText + durationText + '</div>' +
     consoleActionsHTML() +
@@ -802,7 +845,7 @@ function paintConsole() {
   const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
 
   if (!state.lines.length) {
-    const emptyHTML = '<p class="fp-empty">Консоль пуста. Нажмите «Запустить» на карточке скрипта.</p>';
+    const emptyHTML = '<p class="fp-empty">' + escapeHTML(t('scripts:console.empty')) + '</p>';
     if (body.innerHTML !== emptyHTML) body.innerHTML = emptyHTML;
     consoleView.scriptId = script.id;
     consoleView.generation = state.generation;
@@ -869,7 +912,7 @@ async function reloadScripts() {
     paintList();
     paintConsole();
   } catch (err) {
-    showToast(err.message || 'Не удалось обновить скрипты', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.reloadFailed')), true);
   }
 }
 
@@ -917,10 +960,10 @@ async function syncStatusFromServer() {
 
 function confirmAction(title, bodyHTML, okLabel, danger) {
   return new Promise(function(resolve) {
-    const footer = '<button class="btn btn-secondary" id="scriptConfirmCancel" type="button">Отмена</button>' +
+    const footer = '<button class="btn btn-secondary" id="scriptConfirmCancel" type="button">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
       '<button class="btn ' + (danger ? 'btn-danger' : 'btn-primary') + '" id="scriptConfirmOk" type="button">' +
       escapeHTML(okLabel) + '</button>';
-    const overlay = openModal(title, bodyHTML, null, { footer });
+    const overlay = openModal(escapeHTML(title), bodyHTML, null, { footer });
 
     function done(value) {
       overlay.remove();
@@ -935,10 +978,10 @@ function confirmAction(title, bodyHTML, okLabel, danger) {
 async function runScript(script, skipConfirm) {
   if (script.confirm && !skipConfirm) {
     const ok = await confirmAction(
-      'Запуск скрипта',
-      '<p class="script-confirm-text">Запустить <strong>' + escapeHTML(script.name) + '</strong>?</p>' +
+      t('scripts:run.confirmTitle'),
+      '<p class="script-confirm-text">' + escapeHTML(t('scripts:run.confirmBody', { name: script.name })) + '</p>' +
       '<pre class="script-confirm-command">' + escapeHTML(script.command) + '</pre>',
-      'Запустить'
+      t('scripts:action.run')
     );
     if (!ok) return;
   }
@@ -952,7 +995,7 @@ async function runScript(script, skipConfirm) {
     paintList();
     paintConsole();
   } catch (err) {
-    showToast(err.message || 'Не удалось запустить скрипт', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.runFailed')), true);
     await reloadScripts();
   }
 }
@@ -966,9 +1009,9 @@ async function restartScript(script) {
     selectedScriptId = script.id;
     paintList();
     paintConsole();
-    showToast('Перезапускаю «' + script.name + '»');
+    showToast(t('scripts:toast.restarting', { name: script.name }));
   } catch (err) {
-    showToast(err.message || 'Не удалось перезапустить скрипт', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.restartFailed')), true);
     await reloadScripts();
   }
 }
@@ -983,14 +1026,14 @@ async function toggleFavorite(script) {
     if (data && data.script) script.favorite = !!data.script.favorite;
   } catch (err) {
     script.favorite = !next;
-    showToast(err.message || 'Не удалось изменить избранное', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.favoriteFailed')), true);
   }
   paintList();
 }
 
 async function duplicateScript(script) {
-  const suffix = ' (копия)';
-  const base = String(script.name || 'Скрипт');
+  const suffix = t('scripts:duplicate.suffix');
+  const base = String(script.name || t('scripts:duplicate.fallbackName'));
   const name = (base.length + suffix.length > 80 ? base.slice(0, 80 - suffix.length) : base) + suffix;
 
   try {
@@ -1004,27 +1047,27 @@ async function duplicateScript(script) {
       auto_start: false,
       favorite: !!script.favorite
     });
-    showToast('Скрипт дублирован');
+    showToast(t('scripts:toast.duplicated'));
     await refreshAfterChange();
   } catch (err) {
-    showToast(err.message || 'Не удалось дублировать скрипт', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.duplicateFailed')), true);
   }
 }
 
 async function stopScript(script) {
   try {
     await api.stopScript(currentProject.id, script.id);
-    showToast('Останавливаю «' + script.name + '»');
+    showToast(t('scripts:toast.stopping', { name: script.name }));
   } catch (err) {
-    showToast(err.message || 'Не удалось остановить скрипт', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.stopFailed')), true);
   }
 }
 
 async function deleteScript(script) {
   const ok = await confirmAction(
-    'Удаление скрипта',
-    '<p class="script-confirm-text">Удалить <strong>' + escapeHTML(script.name) + '</strong>? Это действие необратимо.</p>',
-    'Удалить',
+    t('scripts:delete.confirmTitle'),
+    '<p class="script-confirm-text">' + escapeHTML(t('scripts:delete.confirmBody', { name: script.name })) + '</p>',
+    t('scripts:action.delete'),
     true
   );
   if (!ok) return;
@@ -1032,27 +1075,27 @@ async function deleteScript(script) {
   try {
     await api.deleteScript(currentProject.id, script.id);
     consoleState.delete(script.id);
-    showToast('Скрипт удалён');
+    showToast(t('scripts:toast.deleted'));
     await refreshAfterChange();
   } catch (err) {
-    showToast(err.message || 'Не удалось удалить скрипт', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.deleteFailed')), true);
   }
 }
 
 async function stopAllScripts() {
   const ok = await confirmAction(
-    'Остановить все скрипты',
-    '<p class="script-confirm-text">Остановить все запущенные скрипты этого проекта?</p>',
-    'Остановить',
+    t('scripts:stopAll.confirmTitle'),
+    '<p class="script-confirm-text">' + escapeHTML(t('scripts:stopAll.confirmBody')) + '</p>',
+    t('scripts:action.stop'),
     true
   );
   if (!ok) return;
 
   try {
     await api.stopAllScripts(currentProject.id);
-    showToast('Скрипты остановлены');
+    showToast(t('scripts:toast.allStopped'));
   } catch (err) {
-    showToast(err.message || 'Не удалось остановить скрипты', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.stopAllFailed')), true);
   }
 }
 
@@ -1083,32 +1126,31 @@ function openDiscoverModal(data) {
   if (!commands.length) {
     const body = '<div class="script-import-empty">' +
       '<div class="script-import-empty-icon">' + svgIcon('search', 'lg') + '</div>' +
-      '<p>Команды не найдены</p>' +
-      '<p class="fp-sub">Проверено: ' + escapeHTML(filesSummary) + '.</p>' +
-      '<p class="fp-sub">Можно добавить скрипт вручную — кнопка «Добавить скрипт».</p>' +
+      '<p>' + escapeHTML(t('scripts:discover.emptyTitle')) + '</p>' +
+      '<p class="fp-sub">' + escapeHTML(t('scripts:discover.checked', { files: filesSummary })) + '</p>' +
+      '<p class="fp-sub">' + escapeHTML(t('scripts:discover.manual')) + '</p>' +
     '</div>';
 
-    openModal('Поиск команд', body, null, {
-      footer: '<button class="btn btn-secondary modal-close-x" type="button">Закрыть</button>'
+    openModal(escapeHTML(t('scripts:discover.modalTitle')), body, null, {
+      footer: '<button class="btn btn-secondary modal-close-x" type="button">' + escapeHTML(t('common:actions.close')) + '</button>'
     });
     return;
   }
 
   const groups = new Map();
   commands.forEach(function(item, index) {
-    const source = item.source || 'Другие источники';
+    const source = item.source || t('scripts:discover.otherSources');
     if (!groups.has(source)) groups.set(source, []);
     groups.get(source).push({ item: item, index: index });
   });
 
   const duplicates = commands.filter(function(item) { return item.duplicate; }).length;
-  let body = '<p class="script-import-hint">Найдено команд: <strong>' + commands.length + '</strong>' +
-    (duplicates ? ' · уже добавлено: ' + duplicates : '') +
-    '. Отметьте нужные — они появятся в списке скриптов.</p>';
+  let body = '<p class="script-import-hint">' +
+    escapeHTML(t('scripts:import.foundHint', { count: commands.length, duplicates: duplicates })) + '</p>';
   body += '<div class="script-import-toolbar">' +
     '<label class="script-import-all">' +
       '<input type="checkbox" id="scriptImportAll">' +
-      '<span>Выбрать все</span>' +
+      '<span>' + escapeHTML(t('scripts:import.selectAll')) + '</span>' +
     '</label>' +
     '<span class="script-import-count" id="scriptImportCount"></span>' +
   '</div>';
@@ -1129,10 +1171,10 @@ function openDiscoverModal(data) {
         '<input type="checkbox" class="script-import-check" data-index="' + entry.index + '"' + checked + disabled + '>' +
         '<span class="script-import-info">' +
           '<span class="script-import-name">' + escapeHTML(item.name) +
-            (item.duplicate ? '<span class="badge badge-default badge-xs">уже добавлен</span>' : '') +
+            (item.duplicate ? '<span class="badge badge-default badge-xs">' + escapeHTML(t('scripts:import.duplicateBadge')) + '</span>' : '') +
           '</span>' +
           '<span class="script-import-command">' + escapeHTML(item.command) + '</span>' +
-          (item.workdir ? '<span class="script-import-workdir">Папка: ' + escapeHTML(item.workdir) + '</span>' : '') +
+          (item.workdir ? '<span class="script-import-workdir">' + escapeHTML(t('scripts:import.workdir', { path: item.workdir })) + '</span>' : '') +
         '</span>' +
       '</label>';
     });
@@ -1140,17 +1182,17 @@ function openDiscoverModal(data) {
     body += '</div>';
   });
 
-  const footer = '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-    '<button class="btn btn-primary" id="modalSaveBtn" type="button">Импортировать</button>';
+  const footer = '<button class="btn btn-secondary modal-close-x" type="button">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+    '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + escapeHTML(t('scripts:action.import')) + '</button>';
 
-  const overlay = openModal('Автоимпорт команд', body, async function(el) {
+  const overlay = openModal(escapeHTML(t('scripts:import.modalTitle')), body, async function(el) {
     const selected = Array.from(el.querySelectorAll('.script-import-check:not([disabled])'))
       .filter(function(input) { return input.checked; })
       .map(function(input) { return commands[parseInt(input.dataset.index, 10)]; })
       .filter(Boolean);
 
     if (!selected.length) {
-      showToast('Выберите хотя бы одну команду', true);
+      showToast(t('scripts:import.selectOne'), true);
       return false;
     }
 
@@ -1171,21 +1213,20 @@ function openDiscoverModal(data) {
         store.pendingScriptId = created[0].id;
       }
 
-      let message = created.length
-        ? 'Добавлено команд: ' + created.length
-        : 'Новые команды не добавлены';
-      if (skipped) message += ' · пропущено: ' + skipped;
-      showToast(message, !created.length);
+      showToast(t('scripts:import.resultMessage', {
+        created: created.length,
+        skipped: skipped
+      }), !created.length);
 
       await refreshAfterChange();
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось импортировать команды', true);
+      showToast(getErrorMessage(err, t, t('scripts:error.importFailed')), true);
       return false;
     }
   }, {
     size: 'lg',
-    subtitle: 'Файлы: ' + escapeHTML(filesSummary),
+    subtitle: escapeHTML(t('scripts:import.filesSubtitle', { files: filesSummary })),
     footer: footer
   });
 
@@ -1201,10 +1242,12 @@ function openDiscoverModal(data) {
   function refreshState() {
     const count = selectedCount();
 
-    if (countEl) countEl.textContent = 'Выбрано: ' + count;
+    if (countEl) countEl.textContent = t('scripts:import.selectedCount', { count: format.formatNumber(count) });
     if (saveBtn) {
       saveBtn.disabled = count === 0;
-      saveBtn.textContent = count ? 'Импортировать (' + count + ')' : 'Импортировать';
+      saveBtn.textContent = count
+        ? t('scripts:import.buttonCount', { count: format.formatNumber(count) })
+        : t('scripts:action.import');
     }
     if (selectAll) {
       selectAll.checked = checks.length > 0 && count === checks.length;
@@ -1231,7 +1274,7 @@ async function discoverScripts() {
   if (!currentProject) return;
 
   if (!currentProject.folder_path) {
-    showToast('Сначала выберите папку проекта во вкладке «Файлы»', true);
+    showToast(t('scripts:folderRequired'), true);
     return;
   }
 
@@ -1239,14 +1282,14 @@ async function discoverScripts() {
   const originalHTML = button ? button.innerHTML : '';
   if (button) {
     button.disabled = true;
-    button.innerHTML = svgIcon('refresh', 'sm') + ' Ищу команды...';
+    button.innerHTML = svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('scripts:discover.searching'));
   }
 
   try {
     const data = await api.discoverScripts(currentProject.id);
     openDiscoverModal(data);
   } catch (err) {
-    showToast(err.message || 'Не удалось просканировать папку проекта', true);
+    showToast(getErrorMessage(err, t, t('scripts:error.discoverFailed')), true);
   } finally {
     if (button && document.body.contains(button)) {
       button.disabled = false;
@@ -1270,13 +1313,13 @@ function parseEnvLines(text) {
     if (!line || line.charAt(0) === '#') continue;
     const idx = line.indexOf('=');
     if (idx < 1) {
-      const err = new Error('Переменная окружения должна быть в формате KEY=VALUE');
+      const err = new Error(t('scripts:env.formatError'));
       err.code = 'VALIDATION';
       throw err;
     }
     const key = line.slice(0, idx).trim();
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-      const err = new Error('Некорректное имя переменной: ' + key);
+      const err = new Error(t('scripts:env.keyError', { key: key }));
       err.code = 'VALIDATION';
       throw err;
     }
@@ -1288,12 +1331,12 @@ function parseEnvLines(text) {
 function shellHint(id) {
   const value = id || (terminalInfo && terminalInfo.shell) || 'auto';
   if (value === 'auto') {
-    return 'Будет использована оболочка из настроек: ' + shellDisplayName('auto') + '.';
+    return t('scripts:shellHint.auto', { shell: shellDisplayName('auto') });
   }
-  if (value === 'cmd') return 'cmd.exe: && и || работают.';
-  if (value === 'powershell') return 'PowerShell 5.1: && не поддерживается — используйте ; или отдельные команды.';
-  if (value === 'pwsh') return 'PowerShell 7: && и || работают.';
-  if (value === 'bash') return 'Git Bash: && и || работают.';
+  if (value === 'cmd') return t('scripts:shellHint.cmd');
+  if (value === 'powershell') return t('scripts:shellHint.powershell');
+  if (value === 'pwsh') return t('scripts:shellHint.pwsh');
+  if (value === 'bash') return t('scripts:shellHint.bash');
   return '';
 }
 
@@ -1315,49 +1358,50 @@ async function openScriptModal(script) {
   const shells = terminalInfo && Array.isArray(terminalInfo.shells) ? terminalInfo.shells : [];
   const inheritedId = (terminalInfo && terminalInfo.shell) || 'auto';
 
-  let shellOptions = '<option value="">Как в настройках (' + escapeHTML(shellDisplayName(inheritedId)) + ')</option>';
+  let shellOptions = '<option value="">' + escapeHTML(t('scripts:modal.inheritShell', { shell: shellDisplayName(inheritedId) })) + '</option>';
   shellOptions += shells.map(function(shell) {
     const selected = script && script.shell === shell.id ? ' selected' : '';
     const disabled = shell.available ? '' : ' disabled';
-    const suffix = shell.available ? '' : ' — не найдено';
-    return '<option value="' + escapeHTML(shell.id) + '"' + selected + disabled + '>' +
-      escapeHTML(shell.label + suffix) + '</option>';
+    const label = shell.available ? shell.label : t('scripts:modal.shellUnavailable', { label: shell.label });
+    return '<option value="' + escAttr(shell.id) + '"' + selected + disabled + '>' +
+      escapeHTML(label) + '</option>';
   }).join('');
 
   const body = '' +
     '<div class="form-group">' +
-      '<span class="form-label">Название</span>' +
-      '<input class="form-input" id="scriptName" maxlength="80" placeholder="Например: Dev-сервер" value="' + escapeHTML(script ? script.name : '') + '">' +
+      '<span class="form-label">' + escapeHTML(t('scripts:modal.labelName')) + '</span>' +
+      '<input class="form-input" id="scriptName" maxlength="80" placeholder="' + escAttr(t('scripts:modal.namePlaceholder')) + '" value="' + escAttr(script ? script.name : '') + '">' +
     '</div>' +
     '<div class="form-group">' +
-      '<span class="form-label">Команда</span>' +
+      '<span class="form-label">' + escapeHTML(t('scripts:modal.labelCommand')) + '</span>' +
       '<textarea class="form-input script-command-input" id="scriptCommand" rows="4" spellcheck="false" placeholder="npm run dev">' + escapeHTML(script ? script.command : '') + '</textarea>' +
     '</div>' +
     '<div class="form-grid">' +
       '<div class="form-group">' +
-        '<span class="form-label">Рабочая папка</span>' +
-        '<input class="form-input" id="scriptWorkdir" placeholder="Пусто = корень проекта" value="' + escapeHTML(script ? script.workdir : '') + '">' +
-        '<p class="script-field-hint">Относительно папки проекта, например server</p>' +
+        '<span class="form-label">' + escapeHTML(t('scripts:modal.labelWorkdir')) + '</span>' +
+        '<input class="form-input" id="scriptWorkdir" placeholder="' + escAttr(t('scripts:modal.workdirPlaceholder')) + '" value="' + escAttr(script ? script.workdir : '') + '">' +
+        '<p class="script-field-hint">' + escapeHTML(t('scripts:modal.workdirHint')) + '</p>' +
       '</div>' +
       '<div class="form-group">' +
-        '<span class="form-label">Оболочка</span>' +
+        '<span class="form-label">' + escapeHTML(t('scripts:modal.labelShell')) + '</span>' +
         '<select class="form-input" id="scriptShell">' + shellOptions + '</select>' +
       '</div>' +
     '</div>' +
     '<p class="script-field-hint" id="scriptShellHint">' + escapeHTML(shellHint(script ? script.shell : '')) + '</p>' +
     '<div class="form-group">' +
-      '<span class="form-label">Переменные окружения</span>' +
+      '<span class="form-label">' + escapeHTML(t('scripts:modal.labelEnv')) + '</span>' +
       '<textarea class="form-input script-env-input" id="scriptEnv" rows="3" spellcheck="false" placeholder="API_URL=http://localhost:3000">' + escapeHTML(script ? envToLines(script.env) : '') + '</textarea>' +
     '</div>' +
     '<div class="script-switches">' +
-      switchRow('scriptConfirm', 'Спрашивать подтверждение', 'Показывать окно перед запуском.', script ? !!script.confirm : true) +
-      switchRow('scriptAutoStart', 'Запускать при открытии проекта', 'Скрипт стартует автоматически при входе в проект.', script ? !!script.auto_start : false) +
+      switchRow('scriptConfirm', t('scripts:modal.confirmSwitch'), t('scripts:modal.confirmSwitchDesc'), script ? !!script.confirm : true) +
+      switchRow('scriptAutoStart', t('scripts:modal.autoStartSwitch'), t('scripts:modal.autoStartSwitchDesc'), script ? !!script.auto_start : false) +
     '</div>';
 
-  const footer = '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-    '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + (isEdit ? 'Сохранить' : 'Добавить') + '</button>';
+  const footer = '<button class="btn btn-secondary modal-close-x" type="button">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+    '<button class="btn btn-primary" id="modalSaveBtn" type="button">' +
+    escapeHTML(isEdit ? t('scripts:action.save') : t('scripts:action.add')) + '</button>';
 
-  const overlay = openModal(isEdit ? 'Редактировать скрипт' : 'Новый скрипт', body, async function(el) {
+  const overlay = openModal(escapeHTML(isEdit ? t('scripts:modal.titleEdit') : t('scripts:modal.titleNew')), body, async function(el) {
     const name = el.querySelector('#scriptName').value.trim();
     const command = el.querySelector('#scriptCommand').value.trim();
     const workdir = el.querySelector('#scriptWorkdir').value.trim();
@@ -1365,14 +1409,14 @@ async function openScriptModal(script) {
     const autoStart = el.querySelector('#scriptAutoStart').checked;
     const confirm = autoStart ? false : el.querySelector('#scriptConfirm').checked;
 
-    if (!name) { showToast('Укажите название', true); return false; }
-    if (!command) { showToast('Укажите команду', true); return false; }
+    if (!name) { showToast(t('scripts:modal.nameRequired'), true); return false; }
+    if (!command) { showToast(t('scripts:modal.commandRequired'), true); return false; }
 
     let env;
     try {
       env = parseEnvLines(el.querySelector('#scriptEnv').value);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
 
@@ -1389,11 +1433,11 @@ async function openScriptModal(script) {
     try {
       if (isEdit) await api.updateScript(currentProject.id, script.id, payload);
       else await api.createScript(currentProject.id, payload);
-      showToast(isEdit ? 'Скрипт сохранён' : 'Скрипт добавлен');
+      showToast(isEdit ? t('scripts:modal.saved') : t('scripts:modal.added'));
       await refreshAfterChange();
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось сохранить скрипт', true);
+      showToast(getErrorMessage(err, t, t('scripts:error.saveFailed')), true);
       return false;
     }
   }, { footer });
@@ -1485,21 +1529,21 @@ function bindScriptsTab(proj, opts) {
       const running = state.status === 'running';
       const canRun = !!(currentProject && currentProject.folder_path);
       const items = [
-        { label: script.favorite ? 'Убрать из избранного' : 'В избранное', icon: script.favorite ? 'star-filled' : 'star', action: function() { toggleFavorite(script); } },
-        { label: 'Дублировать', icon: 'duplicate', action: function() { duplicateScript(script); } },
+        { label: escapeHTML(script.favorite ? t('scripts:action.favoriteRemove') : t('scripts:action.favoriteAdd')), icon: script.favorite ? 'star-filled' : 'star', action: function() { toggleFavorite(script); } },
+        { label: escapeHTML(t('scripts:action.duplicate')), icon: 'duplicate', action: function() { duplicateScript(script); } },
         { separator: true },
-        { label: 'Редактировать', icon: 'edit', action: function() { openScriptModal(script); } }
+        { label: escapeHTML(t('scripts:action.edit')), icon: 'edit', action: function() { openScriptModal(script); } }
       ];
 
       if (running) {
-        items.push({ label: 'Перезапустить', icon: 'refresh', action: function() { restartScript(script); } });
-        items.push({ label: 'Остановить', icon: 'stop', danger: true, action: function() { stopScript(script); } });
+        items.push({ label: escapeHTML(t('scripts:action.restart')), icon: 'refresh', action: function() { restartScript(script); } });
+        items.push({ label: escapeHTML(t('scripts:action.stop')), icon: 'stop', danger: true, action: function() { stopScript(script); } });
       } else if (canRun) {
-        items.push({ label: 'Запустить', icon: 'play', action: function() { runScript(script); } });
+        items.push({ label: escapeHTML(t('scripts:action.run')), icon: 'play', action: function() { runScript(script); } });
       }
 
       items.push({ separator: true });
-      items.push({ label: 'Удалить', icon: 'trash', danger: true, action: function() { deleteScript(script); } });
+      items.push({ label: escapeHTML(t('scripts:action.delete')), icon: 'trash', danger: true, action: function() { deleteScript(script); } });
 
       showMenu(e, items);
     });
@@ -1561,7 +1605,7 @@ function bindScriptsTab(proj, opts) {
       try {
         await api.reorderScripts(currentProject.id, scriptsCache.map(function(s) { return s.id; }));
       } catch (err) {
-        showToast(err.message || 'Не удалось сохранить порядок скриптов', true);
+        showToast(getErrorMessage(err, t, t('scripts:error.reorderFailed')), true);
         await reloadScripts();
       }
     });
@@ -1615,7 +1659,7 @@ function bindScriptsTab(proj, opts) {
           state.cwd = '';
           paintConsole();
         }).catch(function(err) {
-          showToast(err.message || 'Не удалось перезапустить терминал', true);
+          showToast(getErrorMessage(err, t, t('scripts:error.terminalRestartFailed')), true);
         });
       } else if (e.target.closest('#btnClearScriptConsole')) {
         clearConsoleOutput();
@@ -1625,12 +1669,12 @@ function bindScriptsTab(proj, opts) {
         const text = state.lines.map(function(line) { return line.text; }).join('\n');
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(function() {
-            showToast('Скопировано');
+            showToast(t('scripts:console.copySuccess'));
           }).catch(function() {
-            showToast('Не удалось скопировать', true);
+            showToast(t('scripts:console.copyFailed'), true);
           });
         } else {
-          showToast('Не удалось скопировать', true);
+          showToast(t('scripts:console.copyFailed'), true);
         }
       } else if (!e.target.closest('button') && (e.target.closest('#scriptConsoleBody') || e.target.closest('.script-console-foot'))) {
         // Клик по выводу ставит курсор в строку терминала (если текст не выделяют).
@@ -1655,7 +1699,7 @@ function maybeAutostart(proj) {
 
   api.autostartScripts(proj.id).then(function(result) {
     if (result && result.errors && result.errors.length) {
-      showToast('Автостарт: ' + result.errors[0].error, true);
+      showToast(t('scripts:autostart.failed', { error: result.errors[0].error }), true);
     }
   }).catch(function() {});
 }

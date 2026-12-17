@@ -46,7 +46,7 @@ db.prepare = (sql) => {
 
 // Актуальная версия схемы. Каждый шаг MIGRATIONS ниже увеличивает её на 1:
 // шаг выполняется только если user_version меньше его номера.
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 // Базовые таблицы/индексы/триггеры создаём идемпотентно при каждом старте:
 // так новые таблицы и индексы появляются и у старых баз без отдельной миграции.
@@ -175,7 +175,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     project_id TEXT NOT NULL,
-    author TEXT DEFAULT 'Аноним',
+    author TEXT DEFAULT 'builtin:comment.authorAnonymous',
     text TEXT NOT NULL,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
@@ -432,6 +432,16 @@ const MIGRATIONS = [
       addColumnIfMissing('versions', 'attachments', 'TEXT DEFAULT NULL');
       addColumnIfMissing('versions', 'note_ids', 'TEXT DEFAULT NULL');
       addColumnIfMissing('versions', 'checklist_ids', 'TEXT DEFAULT NULL');
+    }
+  },
+  {
+    version: 3,
+    up: function() {
+      // Встроенные подписи храним как стабильные ID, а не как русский текст.
+      // Меняем только точные значения по умолчанию: пользовательские имена
+      // и описания не затрагиваются. Повторный запуск ничего не меняет.
+      db.prepare("UPDATE comments SET author = 'builtin:comment.authorAnonymous' WHERE author = 'Аноним'").run();
+      db.prepare("UPDATE versions SET description = 'builtin:version.initial' WHERE description = 'Начальная'").run();
     }
   }
 ];

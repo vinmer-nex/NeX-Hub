@@ -1,0 +1,227 @@
+{
+  "quickCapture.savedTask": {
+    "message": "Task · {projectName}"
+  },
+  "quickCapture.savedNote": {
+    "message": "Note · {projectName}"
+  },
+  "detail.tabHidden": {
+    "message": "This tab is hidden in the appearance settings"
+  },
+  "sidebar.createProject": {
+    "message": "Create project"
+  },
+  "sidebar.toggleCollapse": {
+    "message": "Collapse menu"
+  },
+  "sidebar.toggleExpand": {
+    "message": "Expand menu"
+  },
+  "sidebar.nav.main": {
+    "message": "Main"
+  },
+  "sidebar.nav.projects": {
+    "message": "Projects"
+  },
+  "sidebar.nav.dashboard": {
+    "message": "Dashboard"
+  },
+  "sidebar.nav.calendar": {
+    "message": "Calendar"
+  },
+  "sidebar.nav.kanban": {
+    "message": "Kanban"
+  },
+  "sidebar.nav.archive": {
+    "message": "Archive"
+  },
+  "sidebar.nav.trash": {
+    "message": "Trash"
+  },
+  "sidebar.nav.settings": {
+    "message": "Settings"
+  },
+  "sidebar.nav.logout": {
+    "message": "Sign out"
+  },
+  "sidebar.profileFallback": {
+    "message": "Profile"
+  },
+  "sidebar.folders": {
+    "message": "Folders"
+  },
+  "sidebar.folder.create": {
+    "message": "Create folder"
+  },
+  "sidebar.folder.menu.open": {
+    "message": "Open"
+  },
+  "sidebar.folder.menu.rename": {
+    "message": "Rename"
+  },
+  "sidebar.folder.menu.delete": {
+    "message": "Delete folder"
+  },
+  "sidebar.runtime.title": {
+    "message": "Running scripts"
+  },
+  "sidebar.runtime.label": {
+    "message": "Running"
+  },
+  "sidebar.runtime.projectFallback": {
+    "message": "Project"
+  },
+  "sidebar.runtime.scriptFallback": {
+    "message": "Script"
+  },
+  "sidebar.runtime.startedAt": {
+    "message": "since {time}"
+  },
+  "sidebar.runtime.stopping": {
+    "message": "Stopping script"
+  },
+  "sidebar.runtime.stopFailed": {
+    "message": "Couldn’t stop the script"
+  },
+  "sidebar.api.localName": {
+    "message": "Local API"
+  },
+  "sidebar.api.tooltipWithTime": {
+    "message": "Recent activity: {client}, {time}. Open MCP and API settings."
+  },
+  "sidebar.api.tooltipNoTime": {
+    "message": "Recent activity: {client}. Open MCP and API settings."
+  },
+  "hotkeys.group.general": {
+    "message": "General"
+  },
+  "hotkeys.group.navigation": {
+    "message": "Navigation"
+  },
+  "hotkeys.group.project": {
+    "message": "In project"
+  },
+  "hotkeys.action.new-project.label": {
+    "message": "New project"
+  },
+  "hotkeys.action.new-project.desc": {
+    "message": "Open the project creation window"
+  },
+  "hotkeys.action.focus-search.label": {
+    "message": "Search"
+  },
+  "hotkeys.action.focus-search.desc": {
+    "message": "Go to search in the current section (also Ctrl+K)"
+  },
+  "hotkeys.action.save-form.label": {
+    "message": "Save form"
+  },
+  "hotkeys.action.save-form.desc": {
+    "message": "Save the open edit window"
+  },
+  "hotkeys.action.open-settings.label": {
+    "message": "Settings"
+  },
+  "hotkeys.action.open-settings.desc": {
+    "message": "Open app settings"
+  },
+  "hotkeys.action.toggle-sidebar.label": {
+    "message": "Sidebar"
+  },
+  "hotkeys.action.toggle-sidebar.desc": {
+    "message": "Collapse or expand the menu"
+  },
+  "hotkeys.action.go-projects.label": {
+    "message": "Projects"
+  },
+  "hotkeys.action.go-projects.desc": {
+    "message": "Go to the project list"
+  },
+  "hotkeys.action.go-dashboard.label": {
+    "message": "Dashboard"
+  },
+  "hotkeys.action.go-dashboard.desc": {
+    "message": "Open the dashboard"
+  },
+  "hotkeys.action.go-calendar.label": {
+    "message": "Calendar"
+  },
+  "hotkeys.action.go-calendar.desc": {
+    "message": "Open the calendar"
+  },
+  "hotkeys.action.go-kanban.label": {
+    "message": "Kanban"
+  },
+  "hotkeys.action.go-kanban.desc": {
+    "message": "Open the Kanban board"
+  },
+  "hotkeys.action.go-back.label": {
+    "message": "Back"
+  },
+  "hotkeys.action.go-back.desc": {
+    "message": "Go back to the previous screen"
+  },
+  "hotkeys.action.new-note.label": {
+    "message": "New note"
+  },
+  "hotkeys.action.new-note.desc": {
+    "message": "Create a note in the open project"
+  },
+  "hotkeys.action.new-task.label": {
+    "message": "New task"
+  },
+  "hotkeys.action.new-task.desc": {
+    "message": "Add a task to the project checklist"
+  },
+  "hotkeys.action.new-version.label": {
+    "message": "New version"
+  },
+  "hotkeys.action.new-version.desc": {
+    "message": "Add a project version"
+  },
+  "hotkeys.action.new-comment.label": {
+    "message": "New comment"
+  },
+  "hotkeys.action.new-comment.desc": {
+    "message": "Leave a comment on the project"
+  },
+  "hotkeys.system.close.label": {
+    "message": "Close window, cancel, or go back"
+  },
+  "hotkeys.system.close.desc": {
+    "message": "Works in dialogs, selection mode, and nested screens."
+  },
+  "hotkeys.system.link.label": {
+    "message": "Insert link in a note"
+  },
+  "hotkeys.system.link.desc": {
+    "message": "Works in the note text editor when text is selected."
+  },
+  "hotkeys.system.stage.label": {
+    "message": "Stage all files for commit"
+  },
+  "hotkeys.system.stage.desc": {
+    "message": "Works on the Git tab in the “Changes” section."
+  },
+  "hotkeys.system.refresh.label": {
+    "message": "Refresh Git status"
+  },
+  "hotkeys.system.refresh.desc": {
+    "message": "Works on the Git tab. Re-reads the local repository state."
+  },
+  "hotkeys.validation.empty": {
+    "message": "Press at least one key"
+  },
+  "hotkeys.validation.reserved": {
+    "message": "This shortcut is reserved by the app"
+  },
+  "hotkeys.validation.escapeReserved": {
+    "message": "Esc is reserved for closing windows"
+  },
+  "hotkeys.validation.needModifier": {
+    "message": "Add Ctrl, Alt, or Shift to this key"
+  },
+  "hotkeys.validation.needModifierPlain": {
+    "message": "This key needs a Ctrl, Alt, or Shift modifier"
+  }
+}

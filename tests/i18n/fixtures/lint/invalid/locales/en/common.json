@@ -1,0 +1,12 @@
+{
+  "dup": {
+    "message": "First"
+  },
+  "ok": {
+    "message": "{count, plural, one {# file} other {# files}} {extra}"
+  },
+  "extra": {
+    "message": "Extra",
+    "description": "not allowed"
+  }
+}

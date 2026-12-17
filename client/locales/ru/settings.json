@@ -1,0 +1,1511 @@
+{
+  "page.title": {
+    "message": "Настройки",
+    "description": "Заголовок страницы настроек."
+  },
+  "page.subtitle": {
+    "message": "Управление аккаунтом и приложением",
+    "description": "Подзаголовок страницы настроек под заголовком."
+  },
+  "sections.profile.label": {
+    "message": "Профиль",
+    "description": "Пункт бокового меню настроек: личные данные и аватар."
+  },
+  "sections.profile.desc": {
+    "message": "Личные данные и аватар",
+    "description": "Краткое описание раздела «Профиль» в шапке раздела."
+  },
+  "sections.account.label": {
+    "message": "Аккаунт",
+    "description": "Пункт бокового меню настроек: локальные аккаунты и пароль."
+  },
+  "sections.account.desc": {
+    "message": "Аккаунты и пароль",
+    "description": "Краткое описание раздела «Аккаунт»."
+  },
+  "sections.security.label": {
+    "message": "Безопасность",
+    "description": "Пункт бокового меню настроек: PIN и автоблокировка."
+  },
+  "sections.security.desc": {
+    "message": "PIN, автоблокировка и защита",
+    "description": "Краткое описание раздела «Безопасность»."
+  },
+  "sections.desktop.label": {
+    "message": "Трей и захват",
+    "description": "Пункт бокового меню настроек: системный трей и быстрый захват."
+  },
+  "sections.desktop.desc": {
+    "message": "Значок в трее и быстрые заметки",
+    "description": "Краткое описание раздела «Трей и захват»."
+  },
+  "sections.notifications.label": {
+    "message": "Уведомления",
+    "description": "Пункт бокового меню настроек: уведомления приложения и рабочего стола."
+  },
+  "sections.notifications.desc": {
+    "message": "События приложения и рабочего стола",
+    "description": "Краткое описание раздела «Уведомления»."
+  },
+  "sections.appearance.label": {
+    "message": "Оформление",
+    "description": "Пункт бокового меню настроек: тема и внешний вид."
+  },
+  "sections.appearance.desc": {
+    "message": "Тема и внешний вид",
+    "description": "Краткое описание раздела «Оформление»."
+  },
+  "sections.hotkeys.label": {
+    "message": "Горячие клавиши",
+    "description": "Пункт бокового меню настроек: сочетания клавиш."
+  },
+  "sections.hotkeys.desc": {
+    "message": "Сочетания клавиш для быстрых действий",
+    "description": "Краткое описание раздела «Горячие клавиши»."
+  },
+  "sections.browser.label": {
+    "message": "Браузер",
+    "description": "Пункт бокового меню настроек: выбор браузера для ссылок."
+  },
+  "sections.browser.desc": {
+    "message": "Ссылки и NeX Browser",
+    "description": "Краткое описание раздела «Браузер»."
+  },
+  "sections.integrations.label": {
+    "message": "MCP и API",
+    "description": "Пункт бокового меню настроек: локальный API и MCP."
+  },
+  "sections.integrations.desc": {
+    "message": "Локальный API и интеграция с ИИ",
+    "description": "Краткое описание раздела «MCP и API»."
+  },
+  "sections.scripts.label": {
+    "message": "Скрипты",
+    "description": "Пункт бокового меню настроек: оболочка для скриптов."
+  },
+  "sections.scripts.desc": {
+    "message": "Оболочка и запуск команд",
+    "description": "Краткое описание раздела «Скрипты»."
+  },
+  "sections.data.label": {
+    "message": "Данные",
+    "description": "Пункт бокового меню настроек: папка данных, экспорт и импорт."
+  },
+  "sections.data.desc": {
+    "message": "Экспорт, импорт и хранилище",
+    "description": "Краткое описание раздела «Данные»."
+  },
+  "sections.about.label": {
+    "message": "О нас",
+    "description": "Пункт бокового меню настроек: сведения о приложении."
+  },
+  "sections.about.desc": {
+    "message": "Версия, ссылки и обновления",
+    "description": "Краткое описание раздела «О нас»."
+  },
+
+  "profile.userFallback": {
+    "message": "Пользователь",
+    "description": "Имя пользователя по умолчанию в профиле, если имя не задано."
+  },
+  "profile.id": {
+    "message": "ID: {id}",
+    "description": "Строка метаданных профиля с идентификатором пользователя. {id} — числовой идентификатор."
+  },
+  "profile.created": {
+    "message": "Создан: {date}",
+    "description": "Строка метаданных профиля или аккаунта с датой создания. {date} — уже отформатированная дата."
+  },
+  "profile.localAccount": {
+    "message": "Локальный аккаунт",
+    "description": "Подпись профиля и строки аккаунта, если дополнительных метаданных нет."
+  },
+  "profile.avatarChangeTitle": {
+    "message": "Изменить аватар",
+    "description": "Всплывающая подсказка кнопки аватара в профиле."
+  },
+  "profile.avatarUpload": {
+    "message": "Загрузить фото",
+    "description": "Кнопка загрузки новой фотографии профиля."
+  },
+  "profile.avatarRemove": {
+    "message": "Удалить",
+    "description": "Кнопка удаления фотографии профиля."
+  },
+  "profile.avatarHint": {
+    "message": "PNG, JPG или WebP. Нажмите на аватар, чтобы заменить фото.",
+    "description": "Подсказка под кнопками работы с аватаром."
+  },
+  "profile.switchAccount": {
+    "message": "Сменить аккаунт",
+    "description": "Кнопка выхода из текущего аккаунта и перехода к экрану входа."
+  },
+  "profile.rememberMe": {
+    "message": "Запомнить меня",
+    "description": "Заголовок переключателя запоминания входа в профиле."
+  },
+  "profile.rememberMeDesc": {
+    "message": "Не выходить из аккаунта при перезапуске приложения.",
+    "description": "Описание переключателя запоминания входа."
+  },
+  "profile.rememberOn": {
+    "message": "Вход будет запомнен",
+    "description": "Уведомление после включения запоминания входа."
+  },
+  "profile.rememberOff": {
+    "message": "Запоминание входа выключено",
+    "description": "Уведомление после выключения запоминания входа."
+  },
+  "profile.statsTitle": {
+    "message": "Статистика аккаунта",
+    "description": "Заголовок блока статистики в профиле."
+  },
+  "profile.statsHint": {
+    "message": "Данные, сохранённые в этом аккаунте.",
+    "description": "Подсказка под заголовком статистики аккаунта."
+  },
+  "profile.statsLoadFailed": {
+    "message": "Не удалось загрузить статистику",
+    "description": "Сообщение в блоке статистики, если данные не загрузились."
+  },
+  "profile.stats.projects": {
+    "message": "Проектов",
+    "description": "Подпись карточки статистики: количество проектов."
+  },
+  "profile.stats.trash": {
+    "message": "В корзине",
+    "description": "Подпись карточки статистики: количество проектов в корзине."
+  },
+  "profile.stats.notes": {
+    "message": "Заметок",
+    "description": "Подпись карточки статистики: количество заметок."
+  },
+  "profile.stats.versions": {
+    "message": "Версий",
+    "description": "Подпись карточки статистики: количество версий."
+  },
+  "profile.stats.checklist": {
+    "message": "Задач",
+    "description": "Подпись карточки статистики: количество задач чек-листа."
+  },
+  "profile.stats.milestones": {
+    "message": "Вех",
+    "description": "Подпись карточки статистики: количество вех."
+  },
+  "profile.stats.comments": {
+    "message": "Комментариев",
+    "description": "Подпись карточки статистики: количество комментариев."
+  },
+  "profile.stats.photos": {
+    "message": "Фото",
+    "description": "Подпись карточки статистики: количество фотографий."
+  },
+  "profile.stats.files": {
+    "message": "Файлов",
+    "description": "Подпись карточки статистики: количество файлов."
+  },
+  "profile.stats.storage": {
+    "message": "Занято",
+    "description": "Подпись карточки статистики: занятое место на диске."
+  },
+  "profile.dangerTitle": {
+    "message": "Опасная зона",
+    "description": "Заголовок блока опасных действий в профиле."
+  },
+  "profile.dangerHint": {
+    "message": "Безвозвратное удаление всех проектов, заметок и файлов аккаунта. Сам аккаунт сохранится.",
+    "description": "Предупреждение в блоке опасных действий профиля."
+  },
+  "profile.resetData": {
+    "message": "Сбросить данные аккаунта",
+    "description": "Кнопка сброса данных аккаунта в профиле."
+  },
+
+  "avatar.error.open": {
+    "message": "Не удалось открыть изображение",
+    "description": "Локальная ошибка загрузки файла аватара: изображение не открылось."
+  },
+  "avatar.error.notImage": {
+    "message": "Выберите файл изображения",
+    "description": "Локальная ошибка загрузки аватара: выбран не графический файл."
+  },
+  "avatar.error.tooLarge": {
+    "message": "Файл слишком большой (максимум 20 МБ)",
+    "description": "Локальная ошибка загрузки аватара: превышен лимит размера файла."
+  },
+  "avatar.error.read": {
+    "message": "Не удалось прочитать изображение",
+    "description": "Локальная ошибка загрузки аватара: не удалось прочитать размеры изображения."
+  },
+  "avatar.error.process": {
+    "message": "Не удалось обработать изображение",
+    "description": "Локальная ошибка загрузки аватара: не удалось сжать или подготовить изображение."
+  },
+  "avatar.updated": {
+    "message": "Аватар обновлён",
+    "description": "Уведомление после успешной загрузки аватара."
+  },
+  "avatar.updateFailed": {
+    "message": "Не удалось обновить аватар",
+    "description": "Уведомление об ошибке сохранения аватара, если сервер не вернул сообщение."
+  },
+  "avatar.removed": {
+    "message": "Аватар удалён",
+    "description": "Уведомление после удаления аватара."
+  },
+  "avatar.removeFailed": {
+    "message": "Не удалось удалить аватар",
+    "description": "Уведомление об ошибке удаления аватара, если сервер не вернул сообщение."
+  },
+
+  "error.saveFailed": {
+    "message": "Не удалось сохранить",
+    "description": "Общее уведомление об ошибке сохранения настройки."
+  },
+  "error.saveSettingFailed": {
+    "message": "Не удалось сохранить настройку",
+    "description": "Уведомление об ошибке сохранения настройки, если сервер не вернул сообщение."
+  },
+  "error.copyFailed": {
+    "message": "Не удалось скопировать",
+    "description": "Уведомление об ошибке копирования в буфер обмена."
+  },
+  "error.unknown": {
+    "message": "ошибка",
+    "description": "Запасное слово в сообщении об ошибке, когда текст ошибки пустой."
+  },
+
+  "reset.body": {
+    "message": "Все проекты, заметки, версии и файлы будут удалены безвозвратно. Аккаунт сохранится.",
+    "description": "Текст подтверждения сброса данных аккаунта."
+  },
+  "reset.accountPassword": {
+    "message": "Пароль аккаунта",
+    "description": "Подпись поля пароля аккаунта в модальных окнах настроек."
+  },
+  "reset.title": {
+    "message": "Сбросить данные аккаунта",
+    "description": "Заголовок модального окна сброса данных аккаунта."
+  },
+  "reset.passwordRequired": {
+    "message": "Введите пароль",
+    "description": "Ошибка локальной валидации: поле пароля пустое."
+  },
+  "reset.done": {
+    "message": "Данные аккаунта сброшены",
+    "description": "Уведомление после успешного сброса данных аккаунта."
+  },
+  "reset.failed": {
+    "message": "Не удалось сбросить данные",
+    "description": "Уведомление об ошибке сброса данных аккаунта, если сервер не вернул сообщение."
+  },
+  "reset.submit": {
+    "message": "Сбросить",
+    "description": "Кнопка подтверждения в модальном окне сброса данных."
+  },
+
+  "form.passwordPlaceholder": {
+    "message": "Введите пароль",
+    "description": "Подсказка в поле ввода пароля в модальных окнах настроек."
+  },
+  "account.localTitle": {
+    "message": "Локальные аккаунты",
+    "description": "Заголовок блока списка локальных аккаунтов."
+  },
+  "account.localHint": {
+    "message": "Аккаунты, сохранённые на этом компьютере. Текущий аккаунт выделен.",
+    "description": "Подсказка под заголовком списка локальных аккаунтов."
+  },
+  "account.loading": {
+    "message": "Загрузка аккаунтов…",
+    "description": "Надпись-заглушка, пока список аккаунтов загружается."
+  },
+  "account.add": {
+    "message": "Добавить аккаунт",
+    "description": "Кнопка перехода к созданию нового аккаунта."
+  },
+  "account.fallbackName": {
+    "message": "Аккаунт",
+    "description": "Подпись аккаунта, если имя пользователя не задано."
+  },
+  "account.currentBadge": {
+    "message": "Текущий",
+    "description": "Бейдж текущего активного аккаунта в списке."
+  },
+  "account.edit": {
+    "message": "Изменить",
+    "description": "Кнопка редактирования аккаунта в списке."
+  },
+  "account.newCode": {
+    "message": "Новый код",
+    "description": "Кнопка создания нового кода восстановления для текущего аккаунта."
+  },
+  "account.switch": {
+    "message": "Войти",
+    "description": "Кнопка входа в другой аккаунт из списка."
+  },
+  "account.delete": {
+    "message": "Удалить",
+    "description": "Кнопка удаления аккаунта из списка."
+  },
+  "account.loadFailed": {
+    "message": "Не удалось загрузить аккаунты: {error}",
+    "description": "Сообщение об ошибке загрузки списка аккаунтов. {error} — текст ошибки."
+  },
+  "account.notFound": {
+    "message": "Аккаунты не найдены.",
+    "description": "Пустое состояние списка локальных аккаунтов."
+  },
+  "account.editTitle": {
+    "message": "Изменить аккаунт",
+    "description": "Заголовок модального окна редактирования аккаунта."
+  },
+  "account.nameLabel": {
+    "message": "Имя аккаунта",
+    "description": "Подпись и подсказка поля имени аккаунта."
+  },
+  "account.nameRequired": {
+    "message": "Введите имя аккаунта",
+    "description": "Ошибка локальной валидации: имя аккаунта пустое."
+  },
+  "account.currentPassword": {
+    "message": "Текущий пароль",
+    "description": "Подпись поля текущего пароля аккаунта."
+  },
+  "account.currentPasswordPlaceholder": {
+    "message": "Пароль этого аккаунта",
+    "description": "Подсказка в поле текущего пароля аккаунта."
+  },
+  "account.newPassword": {
+    "message": "Новый пароль",
+    "description": "Подпись поля нового пароля аккаунта."
+  },
+  "account.newPasswordPlaceholder": {
+    "message": "Оставьте пустым, чтобы не менять",
+    "description": "Подсказка в поле нового пароля аккаунта."
+  },
+  "account.repeatPassword": {
+    "message": "Повторите новый пароль",
+    "description": "Подпись поля повторения нового пароля."
+  },
+  "account.repeatPasswordPlaceholder": {
+    "message": "Повторите пароль",
+    "description": "Подсказка в поле повторения пароля."
+  },
+  "account.confirmHint": {
+    "message": "Для сохранения изменений подтвердите текущий пароль аккаунта.",
+    "description": "Подсказка в модальном окне редактирования аккаунта."
+  },
+  "account.currentPasswordRequired": {
+    "message": "Введите текущий пароль",
+    "description": "Ошибка локальной валидации: текущий пароль не введён."
+  },
+  "account.passwordTooShort": {
+    "message": "Пароль минимум 3 символа",
+    "description": "Ошибка локальной валидации: новый пароль слишком короткий."
+  },
+  "account.passwordsMismatch": {
+    "message": "Пароли не совпадают",
+    "description": "Ошибка локальной валидации: новый пароль и его повторение различаются."
+  },
+  "account.updated": {
+    "message": "Аккаунт обновлён",
+    "description": "Уведомление после успешного обновления аккаунта."
+  },
+  "account.updatedNamed": {
+    "message": "Аккаунт обновлён: {username}",
+    "description": "Уведомление после обновления аккаунта с указанием имени. {username} — имя пользователя."
+  },
+  "account.updateFailed": {
+    "message": "Не удалось обновить аккаунт",
+    "description": "Уведомление об ошибке обновления аккаунта, если сервер не вернул сообщение."
+  },
+  "account.save": {
+    "message": "Сохранить",
+    "description": "Кнопка сохранения в модальных окнах настроек."
+  },
+  "account.deleted": {
+    "message": "Аккаунт удалён",
+    "description": "Уведомление после успешного удаления аккаунта."
+  },
+  "account.deleteFailed": {
+    "message": "Не удалось удалить аккаунт",
+    "description": "Уведомление об ошибке удаления аккаунта, если сервер не вернул сообщение."
+  },
+  "account.deleteBody": {
+    "message": "Удалить аккаунт «{name}»? Это действие необратимо.",
+    "description": "Тело подтверждения удаления аккаунта. {name} — имя аккаунта."
+  },
+  "account.deleteTitle": {
+    "message": "Удалить аккаунт",
+    "description": "Заголовок модального окна удаления аккаунта."
+  },
+  "account.deleteConfirm": {
+    "message": "Удалить",
+    "description": "Кнопка подтверждения удаления аккаунта."
+  },
+  "account.switchAs": {
+    "message": "Войти как «{name}»",
+    "description": "Текст подтверждения входа в другой аккаунт. {name} — имя аккаунта."
+  },
+  "account.switchTitle": {
+    "message": "Сменить аккаунт",
+    "description": "Заголовок модального окна входа в другой аккаунт."
+  },
+  "account.loggedInAs": {
+    "message": "Вы вошли как {name}",
+    "description": "Уведомление после успешного входа в аккаунт. {name} — имя аккаунта."
+  },
+  "account.loginFailed": {
+    "message": "Не удалось войти",
+    "description": "Уведомление об ошибке входа в аккаунт, если сервер не вернул сообщение."
+  },
+
+  "recovery.regenerateHint": {
+    "message": "Старый код восстановления перестанет работать. Новый код покажется один раз.",
+    "description": "Предупреждение в модальном окне создания нового кода восстановления."
+  },
+  "recovery.passwordLabel": {
+    "message": "Пароль",
+    "description": "Короткая подпись поля пароля в модальных окнах настроек."
+  },
+  "recovery.title": {
+    "message": "Новый код восстановления",
+    "description": "Заголовок модального окна создания нового кода восстановления."
+  },
+  "recovery.created": {
+    "message": "Новый код создан",
+    "description": "Уведомление после успешного создания кода восстановления."
+  },
+  "recovery.createFailed": {
+    "message": "Не удалось создать код",
+    "description": "Уведомление об ошибке создания кода восстановления, если сервер не вернул сообщение."
+  },
+  "recovery.codeSavedHint": {
+    "message": "Сохраните код — он показывается только один раз и понадобится, если забудете пароль.",
+    "description": "Подсказка в модальном окне показа одноразового кода восстановления."
+  },
+  "recovery.copy": {
+    "message": "Скопировать",
+    "description": "Кнопка копирования кода восстановления."
+  },
+  "recovery.download": {
+    "message": "Скачать .txt",
+    "description": "Кнопка скачивания кода восстановления текстовым файлом."
+  },
+  "recovery.done": {
+    "message": "Готово",
+    "description": "Кнопка закрытия модального окна с кодом восстановления."
+  },
+  "recovery.codeTitle": {
+    "message": "Код восстановления",
+    "description": "Заголовок модального окна с показанным кодом восстановления."
+  },
+  "recovery.copied": {
+    "message": "Скопировано",
+    "description": "Уведомление после успешного копирования кода восстановления."
+  },
+  "recovery.fileContent": {
+    "message": "NeX Hub — код восстановления\r\nАккаунт: {name}\r\n\r\n{code}\r\n\r\nСохраните этот файл в надёжном месте.",
+    "description": "Содержимое скачиваемого текстового файла с кодом восстановления. {name} — имя аккаунта, {code} — код восстановления."
+  },
+  "recovery.fileSaved": {
+    "message": "Файл сохранён",
+    "description": "Уведомление после скачивания файла с кодом восстановления."
+  },
+
+  "appearance.themeTitle": {
+    "message": "Тема оформления",
+    "description": "Заголовок блока выбора темы оформления."
+  },
+  "appearance.themeHint": {
+    "message": "Выберите, как выглядит интерфейс NeX Hub.",
+    "description": "Подсказка в блоке выбора темы оформления."
+  },
+  "appearance.theme.light": {
+    "message": "Светлая",
+    "description": "Название светлой темы оформления."
+  },
+  "appearance.theme.dark": {
+    "message": "Тёмная",
+    "description": "Название тёмной темы оформления."
+  },
+  "appearance.theme.system": {
+    "message": "Системная",
+    "description": "Название темы оформления, следующей настройке системы."
+  },
+  "appearance.accentTitle": {
+    "message": "Акцентный цвет",
+    "description": "Заголовок блока выбора акцентного цвета."
+  },
+  "appearance.accentHint": {
+    "message": "Цвет кнопок, ссылок и активных элементов.",
+    "description": "Подсказка в блоке выбора акцентного цвета."
+  },
+  "appearance.accent.clay": {
+    "message": "Глина",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.blue": {
+    "message": "Синий",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.purple": {
+    "message": "Фиолетовый",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.green": {
+    "message": "Зелёный",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.teal": {
+    "message": "Бирюзовый",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.orange": {
+    "message": "Оранжевый",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.pink": {
+    "message": "Розовый",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.red": {
+    "message": "Красный",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.graphite": {
+    "message": "Графит",
+    "description": "Название акцентного цвета (подсказка образца)."
+  },
+  "appearance.accent.customTitle": {
+    "message": "Свой цвет",
+    "description": "Подсказка кнопки выбора собственного акцентного цвета."
+  },
+  "appearance.accent.customAria": {
+    "message": "Свой акцентный цвет",
+    "description": "Aria-label скрытого поля выбора собственного акцентного цвета."
+  },
+  "appearance.shapeTitle": {
+    "message": "Форма и плотность",
+    "description": "Заголовок блока настройки скруглений и плотности интерфейса."
+  },
+  "appearance.shapeHint": {
+    "message": "Настройте скругления углов и компактность интерфейса.",
+    "description": "Подсказка в блоке настройки формы и плотности."
+  },
+  "appearance.cornersLabel": {
+    "message": "Скругления",
+    "description": "Подпись группы переключателей скругления углов."
+  },
+  "appearance.corners.sharp": {
+    "message": "Острые",
+    "description": "Вариант скругления углов: почти прямые углы."
+  },
+  "appearance.corners.default": {
+    "message": "Обычные",
+    "description": "Вариант скругления углов по умолчанию."
+  },
+  "appearance.corners.round": {
+    "message": "Круглые",
+    "description": "Вариант скругления углов: сильно скруглённые."
+  },
+  "appearance.densityLabel": {
+    "message": "Плотность",
+    "description": "Подпись группы переключателей плотности интерфейса."
+  },
+  "appearance.density.compact": {
+    "message": "Компактно",
+    "description": "Вариант плотности интерфейса: компактный."
+  },
+  "appearance.density.default": {
+    "message": "Обычно",
+    "description": "Вариант плотности интерфейса по умолчанию."
+  },
+  "appearance.density.spacious": {
+    "message": "Просторно",
+    "description": "Вариант плотности интерфейса: просторный."
+  },
+  "appearance.scaleTitle": {
+    "message": "Масштаб и шрифт",
+    "description": "Заголовок блока настройки масштаба и шрифта."
+  },
+  "appearance.scaleHint": {
+    "message": "Размер элементов интерфейса и гарнитура текста.",
+    "description": "Подсказка в блоке настройки масштаба и шрифта."
+  },
+  "appearance.scaleLabel": {
+    "message": "Масштаб",
+    "description": "Подпись группы переключателей масштаба интерфейса."
+  },
+  "appearance.fontLabel": {
+    "message": "Шрифт",
+    "description": "Подпись группы переключателей шрифта интерфейса."
+  },
+  "appearance.font.system": {
+    "message": "Geist",
+    "description": "Название шрифта интерфейса по умолчанию (фирменное имя не переводится)."
+  },
+  "appearance.font.arial": {
+    "message": "Arial",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.verdana": {
+    "message": "Verdana",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.tahoma": {
+    "message": "Tahoma",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.trebuchet": {
+    "message": "Trebuchet MS",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.calibri": {
+    "message": "Calibri",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.georgia": {
+    "message": "Georgia",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.cambria": {
+    "message": "Cambria",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.times": {
+    "message": "Times New Roman",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.serif": {
+    "message": "С засечками",
+    "description": "Название варианта шрифта с засечками."
+  },
+  "appearance.font.consolas": {
+    "message": "Consolas",
+    "description": "Название шрифта (фирменное имя не переводится)."
+  },
+  "appearance.font.mono": {
+    "message": "Моно",
+    "description": "Название моноширинного шрифта."
+  },
+  "appearance.tabsTitle": {
+    "message": "Вкладки проекта",
+    "description": "Заголовок блока видимости вкладок проекта."
+  },
+  "appearance.tabsShowAll": {
+    "message": "Показать все",
+    "description": "Кнопка включения всех вкладок проекта."
+  },
+  "appearance.tabsHint": {
+    "message": "Нажмите на раздел, чтобы скрыть или показать его. Скрытые вкладки не отображаются во всех проектах, но данные сохраняются.",
+    "description": "Подсказка в блоке видимости вкладок проекта."
+  },
+  "appearance.tabsHide": {
+    "message": "Скрыть вкладку",
+    "description": "Подсказка кнопки активной вкладки проекта: нажатие скроет вкладку."
+  },
+  "appearance.tabsShow": {
+    "message": "Показать вкладку",
+    "description": "Подсказка кнопки скрытой вкладки проекта: нажатие покажет вкладку."
+  },
+  "appearance.tabsMinOne": {
+    "message": "Оставьте хотя бы одну вкладку",
+    "description": "Предупреждение: нельзя скрыть последнюю видимую вкладку проекта."
+  },
+  "appearance.tab.notes": {
+    "message": "Заметки",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.checklist": {
+    "message": "Чеклист",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.milestones": {
+    "message": "Вехи",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.versions": {
+    "message": "Версии",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.photos": {
+    "message": "Фото",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.comments": {
+    "message": "Комментарии",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.mindmap": {
+    "message": "Mind Map",
+    "description": "Название вкладки карты мыслей (не переводится)."
+  },
+  "appearance.tab.activity": {
+    "message": "Лог",
+    "description": "Название вкладки журнала активности в настройках её видимости."
+  },
+  "appearance.tab.files": {
+    "message": "Файлы",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.scripts": {
+    "message": "Скрипты",
+    "description": "Название вкладки проекта в настройках её видимости."
+  },
+  "appearance.tab.git": {
+    "message": "Git",
+    "description": "Название вкладки Git в настройках её видимости (не переводится)."
+  },
+
+  "hotkeys.unassigned": {
+    "message": "Не назначено",
+    "description": "Подпись сочетания клавиш, когда действие не привязано к комбинации."
+  },
+  "hotkeys.edit": {
+    "message": "Изменить",
+    "description": "Кнопка начала записи новой комбинации для действия."
+  },
+  "hotkeys.assign": {
+    "message": "Назначить",
+    "description": "Кнопка назначения комбинации для действия без сочетания."
+  },
+  "hotkeys.reset": {
+    "message": "Сбросить",
+    "description": "Кнопка возврата сочетания к значению по умолчанию."
+  },
+  "hotkeys.resetTitle": {
+    "message": "Вернуть сочетание по умолчанию",
+    "description": "Всплывающая подсказка кнопки сброса сочетания."
+  },
+  "hotkeys.title": {
+    "message": "Сочетания клавиш",
+    "description": "Заголовок блока настройки горячих клавиш."
+  },
+  "hotkeys.hint": {
+    "message": "Нажмите «Изменить» и введите новую комбинацию. Esc отменяет запись, Backspace отключает сочетание.",
+    "description": "Подсказка в блоке настройки горячих клавиш."
+  },
+  "hotkeys.resetAll": {
+    "message": "Сбросить все",
+    "description": "Кнопка сброса всех пользовательских сочетаний клавиш."
+  },
+  "hotkeys.systemTitle": {
+    "message": "Системные сочетания",
+    "description": "Заголовок блока зарезервированных сочетаний клавиш."
+  },
+  "hotkeys.systemHint": {
+    "message": "Эти клавиши зарезервированы приложением и не настраиваются.",
+    "description": "Подсказка в блоке системных сочетаний клавиш."
+  },
+  "hotkeys.recording": {
+    "message": "Нажмите сочетание…",
+    "description": "Подсказка во время записи новой комбинации клавиш."
+  },
+  "hotkeys.cancel": {
+    "message": "Отмена",
+    "description": "Кнопка отмены записи комбинации клавиш."
+  },
+  "hotkeys.saved": {
+    "message": "Сочетание сохранено",
+    "description": "Уведомление после сохранения комбинации клавиш."
+  },
+  "hotkeys.disabled": {
+    "message": "Сочетание отключено",
+    "description": "Уведомление после отключения комбинации клавиш через Backspace/Delete."
+  },
+  "hotkeys.inUse": {
+    "message": "Уже используется: {label}",
+    "description": "Предупреждение о конфликте комбинации. {label} — название действия, за которым она уже закреплена."
+  },
+  "hotkeys.resetDone": {
+    "message": "Сочетание сброшено",
+    "description": "Уведомление после сброса одной комбинации клавиш."
+  },
+  "hotkeys.resetAllDone": {
+    "message": "Все сочетания сброшены",
+    "description": "Уведомление после сброса всех сочетаний клавиш."
+  },
+
+  "security.autoLock.never": {
+    "message": "Никогда",
+    "description": "Вариант автоблокировки: не блокировать по бездействию."
+  },
+  "security.autoLock.minutes": {
+    "message": "{minutes} мин",
+    "description": "Вариант автоблокировки по бездействию. {minutes} — число минут (1, 5, 10, 15, 30)."
+  },
+  "security.pinTitle": {
+    "message": "PIN-код",
+    "description": "Заголовок блока настройки PIN-кода."
+  },
+  "security.pinHint": {
+    "message": "Блокировка приложения 4–8-значным PIN-кодом. Запрашивается при запуске и после бездействия.",
+    "description": "Подсказка в блоке настройки PIN-кода."
+  },
+  "security.pinSet": {
+    "message": "PIN установлен",
+    "description": "Статус: PIN-код установлен."
+  },
+  "security.pinChange": {
+    "message": "Сменить PIN",
+    "description": "Кнопка смены установленного PIN-кода."
+  },
+  "security.pinRemove": {
+    "message": "Удалить PIN",
+    "description": "Кнопка удаления установленного PIN-кода."
+  },
+  "security.pinNotSet": {
+    "message": "PIN не установлен",
+    "description": "Статус: PIN-код не установлен."
+  },
+  "security.pinInstall": {
+    "message": "Установить PIN",
+    "description": "Кнопка установки PIN-кода."
+  },
+  "security.autoLockTitle": {
+    "message": "Автоблокировка по бездействию",
+    "description": "Заголовок блока автоблокировки по бездействию."
+  },
+  "security.autoLockHint": {
+    "message": "Через сколько блокировать приложение без действий.",
+    "description": "Подсказка в блоке автоблокировки, когда PIN установлен."
+  },
+  "security.autoLockNeedPin": {
+    "message": "Сначала установите PIN-код, чтобы включить автоблокировку.",
+    "description": "Подсказка в блоке автоблокировки, когда PIN ещё не установлен."
+  },
+  "security.protectLabel": {
+    "message": "Требовать пароль для опасных действий",
+    "description": "Заголовок переключателя подтверждения опасных действий паролем."
+  },
+  "security.protectDesc": {
+    "message": "Подтверждать паролем удаление проектов и экспорт данных.",
+    "description": "Описание переключателя подтверждения опасных действий паролем."
+  },
+  "security.recoveryTitle": {
+    "message": "Код восстановления",
+    "description": "Заголовок блока кода восстановления."
+  },
+  "security.recoveryHint": {
+    "message": "Понадобится, если вы забудете пароль. Создайте новый код и сохраните его в файл.",
+    "description": "Подсказка в блоке кода восстановления."
+  },
+  "security.recoveryNew": {
+    "message": "Создать новый код",
+    "description": "Кнопка создания нового кода восстановления."
+  },
+  "security.protectOn": {
+    "message": "Защита опасных действий включена",
+    "description": "Уведомление после включения защиты опасных действий."
+  },
+  "security.protectOff": {
+    "message": "Защита опасных действий выключена",
+    "description": "Уведомление после выключения защиты опасных действий."
+  },
+  "security.accountPassword": {
+    "message": "Пароль аккаунта",
+    "description": "Подпись поля пароля аккаунта в подтверждениях безопасности."
+  },
+  "pin.new": {
+    "message": "Новый PIN",
+    "description": "Подпись поля нового PIN-кода в модальном окне установки/смены PIN."
+  },
+  "pin.newPlaceholder": {
+    "message": "4–8 цифр",
+    "description": "Подсказка в поле нового PIN-кода."
+  },
+  "pin.repeat": {
+    "message": "Повторите PIN",
+    "description": "Подпись поля повторения PIN-кода."
+  },
+  "pin.repeatPlaceholder": {
+    "message": "Повторите PIN",
+    "description": "Подсказка в поле повторения PIN-кода."
+  },
+  "pin.changeTitle": {
+    "message": "Сменить PIN-код",
+    "description": "Заголовок модального окна смены PIN-кода."
+  },
+  "pin.setTitle": {
+    "message": "Установить PIN-код",
+    "description": "Заголовок модального окна установки PIN-кода."
+  },
+  "pin.invalid": {
+    "message": "PIN должен содержать 4–8 цифр",
+    "description": "Ошибка локальной валидации PIN-кода."
+  },
+  "pin.mismatch": {
+    "message": "PIN-коды не совпадают",
+    "description": "Ошибка локальной валидации: PIN и его повторение различаются."
+  },
+  "pin.installed": {
+    "message": "PIN установлен",
+    "description": "Уведомление после успешной установки PIN-кода."
+  },
+  "pin.setFailed": {
+    "message": "Не удалось установить PIN",
+    "description": "Уведомление об ошибке установки PIN-кода, если сервер не вернул сообщение."
+  },
+  "pin.removeBody": {
+    "message": "Блокировка по PIN будет отключена.",
+    "description": "Тело подтверждения удаления PIN-кода."
+  },
+  "pin.removeTitle": {
+    "message": "Удалить PIN-код",
+    "description": "Заголовок модального окна удаления PIN-кода."
+  },
+  "pin.removed": {
+    "message": "PIN удалён",
+    "description": "Уведомление после успешного удаления PIN-кода."
+  },
+  "pin.removeFailed": {
+    "message": "Не удалось удалить PIN",
+    "description": "Уведомление об ошибке удаления PIN-кода, если сервер не вернул сообщение."
+  },
+
+  "data.dirTitle": {
+    "message": "Папка с данными",
+    "description": "Заголовок блока с путём к папке данных."
+  },
+  "data.dirHint": {
+    "message": "Здесь хранятся проекты, файлы и база данных NeX Hub на этом компьютере.",
+    "description": "Подсказка в блоке папки с данными."
+  },
+  "data.dirDetecting": {
+    "message": "Определение пути…",
+    "description": "Заглушка вместо пути к папке данных, пока он определяется."
+  },
+  "data.openDir": {
+    "message": "Открыть папку",
+    "description": "Кнопка открытия папки данных в системном проводнике."
+  },
+  "data.backupTitle": {
+    "message": "Резервная копия",
+    "description": "Заголовок блока экспорта и импорта данных."
+  },
+  "data.backupHint": {
+    "message": "Данные хранятся локально. Резервная копия — это экспортированный файл. Импорт добавляет проекты из такого файла.",
+    "description": "Подсказка в блоке резервного копирования."
+  },
+  "data.export": {
+    "message": "Экспорт проектов в файл",
+    "description": "Кнопка экспорта проектов в файл."
+  },
+  "data.import": {
+    "message": "Импорт проектов из файла",
+    "description": "Кнопка импорта проектов из файла."
+  },
+  "data.unavailable": {
+    "message": "Недоступно вне приложения",
+    "description": "Сообщение, когда функция работы с папкой данных недоступна вне Electron."
+  },
+  "data.dirFailed": {
+    "message": "Не удалось определить путь",
+    "description": "Сообщение, если не удалось получить путь к папке данных."
+  },
+  "data.openFailed": {
+    "message": "Не удалось открыть папку",
+    "description": "Уведомление об ошибке открытия папки данных."
+  },
+  "data.exportFailed": {
+    "message": "Ошибка экспорта: {message}",
+    "description": "Уведомление об ошибке экспорта проектов. {message} — текст ошибки."
+  },
+  "data.importFailed": {
+    "message": "Ошибка импорта: {message}",
+    "description": "Уведомление об ошибке импорта проектов. {message} — текст ошибки."
+  },
+
+  "about.tagline": {
+    "message": "Локальный оффлайн-менеджер проектов",
+    "description": "Слоган под названием приложения в разделе «О нас»."
+  },
+  "about.version": {
+    "message": "Версия",
+    "description": "Подпись перед номером версии приложения."
+  },
+  "about.sourceTitle": {
+    "message": "Исходный код",
+    "description": "Заголовок ссылки на репозиторий GitHub."
+  },
+  "about.sourceDesc": {
+    "message": "Репозиторий на GitHub — vinmer-nex/NeX-Hub",
+    "description": "Описание ссылки на репозиторий GitHub."
+  },
+  "about.releasesTitle": {
+    "message": "Релизы",
+    "description": "Заголовок ссылки на страницу релизов."
+  },
+  "about.releasesDesc": {
+    "message": "Установщик и portable-версия",
+    "description": "Описание ссылки на релизы приложения."
+  },
+  "about.feedbackTitle": {
+    "message": "Обратная связь",
+    "description": "Заголовок ссылки на создание обращения в GitHub Issues."
+  },
+  "about.feedbackDesc": {
+    "message": "Сообщить о проблеме или предложить идею",
+    "description": "Описание ссылки обратной связи."
+  },
+  "about.infoTitle": {
+    "message": "Информация",
+    "description": "Заголовок блока метаданных приложения."
+  },
+  "about.developer": {
+    "message": "Разработчик",
+    "description": "Подпись строки с именем разработчика."
+  },
+  "about.license": {
+    "message": "Лицензия",
+    "description": "Подпись строки с лицензией приложения."
+  },
+  "about.platform": {
+    "message": "Платформа",
+    "description": "Подпись строки с платформой, на которой запущено приложение."
+  },
+  "about.platformDesktop": {
+    "message": "{platform} · приложение",
+    "description": "Значение строки платформы при запуске в настольном приложении. {platform} — название ОС."
+  },
+  "about.platformBrowser": {
+    "message": "{platform} · браузер",
+    "description": "Значение строки платформы при запуске в браузере. {platform} — название ОС."
+  },
+
+  "browser.linksTitle": {
+    "message": "Куда открывать ссылки",
+    "description": "Заголовок блока выбора браузера для внешних ссылок."
+  },
+  "browser.linksHint": {
+    "message": "Ссылки из вывода скриптов, заметок и других разделов приложения будут открываться в выбранном месте.",
+    "description": "Подсказка в блоке выбора браузера."
+  },
+  "browser.systemDefault": {
+    "message": "Системный браузер по умолчанию",
+    "description": "Вариант открытия ссылок в системном браузере по умолчанию."
+  },
+  "browser.notFoundOption": {
+    "message": "{name} — не найден",
+    "description": "Вариант в списке браузеров, если выбранный браузер не найден. {name} — идентификатор или название браузера."
+  },
+  "browser.emptyName": {
+    "message": "Браузеры не найдены",
+    "description": "Строка списка, когда на компьютере не найдено ни одного браузера."
+  },
+  "browser.emptyHint": {
+    "message": "Будет доступен только NeX Browser",
+    "description": "Подсказка под пустым списком браузеров."
+  },
+  "browser.targetLabel": {
+    "message": "Открывать ссылки в",
+    "description": "Подпись выпадающего списка выбора браузера."
+  },
+  "browser.targetHint": {
+    "message": "Изменение сохраняется сразу. «NeX Browser» открывает ссылки в отдельном окне приложения.",
+    "description": "Подсказка под выпадающим списком выбора браузера."
+  },
+  "browser.missing": {
+    "message": "Выбранный браузер не найден на компьютере. Выберите другой вариант.",
+    "description": "Предупреждение, если сохранённый браузер не найден в системе."
+  },
+  "browser.refresh": {
+    "message": "Обновить список",
+    "description": "Кнопка повторного поиска установленных браузеров."
+  },
+  "browser.saved": {
+    "message": "Настройка браузера сохранена",
+    "description": "Уведомление после сохранения выбора браузера."
+  },
+  "browser.loadFailed": {
+    "message": "Не удалось загрузить настройки браузера",
+    "description": "Сообщение об ошибке загрузки настроек браузера, если сервер не вернул сообщение."
+  },
+  "browser.saveFailed": {
+    "message": "Не удалось сохранить настройку",
+    "description": "Уведомление об ошибке сохранения выбора браузера, если сервер не вернул сообщение."
+  },
+
+  "notifications.title": {
+    "message": "Уведомления",
+    "description": "Заголовок блока основных переключателей уведомлений."
+  },
+  "notifications.hint": {
+    "message": "События NeX Hub появляются в колокольчике в боковом меню, а системные уведомления показываются поверх других окон.",
+    "description": "Подсказка в блоке переключателей уведомлений."
+  },
+  "notifications.enabled": {
+    "message": "Включить уведомления",
+    "description": "Заголовок главного переключателя уведомлений."
+  },
+  "notifications.enabledDesc": {
+    "message": "Центр уведомлений и история событий.",
+    "description": "Описание главного переключателя уведомлений."
+  },
+  "notifications.desktop": {
+    "message": "Уведомления на рабочем столе",
+    "description": "Заголовок переключателя системных уведомлений ОС."
+  },
+  "notifications.desktopDesc": {
+    "message": "Показывать системные уведомления Windows, когда окно свёрнуто.",
+    "description": "Описание переключателя системных уведомлений ОС."
+  },
+  "notifications.scripts": {
+    "message": "Завершение скриптов",
+    "description": "Заголовок переключателя уведомлений о завершении скриптов."
+  },
+  "notifications.scriptsDesc": {
+    "message": "Сообщать об успешном завершении и ошибках запущенных скриптов.",
+    "description": "Описание переключателя уведомлений о завершении скриптов."
+  },
+  "notifications.capture": {
+    "message": "Быстрый захват",
+    "description": "Заголовок переключателя уведомлений о сохранении из быстрого захвата."
+  },
+  "notifications.captureDesc": {
+    "message": "Подтверждать сохранённые заметки и задачи.",
+    "description": "Описание переключателя уведомлений быстрого захвата."
+  },
+  "notifications.updates": {
+    "message": "Обновления приложения",
+    "description": "Заголовок переключателя уведомлений об обновлениях."
+  },
+  "notifications.updatesDesc": {
+    "message": "Сообщать о новых версиях NeX Hub.",
+    "description": "Описание переключателя уведомлений об обновлениях."
+  },
+  "notifications.deadlines": {
+    "message": "Дедлайны проектов",
+    "description": "Заголовок переключателя напоминаний о дедлайнах проектов."
+  },
+  "notifications.deadlinesDesc": {
+    "message": "Напоминать о сроках проектов накануне и в день дедлайна.",
+    "description": "Описание переключателя напоминаний о дедлайнах."
+  },
+  "notifications.historyTitle": {
+    "message": "История",
+    "description": "Заголовок блока истории уведомлений."
+  },
+  "notifications.historyHint": {
+    "message": "Последние события хранятся локально. Очистка не влияет на проекты и задачи.",
+    "description": "Подсказка в блоке истории уведомлений."
+  },
+  "notifications.clear": {
+    "message": "Очистить историю",
+    "description": "Кнопка очистки истории уведомлений."
+  },
+  "notifications.desktopUnsupported": {
+    "message": "Системные уведомления недоступны в этой системе",
+    "description": "Всплывающая подсказка отключённого переключателя уведомлений ОС, если система их не поддерживает."
+  },
+  "notifications.empty": {
+    "message": "Уведомлений пока нет.",
+    "description": "Сообщение в блоке истории, когда уведомлений нет."
+  },
+  "notifications.historyCount": {
+    "message": "{total, plural, one {# уведомление} few {# уведомления} many {# уведомлений} other {# уведомления}} · {unread, plural, one {# непрочитанное} few {# непрочитанных} many {# непрочитанных} other {# непрочитанных}}",
+    "description": "Сводка истории уведомлений: всего и непрочитанных. {total} — общее число уведомлений, {unread} — число непрочитанных."
+  },
+  "notifications.clearConfirm": {
+    "message": "Очистить историю уведомлений?",
+    "description": "Системное подтверждение очистки истории уведомлений."
+  },
+  "notifications.cleared": {
+    "message": "История уведомлений очищена",
+    "description": "Уведомление после очистки истории уведомлений."
+  },
+  "notifications.clearFailed": {
+    "message": "Не удалось очистить историю",
+    "description": "Уведомление об ошибке очистки истории уведомлений, если сервер не вернул сообщение."
+  },
+  "notifications.loadFailed": {
+    "message": "Не удалось загрузить настройки уведомлений",
+    "description": "Сообщение об ошибке загрузки настроек уведомлений, если сервер не вернул сообщение."
+  },
+
+  "desktop.title": {
+    "message": "Трей и быстрый захват",
+    "description": "Заголовок блока настроек трея и быстрого захвата."
+  },
+  "desktop.hint": {
+    "message": "Быстрый захват — небольшое окно для заметки или задачи без переключения на основное окно. Работает даже когда NeX Hub свёрнут в трей.",
+    "description": "Подсказка в блоке настроек трея и быстрого захвата."
+  },
+  "desktop.tray": {
+    "message": "Значок в трее",
+    "description": "Заголовок переключателя значка в системном трее."
+  },
+  "desktop.trayDesc": {
+    "message": "Показывать NeX Hub в системном трее и держать быстрый захват доступным.",
+    "description": "Описание переключателя значка в системном трее."
+  },
+  "desktop.minimize": {
+    "message": "Сворачивать в трей при закрытии",
+    "description": "Заголовок переключателя сворачивания окна в трей."
+  },
+  "desktop.minimizeDesc": {
+    "message": "Кнопка закрытия будет прятать окно, а не завершать приложение.",
+    "description": "Описание переключателя сворачивания в трей."
+  },
+  "desktop.quickCapture": {
+    "message": "Глобальное сочетание",
+    "description": "Заголовок переключателя глобального сочетания быстрого захвата."
+  },
+  "desktop.quickCaptureDesc": {
+    "message": "Открывать быстрый захват из любого приложения.",
+    "description": "Описание переключателя глобального сочетания быстрого захвата."
+  },
+  "desktop.shortcutLabel": {
+    "message": "Сочетание быстрого захвата",
+    "description": "Подпись выпадающего списка выбора сочетания для быстрого захвата."
+  },
+  "desktop.shortcutDisabled": {
+    "message": "Сочетание отключено — быстрый захват можно открыть из меню трея.",
+    "description": "Статус под списком сочетаний, когда глобальное сочетание выключено."
+  },
+  "desktop.shortcutActive": {
+    "message": "Сочетание активно и работает поверх других окон.",
+    "description": "Статус под списком сочетаний, когда сочетание зарегистрировано в системе."
+  },
+  "desktop.shortcutNotRegistered": {
+    "message": "Сочетание пока не зарегистрировано.",
+    "description": "Статус под списком сочетаний, когда сочетание включено, но не зарегистрировано."
+  },
+  "desktop.loadFailed": {
+    "message": "Не удалось загрузить настройки",
+    "description": "Сообщение об ошибке загрузки настроек трея, если сервер не вернул сообщение."
+  },
+
+  "integrations.apiTitle": {
+    "message": "Локальный API и MCP",
+    "description": "Заголовок блока настроек локального API и MCP."
+  },
+  "integrations.apiHint": {
+    "message": "Сервер слушает только 127.0.0.1 и требует токен. Через него ИИ-клиенты и другие программы могут читать проекты, создавать заметки и задачи, запускать скрипты.",
+    "description": "Подсказка в блоке настроек локального API."
+  },
+  "integrations.enable": {
+    "message": "Включить локальный API",
+    "description": "Заголовок переключателя локального API."
+  },
+  "integrations.enableDesc": {
+    "message": "Порт открывается только на этом компьютере. Снаружи доступ закрыт.",
+    "description": "Описание переключателя локального API."
+  },
+  "integrations.portLabel": {
+    "message": "Порт",
+    "description": "Подпись поля ввода порта локального API."
+  },
+  "integrations.portHint": {
+    "message": "По умолчанию 45917. После смены порта сервер перезапустится.",
+    "description": "Подсказка под полем ввода порта локального API."
+  },
+  "integrations.applyPort": {
+    "message": "Применить порт",
+    "description": "Кнопка применения нового порта локального API."
+  },
+  "integrations.connectionsTitle": {
+    "message": "Подключения",
+    "description": "Заголовок блока последних обращений к MCP или REST API."
+  },
+  "integrations.connectionsHint": {
+    "message": "Кто и когда обращался к MCP или REST API. HTTP не сообщает об отключении, поэтому здесь видна последняя активность.",
+    "description": "Подсказка в блоке подключений к API."
+  },
+  "integrations.tokenTitle": {
+    "message": "Токен доступа",
+    "description": "Заголовок блока токена доступа к API."
+  },
+  "integrations.tokenHintBefore": {
+    "message": "Передавайте его в заголовке",
+    "description": "Начало подсказки о токене доступа; далее в интерфейсе в теге code показан заголовок Authorization: Bearer … и затем integrations.tokenHintAfter."
+  },
+  "integrations.tokenHintAfter": {
+    "message": ". Если токен попал не туда — создайте новый, старый перестанет работать.",
+    "description": "Продолжение подсказки о токене доступа после показанного кода заголовка Authorization: Bearer …."
+  },
+  "integrations.copy": {
+    "message": "Копировать",
+    "description": "Кнопка копирования токена доступа."
+  },
+  "integrations.newToken": {
+    "message": "Новый токен",
+    "description": "Кнопка создания нового токена доступа."
+  },
+  "integrations.mcpTitle": {
+    "message": "Подключение MCP",
+    "description": "Заголовок блока с примером конфигурации MCP-клиента."
+  },
+  "integrations.mcpHint": {
+    "message": "Добавьте этот фрагмент в конфигурацию MCP-клиента с поддержкой HTTP (Cursor, MCP Inspector, mcp-remote и другие).",
+    "description": "Подсказка в блоке подключения MCP."
+  },
+  "integrations.copyConfig": {
+    "message": "Копировать конфигурацию",
+    "description": "Кнопка копирования примера конфигурации MCP."
+  },
+  "integrations.restTitle": {
+    "message": "REST API",
+    "description": "Заголовок блока с примером REST-запроса."
+  },
+  "integrations.restHint": {
+    "message": "Те же данные доступны обычными HTTP-запросами. Например, список проектов:",
+    "description": "Подсказка в блоке REST API перед примером запроса."
+  },
+  "integrations.restMethodsLead": {
+    "message": "Методы:",
+    "description": "Начало перечня методов REST API; после него через запятую показаны методы /v1/projects, /v1/projects/:id, /v1/search?q=, /v1/tasks, /v1/notes, /v1/scripts, /v1/scripts/ports, /v1/activity в теге code."
+  },
+  "integrations.loadFailed": {
+    "message": "Не удалось загрузить настройки API",
+    "description": "Сообщение об ошибке загрузки настроек API, если сервер не вернул сообщение."
+  },
+  "integrations.statusRunning": {
+    "message": "работает",
+    "description": "Бейдж состояния локального API: сервер запущен."
+  },
+  "integrations.statusStopped": {
+    "message": "не запущен",
+    "description": "Бейдж состояния локального API: API включён, но сервер не запущен."
+  },
+  "integrations.statusDisabled": {
+    "message": "выключен",
+    "description": "Бейдж состояния локального API: API выключен."
+  },
+  "integrations.presenceEmpty": {
+    "message": "Пока никто не обращался. Индикатор появится в сайдбаре, когда MCP-клиент или программа подключится к API.",
+    "description": "Сообщение в блоке подключений, когда обращений к API ещё не было."
+  },
+  "integrations.activeNow": {
+    "message": "Активность прямо сейчас",
+    "description": "Заголовок состояния: активность API прямо сейчас."
+  },
+  "integrations.recentActivity": {
+    "message": "Недавняя активность",
+    "description": "Заголовок состояния: у API была недавняя активность."
+  },
+  "integrations.mcpClient": {
+    "message": "MCP-клиент",
+    "description": "Подпись клиента API, если имя и версия клиента неизвестны."
+  },
+  "integrations.requests": {
+    "message": "MCP-запросов: {mcp} · REST-запросов: {rest}",
+    "description": "Сводка числа запросов к API. {mcp} и {rest} — уже отформатированные числа запросов."
+  },
+  "integrations.apiStarted": {
+    "message": "API запущен",
+    "description": "Уведомление после включения локального API."
+  },
+  "integrations.apiStopped": {
+    "message": "API выключен",
+    "description": "Уведомление после выключения локального API."
+  },
+  "integrations.changeFailed": {
+    "message": "Не удалось изменить настройку",
+    "description": "Уведомление об ошибке изменения настройки API, если сервер не вернул сообщение."
+  },
+  "integrations.portInvalid": {
+    "message": "Порт должен быть от 1024 до 65535",
+    "description": "Ошибка локальной валидации порта API."
+  },
+  "integrations.portSaved": {
+    "message": "Порт сохранён",
+    "description": "Уведомление после сохранения порта API."
+  },
+  "integrations.portSaveFailed": {
+    "message": "Не удалось сохранить порт",
+    "description": "Уведомление об ошибке сохранения порта API, если сервер не вернул сообщение."
+  },
+  "integrations.tokenCopied": {
+    "message": "Токен скопирован",
+    "description": "Уведомление после копирования токена доступа."
+  },
+  "integrations.tokenConfirm": {
+    "message": "Создать новый токен? Старый токен перестанет работать.",
+    "description": "Системное подтверждение пересоздания токена доступа."
+  },
+  "integrations.tokenCreated": {
+    "message": "Новый токен создан",
+    "description": "Уведомление после создания нового токена доступа."
+  },
+  "integrations.tokenCreateFailed": {
+    "message": "Не удалось создать токен",
+    "description": "Уведомление об ошибке создания токена доступа, если сервер не вернул сообщение."
+  },
+  "integrations.configCopied": {
+    "message": "Конфигурация скопирована",
+    "description": "Уведомление после копирования конфигурации MCP."
+  },
+  "integrations.copied": {
+    "message": "Скопировано",
+    "description": "Уведомление после успешного копирования текста в буфер обмена."
+  },
+
+  "shell.title": {
+    "message": "Оболочка по умолчанию",
+    "description": "Заголовок блока выбора оболочки по умолчанию для скриптов."
+  },
+  "shell.hint": {
+    "message": "Используется для скриптов, у которых не выбрана собственная оболочка. «Авто» означает cmd на Windows и sh на Unix.",
+    "description": "Подсказка в блоке выбора оболочки по умолчанию."
+  },
+  "shell.loadFailed": {
+    "message": "Не удалось загрузить настройки оболочки",
+    "description": "Сообщение об ошибке загрузки настроек оболочки, если сервер не вернул сообщение."
+  },
+  "shell.auto": {
+    "message": "Авто",
+    "description": "Вариант выбора оболочки: автоматически по системе."
+  },
+  "shell.autoWithDefault": {
+    "message": "Авто ({name})",
+    "description": "Вариант выбора оболочки «Авто» с названием оболочки по умолчанию. {name} — название оболочки."
+  },
+  "shell.optionNotFound": {
+    "message": "{name} — не найдена",
+    "description": "Пункт списка оболочек, если оболочка не найдена на компьютере. {name} — название оболочки."
+  },
+  "shell.notFoundBadge": {
+    "message": "не найдена",
+    "description": "Бейдж отсутствующей в системе оболочки в списке."
+  },
+  "shell.notFoundPath": {
+    "message": "Не обнаружена в системе",
+    "description": "Заглушка вместо пути к исполняемому файлу оболочки, если он не найден."
+  },
+  "shell.label": {
+    "message": "Оболочка",
+    "description": "Подпись выпадающего списка выбора оболочки."
+  },
+  "shell.selectHint": {
+    "message": "Изменение сохраняется сразу. У каждого скрипта можно выбрать свою оболочку.",
+    "description": "Подсказка под списком выбора оболочки."
+  },
+  "shell.missing": {
+    "message": "Выбранная оболочка не найдена на компьютере. Выберите другую.",
+    "description": "Предупреждение, если сохранённая оболочка не найдена в системе."
+  },
+  "shell.refresh": {
+    "message": "Обновить список",
+    "description": "Кнопка повторного поиска установленных оболочек."
+  },
+  "shell.saved": {
+    "message": "Оболочка сохранена",
+    "description": "Уведомление после сохранения выбора оболочки."
+  },
+  "shell.saveFailed": {
+    "message": "Не удалось сохранить оболочку",
+    "description": "Уведомление об ошибке сохранения оболочки, если сервер не вернул сообщение."
+  },
+
+  "placeholder.title": {
+    "message": "В разработке",
+    "description": "Заголовок заглушки для ещё не готового раздела настроек."
+  },
+  "placeholder.text": {
+    "message": "Этот раздел скоро появится. Мы уже работаем над ним.",
+    "description": "Текст заглушки для ещё не готового раздела настроек."
+  }
+}

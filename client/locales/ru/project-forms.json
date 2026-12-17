@@ -1,0 +1,510 @@
+{
+  "note.createTitle": {
+    "message": "Новая заметка",
+    "description": "Заголовок модального окна создания заметки проекта."
+  },
+  "note.editTitle": {
+    "message": "Редактировать заметку",
+    "description": "Заголовок модального окна редактирования заметки проекта."
+  },
+  "note.heading": {
+    "message": "Заголовок",
+    "description": "Подпись поля заголовка заметки."
+  },
+  "note.headingPlaceholder": {
+    "message": "О чём заметка?",
+    "description": "Placeholder поля заголовка заметки."
+  },
+  "note.text": {
+    "message": "Текст",
+    "description": "Подпись визуального редактора текста заметки."
+  },
+  "note.textAria": {
+    "message": "Текст заметки",
+    "description": "aria-label редактора текста заметки."
+  },
+  "note.textPlaceholder": {
+    "message": "Текст заметки…",
+    "description": "Placeholder пустого редактора текста заметки (data-placeholder)."
+  },
+  "note.formatHint": {
+    "message": "Выделите текст и нажмите ПКМ для форматирования — оно применится сразу. Ctrl+K — вставить ссылку.",
+    "description": "Подсказка под редактором заметки о контекстном меню форматирования и горячей клавише ссылки."
+  },
+  "note.tags": {
+    "message": "Теги",
+    "description": "Подпись поля тегов заметки."
+  },
+  "note.tagsPlaceholder": {
+    "message": "Введите тег и Enter",
+    "description": "Placeholder поля добавления тега заметки."
+  },
+  "note.removeTag": {
+    "message": "Убрать",
+    "description": "Подсказка (title) кнопки удаления тега из заметки."
+  },
+  "format.bold": {
+    "message": "Жирный",
+    "description": "Пункт меню форматирования выделенного текста заметки."
+  },
+  "format.italic": {
+    "message": "Курсив",
+    "description": "Пункт меню форматирования выделенного текста заметки."
+  },
+  "format.code": {
+    "message": "Код",
+    "description": "Пункт меню форматирования выделенного текста заметки в виде кода."
+  },
+  "format.strike": {
+    "message": "Зачёркнутый",
+    "description": "Пункт меню форматирования выделенного текста заметки."
+  },
+  "format.link": {
+    "message": "Ссылка",
+    "description": "Пункт меню форматирования: сделать выделенный текст ссылкой."
+  },
+  "format.heading": {
+    "message": "Заголовок",
+    "description": "Пункт меню форматирования: сделать абзац заголовком заметки."
+  },
+  "format.removeHint": {
+    "message": "Повторное нажатие снимет форматирование",
+    "description": "Подсказка (title) активного пункта меню форматирования заметки."
+  },
+  "link.edit": {
+    "message": "Изменить ссылку",
+    "description": "Заголовок мини-панели редактирования существующей ссылки в заметке."
+  },
+  "link.title": {
+    "message": "Ссылка",
+    "description": "Заголовок мини-панели вставки новой ссылки в заметку."
+  },
+  "link.textPlaceholder": {
+    "message": "Текст ссылки (необязательно)",
+    "description": "Placeholder поля видимого текста ссылки в заметке."
+  },
+  "link.remove": {
+    "message": "Убрать ссылку",
+    "description": "Кнопка удаления ссылки с сохранением её текста в заметке."
+  },
+  "link.insert": {
+    "message": "Вставить",
+    "description": "Кнопка вставки новой ссылки в заметку."
+  },
+  "link.invalid": {
+    "message": "Введите корректную ссылку (http://, https:// или mailto:)",
+    "description": "Ошибка локальной валидации адреса ссылки в заметке."
+  },
+  "actions.save": {
+    "message": "Сохранить",
+    "description": "Кнопка сохранения изменений в формах заметки, задачи, вехи, версии, комментария и папки."
+  },
+  "actions.add": {
+    "message": "Добавить",
+    "description": "Кнопка добавления новой записи в формах заметки, задачи, подзадачи, вехи, версии и комментария."
+  },
+  "note.validation.empty": {
+    "message": "Заполните заголовок или текст",
+    "description": "Ошибка локальной валидации заметки: не заполнены ни заголовок, ни текст."
+  },
+  "note.validation.tooLong": {
+    "message": "Текст заметки слишком длинный (максимум 5000 символов)",
+    "description": "Ошибка локальной валидации: текст заметки превышает 5000 символов."
+  },
+  "note.toast.updated": {
+    "message": "Заметка обновлена",
+    "description": "Toast успешного сохранения изменённой заметки."
+  },
+  "note.toast.added": {
+    "message": "Заметка добавлена",
+    "description": "Toast успешного создания заметки."
+  },
+  "task.createTitle": {
+    "message": "Новая задача",
+    "description": "Заголовок модального окна создания задачи проекта."
+  },
+  "task.editTitle": {
+    "message": "Редактировать задачу",
+    "description": "Заголовок модального окна редактирования задачи проекта."
+  },
+  "task.text": {
+    "message": "Задача",
+    "description": "Подпись поля текста задачи."
+  },
+  "task.textPlaceholder": {
+    "message": "Что нужно сделать?",
+    "description": "Placeholder поля текста задачи."
+  },
+  "task.folder": {
+    "message": "Папка",
+    "description": "Подпись выбора папки (категории) задачи внутри проекта."
+  },
+  "task.noFolder": {
+    "message": "Без папки",
+    "description": "Первый пункт селектора папки задачи: задача без категории."
+  },
+  "task.priority": {
+    "message": "Приоритет",
+    "description": "Подпись выбора приоритета задачи."
+  },
+  "task.validation.empty": {
+    "message": "Введите текст задачи",
+    "description": "Ошибка локальной валидации: пустой текст задачи."
+  },
+  "task.toast.updated": {
+    "message": "Задача обновлена",
+    "description": "Toast успешного сохранения изменённой задачи."
+  },
+  "task.toast.added": {
+    "message": "Задача добавлена",
+    "description": "Toast успешного создания задачи."
+  },
+  "category.createTitle": {
+    "message": "Новая папка",
+    "description": "Заголовок модального окна создания папки (категории) задач внутри проекта."
+  },
+  "category.editTitle": {
+    "message": "Редактировать папку",
+    "description": "Заголовок модального окна редактирования папки (категории) задач."
+  },
+  "category.name": {
+    "message": "Название папки",
+    "description": "Подпись поля названия папки задач."
+  },
+  "category.namePlaceholder": {
+    "message": "Например: Разработка",
+    "description": "Placeholder поля названия папки задач."
+  },
+  "category.validation.empty": {
+    "message": "Введите название папки",
+    "description": "Ошибка локальной валидации: пустое название папки задач."
+  },
+  "category.toast.created": {
+    "message": "Папка создана",
+    "description": "Toast успешного создания папки задач."
+  },
+  "category.toast.updated": {
+    "message": "Папка обновлена",
+    "description": "Toast успешного переименования папки задач."
+  },
+  "subtask.createTitle": {
+    "message": "Новая подзадача",
+    "description": "Заголовок модального окна создания подзадачи."
+  },
+  "subtask.editTitle": {
+    "message": "Редактировать подзадачу",
+    "description": "Заголовок модального окна редактирования подзадачи."
+  },
+  "subtask.label": {
+    "message": "Подзадача",
+    "description": "Подпись поля текста подзадачи."
+  },
+  "subtask.placeholder": {
+    "message": "Например: подготовить макет",
+    "description": "Placeholder поля текста подзадачи."
+  },
+  "subtask.validation.empty": {
+    "message": "Введите текст",
+    "description": "Ошибка локальной валидации: пустой текст подзадачи."
+  },
+  "subtask.toast.updated": {
+    "message": "Подзадача обновлена",
+    "description": "Toast успешного сохранения изменённой подзадачи."
+  },
+  "subtask.toast.added": {
+    "message": "Подзадача добавлена",
+    "description": "Toast успешного создания подзадачи."
+  },
+  "milestone.createTitle": {
+    "message": "Новая веха",
+    "description": "Заголовок модального окна создания вехи проекта."
+  },
+  "milestone.editTitle": {
+    "message": "Редактировать веху",
+    "description": "Заголовок модального окна редактирования вехи проекта."
+  },
+  "milestone.titleLabel": {
+    "message": "Название вехи",
+    "description": "Подпись поля названия вехи."
+  },
+  "milestone.titlePlaceholder": {
+    "message": "Например: MVP, Бета, Релиз",
+    "description": "Placeholder поля названия вехи."
+  },
+  "milestone.date": {
+    "message": "Дата",
+    "description": "Подпись поля даты вехи или события календаря."
+  },
+  "milestone.description": {
+    "message": "Описание",
+    "description": "Подпись поля описания вехи."
+  },
+  "milestone.descriptionPlaceholder": {
+    "message": "Детали вехи",
+    "description": "Placeholder поля описания вехи."
+  },
+  "milestone.validation.empty": {
+    "message": "Введите название",
+    "description": "Ошибка локальной валидации: пустое название вехи."
+  },
+  "milestone.toast.updated": {
+    "message": "Веха обновлена",
+    "description": "Toast успешного сохранения изменённой вехи."
+  },
+  "milestone.toast.added": {
+    "message": "Веха добавлена",
+    "description": "Toast успешного создания вехи."
+  },
+  "version.createTitle": {
+    "message": "Новая версия",
+    "description": "Заголовок модального окна создания версии проекта."
+  },
+  "version.editTitle": {
+    "message": "Редактировать версию",
+    "description": "Заголовок модального окна редактирования версии проекта."
+  },
+  "version.number": {
+    "message": "Номер версии",
+    "description": "Подпись поля номера версии проекта."
+  },
+  "version.type": {
+    "message": "Тип версии",
+    "description": "Подпись блока кнопок быстрого выбора типа версии."
+  },
+  "version.major": {
+    "message": "Major",
+    "description": "Кнопка быстрого заполнения мажорной версии. Название типа semver, в русском интерфейсе остаётся латиницей."
+  },
+  "version.minor": {
+    "message": "Minor",
+    "description": "Кнопка быстрого заполнения минорной версии. Название типа semver, в русском интерфейсе остаётся латиницей."
+  },
+  "version.patch": {
+    "message": "Patch",
+    "description": "Кнопка быстрого заполнения патч-версии. Название типа semver, в русском интерфейсе остаётся латиницей."
+  },
+  "version.description": {
+    "message": "Описание изменений",
+    "description": "Подпись поля описания изменений версии."
+  },
+  "version.descriptionPlaceholder": {
+    "message": "Что изменилось?",
+    "description": "Placeholder поля описания изменений версии."
+  },
+  "version.validation.format": {
+    "message": "Формат: 1.2.3",
+    "description": "Ошибка локальной валидации номера версии: нужен формат из трёх чисел через точку."
+  },
+  "version.toast.updated": {
+    "message": "Версия обновлена",
+    "description": "Toast успешного сохранения изменённой версии."
+  },
+  "version.toast.added": {
+    "message": "Версия добавлена",
+    "description": "Toast успешного создания версии."
+  },
+  "comment.createTitle": {
+    "message": "Новый комментарий",
+    "description": "Заголовок модального окна создания комментария к проекту."
+  },
+  "comment.editTitle": {
+    "message": "Редактировать комментарий",
+    "description": "Заголовок модального окна редактирования комментария к проекту."
+  },
+  "comment.author": {
+    "message": "Ваше имя",
+    "description": "Подпись поля имени автора комментария."
+  },
+  "comment.authorPlaceholder": {
+    "message": "Аноним",
+    "description": "Placeholder поля имени автора комментария."
+  },
+  "comment.anonymous": {
+    "message": "Аноним",
+    "description": "Имя автора комментария по умолчанию, если поле не заполнено."
+  },
+  "comment.text": {
+    "message": "Комментарий",
+    "description": "Подпись поля текста комментария."
+  },
+  "comment.textPlaceholder": {
+    "message": "Текст комментария...",
+    "description": "Placeholder поля текста комментария."
+  },
+  "comment.validation.empty": {
+    "message": "Введите текст",
+    "description": "Ошибка локальной валидации: пустой текст комментария."
+  },
+  "comment.toast.updated": {
+    "message": "Комментарий обновлён",
+    "description": "Toast успешного сохранения изменённого комментария."
+  },
+  "comment.toast.added": {
+    "message": "Комментарий добавлен",
+    "description": "Toast успешного создания комментария."
+  },
+  "event.title": {
+    "message": "Событие",
+    "description": "Заголовок модального окна создания события календаря."
+  },
+  "event.type": {
+    "message": "Тип события",
+    "description": "Подпись переключателя типа события календаря."
+  },
+  "event.typeMilestone": {
+    "message": "Веха",
+    "description": "Тип события календаря: добавить веху проекта."
+  },
+  "event.typeDeadline": {
+    "message": "Дедлайн",
+    "description": "Тип события календаря: перенести дедлайн проекта."
+  },
+  "event.project": {
+    "message": "Проект",
+    "description": "Подпись выбора проекта для события календаря."
+  },
+  "event.validation.noDate": {
+    "message": "Укажите дату",
+    "description": "Ошибка локальной валидации события календаря: не выбрана дата."
+  },
+  "event.toast.deadlineMoved": {
+    "message": "Дедлайн перенесён на {date}",
+    "description": "Toast переноса дедлайна проекта. {date} — уже отформатированная дата."
+  },
+  "folder.name": {
+    "message": "Название папки",
+    "description": "Подпись обязательного поля названия папки проектов."
+  },
+  "folder.namePlaceholder": {
+    "message": "Например, Работа",
+    "description": "Placeholder поля названия папки проектов."
+  },
+  "folder.createTitle": {
+    "message": "Новая папка",
+    "description": "Заголовок модального окна создания папки проектов."
+  },
+  "folder.editTitle": {
+    "message": "Изменить папку",
+    "description": "Заголовок модального окна редактирования папки проектов."
+  },
+  "folder.createSubtitle": {
+    "message": "Соберите проекты по направлениям",
+    "description": "Подзаголовок модального окна создания папки проектов."
+  },
+  "folder.deleteTitle": {
+    "message": "Удалить папку",
+    "description": "Заголовок подтверждения удаления папки проектов."
+  },
+  "folder.deleteBody": {
+    "message": "Удалить папку {name}?",
+    "description": "Текст подтверждения удаления папки проектов. {name} — название папки."
+  },
+  "folder.deleteHint": {
+    "message": "Проекты останутся на месте — удалится только папка.",
+    "description": "Пояснение в подтверждении удаления папки проектов."
+  },
+  "folder.deleteConfirm": {
+    "message": "Удалить папку",
+    "description": "Кнопка подтверждения удаления папки проектов."
+  },
+  "folder.validation.empty": {
+    "message": "Введите название папки",
+    "description": "Ошибка локальной валидации: пустое название папки проектов."
+  },
+  "folder.toast.created": {
+    "message": "Папка создана",
+    "description": "Toast успешного создания папки проектов."
+  },
+  "folder.toast.updated": {
+    "message": "Папка обновлена",
+    "description": "Toast успешного изменения папки проектов."
+  },
+  "folder.toast.deleted": {
+    "message": "Папка удалена",
+    "description": "Toast успешного удаления папки проектов."
+  },
+  "picker.projectTitle": {
+    "message": "Папки проекта",
+    "description": "Заголовок модального окна выбора папок для одного проекта."
+  },
+  "picker.projectSubtitle": {
+    "message": "Проект может находиться сразу в нескольких папках",
+    "description": "Подзаголовок окна выбора папок проекта."
+  },
+  "picker.projectHint": {
+    "message": "Отметьте папки, где должен быть проект",
+    "description": "Подсказка рядом с названием проекта в окне выбора папок."
+  },
+  "picker.projectSaved": {
+    "message": "Папки проекта обновлены",
+    "description": "Toast сохранения папок проекта."
+  },
+  "picker.searchPlaceholder": {
+    "message": "Поиск проекта...",
+    "description": "Placeholder поиска проекта в окне состава папки."
+  },
+  "picker.selectAll": {
+    "message": "Выбрать все",
+    "description": "Кнопка выделения всех видимых проектов в окне состава папки."
+  },
+  "picker.deselectAll": {
+    "message": "Снять выбор",
+    "description": "Кнопка снятия выделения со всех видимых проектов в окне состава папки."
+  },
+  "picker.noProjects": {
+    "message": "Нет доступных проектов.",
+    "description": "Пустое состояние окна состава папки: нет активных проектов."
+  },
+  "picker.projectsTitle": {
+    "message": "Проекты в папке",
+    "description": "Заголовок окна состава папки проектов."
+  },
+  "picker.saved": {
+    "message": "Папка обновлена",
+    "description": "Toast сохранения состава папки проектов."
+  },
+  "picker.noFolders": {
+    "message": "Папок пока нет.",
+    "description": "Пустое состояние списка папок в окнах выбора папок."
+  },
+  "picker.newFolder": {
+    "message": "Новая папка",
+    "description": "Кнопка создания новой папки прямо из окна выбора папок."
+  },
+  "picker.noChanges": {
+    "message": "Изменений нет",
+    "description": "Toast, если пользователь закрыл окно выбора папок без изменений."
+  },
+  "bulk.title": {
+    "message": "Добавить в папки",
+    "description": "Заголовок окна массового добавления проектов в папки."
+  },
+  "bulk.subtitle": {
+    "message": "Можно выбрать несколько папок",
+    "description": "Подзаголовок окна массового добавления проектов в папки."
+  },
+  "bulk.hint": {
+    "message": "Выбрано проектов: {count}. Отметьте папки, где они должны находиться.",
+    "description": "Пояснение в окне массового добавления проектов в папки. {count} — число выбранных проектов."
+  },
+  "bulk.movedOne": {
+    "message": "Проект перемещён в папки",
+    "description": "Toast после массового добавления одного проекта в папки."
+  },
+  "bulk.movedMany": {
+    "message": "Проекты перемещены в папки",
+    "description": "Toast после массового добавления нескольких проектов в папки."
+  },
+  "add.alreadyInFolder": {
+    "message": "Проекты уже в папке «{name}»",
+    "description": "Toast, если добавляемые проекты уже входят в папку. {name} — название папки."
+  },
+  "add.addedOne": {
+    "message": "Проект добавлен в папку «{name}»",
+    "description": "Toast добавления одного проекта в папку. {name} — название папки."
+  },
+  "add.addedMany": {
+    "message": "Проекты добавлены в папку «{name}»",
+    "description": "Toast добавления нескольких проектов в папку. {name} — название папки."
+  }
+}

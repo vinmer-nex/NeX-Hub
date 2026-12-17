@@ -1,0 +1,194 @@
+{
+  "head.backToProjects": {
+    "message": "Back to projects"
+  },
+  "head.allProjects": {
+    "message": "All projects"
+  },
+  "head.trashTitle": {
+    "message": "Trash"
+  },
+  "head.trashSubtitle": {
+    "message": "Deleted projects"
+  },
+  "head.archiveTitle": {
+    "message": "Archive"
+  },
+  "head.archiveSubtitle": {
+    "message": "Projects removed from work"
+  },
+  "folder.count": {
+    "message": "{count, plural, one {# project} other {# projects}} in folder"
+  },
+  "folder.addProjects": {
+    "message": "Add projects"
+  },
+  "folder.actionsTitle": {
+    "message": "Folder actions"
+  },
+  "folder.rename": {
+    "message": "Rename folder"
+  },
+  "folder.delete": {
+    "message": "Delete folder"
+  },
+  "search.placeholder": {
+    "message": "Search projects..."
+  },
+  "filters.favorite": {
+    "message": "Favorites"
+  },
+  "filters.clearStatus": {
+    "message": "Remove status filter"
+  },
+  "filters.clearPriority": {
+    "message": "Remove priority filter"
+  },
+  "count.all": {
+    "message": "{count, plural, one {# project} other {# projects}}"
+  },
+  "count.inFolder": {
+    "message": "{count, number} in folder"
+  },
+  "count.inArchive": {
+    "message": "{count, number} in archive"
+  },
+  "toolbar.saveTooltip": {
+    "message": "Left click — save | Right click — load"
+  },
+  "toolbar.lock": {
+    "message": "Lock app"
+  },
+  "tags.label": {
+    "message": "Tags:"
+  },
+  "tags.clear": {
+    "message": "Reset"
+  },
+  "selection.selected": {
+    "message": "selected"
+  },
+  "selection.selectAll": {
+    "message": "Select all"
+  },
+  "selection.deselectAll": {
+    "message": "Deselect all"
+  },
+  "selection.restore": {
+    "message": "Restore"
+  },
+  "selection.deleteForever": {
+    "message": "Delete forever"
+  },
+  "selection.unarchive": {
+    "message": "Restore from Archive"
+  },
+  "selection.toTrash": {
+    "message": "Move to Trash"
+  },
+  "selection.toFolder": {
+    "message": "Move to folder"
+  },
+  "selection.changeStatus": {
+    "message": "Change status…"
+  },
+  "selection.cancel": {
+    "message": "Cancel"
+  },
+  "empty.trash": {
+    "message": "Trash is empty"
+  },
+  "empty.notFound": {
+    "message": "No results"
+  },
+  "empty.archiveEmpty": {
+    "message": "Nothing in Archive yet"
+  },
+  "empty.folderEmpty": {
+    "message": "No projects in this folder yet"
+  },
+  "empty.resetFilters": {
+    "message": "Reset filters"
+  },
+  "empty.noProjects": {
+    "message": "No projects"
+  },
+  "empty.noProjectsHint": {
+    "message": "Create your first project or use a template"
+  },
+  "empty.createProject": {
+    "message": "Create project"
+  },
+  "toast.statusChanged": {
+    "message": "Status changed: {count, number}"
+  },
+  "toast.unarchived": {
+    "message": "Restored from Archive: {count, number}"
+  },
+  "toast.movedToTrash": {
+    "message": "Moved to Trash: {count, number}"
+  },
+  "toast.restored": {
+    "message": "Restored: {count, number}"
+  },
+  "toast.deleted": {
+    "message": "Deleted: {count, number}"
+  },
+  "toast.templateCreated": {
+    "message": "Project created from template"
+  },
+  "bulkTrash.prompt": {
+    "message": "Confirm moving projects to Trash."
+  },
+  "bulkTrash.title": {
+    "message": "Delete projects"
+  },
+  "bulkTrash.body": {
+    "message": "Move {count, plural, one {# project} other {# projects}} to Trash?"
+  },
+  "bulkTrash.confirm": {
+    "message": "Move to Trash"
+  },
+  "bulkDelete.prompt": {
+    "message": "Confirm permanently deleting projects."
+  },
+  "bulkDelete.title": {
+    "message": "Delete forever"
+  },
+  "bulkDelete.body": {
+    "message": "Delete {count, plural, one {# project} other {# projects}} forever?"
+  },
+  "bulkDelete.warning": {
+    "message": "This action can’t be undone."
+  },
+  "bulkDelete.confirm": {
+    "message": "Delete forever"
+  },
+  "card.pinned": {
+    "message": "Pinned"
+  },
+  "card.noDescription": {
+    "message": "No description"
+  },
+  "card.archiveDate": {
+    "message": "Archive date"
+  },
+  "card.created": {
+    "message": "Created: {date}"
+  },
+  "sort.newest": {
+    "message": "Newest"
+  },
+  "sort.oldest": {
+    "message": "Oldest"
+  },
+  "sort.name": {
+    "message": "By name"
+  },
+  "sort.deadline": {
+    "message": "By deadline"
+  },
+  "sort.default": {
+    "message": "Sort"
+  }
+}

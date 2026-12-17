@@ -4,6 +4,7 @@ const path = require('path');
 const { app, BrowserWindow, Notification, ipcMain } = require('electron');
 const db = require('./db');
 const settings = require('./app-settings');
+const backend = require('./lib/backend-i18n');
 
 const KEYS = {
   enabled: 'notifications_enabled',
@@ -80,8 +81,14 @@ function readHistory() {
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(function(item) { return item && typeof item === 'object' && item.id; })
+    const filtered = parsed.filter(function(item) {
+      return item && typeof item === 'object' && item.id;
+    });
+    const migrated = backend.migrateNotificationHistory(filtered);
+    if (JSON.stringify(migrated) !== JSON.stringify(filtered)) {
+      writeHistory(migrated);
+    }
+    return migrated
       .sort(function(a, b) { return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0); })
       .slice(0, HISTORY_LIMIT);
   } catch (e) {
@@ -153,17 +160,20 @@ function push(kind, data) {
   });
   if (hasRecentDuplicate(own, dedupeKey, input.dedupeWindowMs)) return null;
 
+  const descriptor = input.descriptor ? backend.normalizeNotificationDescriptor(input.descriptor) : null;
+  const rendered = descriptor ? backend.renderNotificationDescriptor(descriptor) : null;
   const item = {
     id: makeId(),
     type: kind,
-    title: cleanText(input.title || 'Уведомление', TITLE_LIMIT),
-    body: cleanText(input.body || '', BODY_LIMIT),
+    title: cleanText((rendered && rendered.title) || input.title || backend.t('events:fallback.title'), TITLE_LIMIT),
+    body: cleanText((rendered && rendered.body) || input.body || '', BODY_LIMIT),
     createdAt: Date.now(),
     read: false,
     userId: userId,
     action: input.action && typeof input.action === 'object' ? input.action : null,
     dedupeKey: dedupeKey || undefined
   };
+  if (descriptor) item.descriptor = descriptor;
 
   list.unshift(item);
   writeHistory(list);
@@ -185,9 +195,10 @@ function showDesktopNotification(item) {
   if (anyWindowFocused()) return;
 
   try {
+    const rendered = item.descriptor ? backend.renderNotificationDescriptor(item.descriptor) : null;
     const notification = new Notification({
-      title: item.title,
-      body: item.body || undefined,
+      title: (rendered && rendered.title) || item.title,
+      body: (rendered && rendered.body) || item.body || undefined,
       icon: path.join(__dirname, 'assets', 'icon.png'),
       silent: false
     });
@@ -238,17 +249,30 @@ function navigate(action) {
 
 /* ============================= События приложения ============================= */
 
+function safeDescriptor(type, params) {
+  try {
+    return backend.makeNotificationDescriptor(type, params);
+  } catch (e) {
+    return null;
+  }
+}
+
+function clampParam(value, max) {
+  return String(value == null ? '' : value).slice(0, max || 200);
+}
+
 function pushCapture(saved) {
   if (!saved) return null;
   const isTask = saved.kind === 'task';
-  const title = isTask ? 'Задача добавлена' : 'Заметка добавлена';
-  const parts = [];
-  if (saved.title) parts.push(saved.title);
-  if (saved.projectName) parts.push(saved.projectName);
+  const params = { kind: isTask ? 'task' : 'note' };
+  if (saved.title) params.title = clampParam(saved.title);
+  if (saved.projectName) params.projectName = clampParam(saved.projectName);
+  if (saved.projectId) params.projectId = String(saved.projectId);
+  if (saved.itemId) params.itemId = String(saved.itemId);
+  const descriptor = safeDescriptor('capture', params);
 
   return push('capture', {
-    title: title,
-    body: parts.join(' · '),
+    descriptor: descriptor,
     action: saved.projectId
       ? { view: 'detail', projectId: saved.projectId, tab: isTask ? 'checklist' : 'notes' }
       : null,
@@ -274,16 +298,22 @@ function handleScriptEvent(ev) {
   }
 
   const failed = ev.code != null ? Number(ev.code) !== 0 : true;
-  const scriptName = (info && info.script_name) || 'Скрипт';
-  const projectName = (info && info.project_name) || '';
-  const details = [];
-  if (projectName) details.push(projectName);
-  if (failed && ev.code != null) details.push('код ' + ev.code);
-  if (!failed && ev.durationMs) details.push(Math.max(1, Math.round(ev.durationMs / 1000)) + ' с');
+  const params = {
+    failed: failed,
+    projectId: String(projectId),
+    scriptId: String(scriptId)
+  };
+  if (info && info.script_name) params.scriptName = clampParam(info.script_name);
+  if (info && info.project_name) params.projectName = clampParam(info.project_name);
+  if (failed && ev.code != null && Number.isFinite(Number(ev.code))) params.exitCode = Number(ev.code);
+  if (!failed && ev.durationMs != null && Number.isFinite(Number(ev.durationMs))) {
+    params.durationMs = Math.max(0, Number(ev.durationMs));
+  }
+  if (ev.runId) params.runId = String(ev.runId);
+  const descriptor = safeDescriptor('script.exit', params);
 
   return push('script', {
-    title: failed ? 'Скрипт завершился с ошибкой' : 'Скрипт завершён',
-    body: [scriptName].concat(details).join(' · '),
+    descriptor: descriptor,
     action: {
       view: 'detail',
       projectId: projectId,
@@ -296,9 +326,11 @@ function handleScriptEvent(ev) {
 
 function pushUpdate(info) {
   const version = info && info.version ? String(info.version) : '';
+  const params = {};
+  if (version) params.version = version;
+  const descriptor = safeDescriptor('update.available', params);
   return push('update', {
-    title: 'Доступно обновление NeX Hub',
-    body: version ? 'Версия ' + version + ' уже готова к установке.' : 'Новая версия уже доступна.',
+    descriptor: descriptor,
     action: { view: 'settings', tab: 'about' },
     dedupeKey: 'update:' + (version || 'latest'),
     dedupeWindowMs: 7 * DAY_MS
@@ -310,13 +342,6 @@ function pushUpdate(info) {
 function dayKey(date) {
   const d = date || new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-
-function deadlineLabel(value, diffDays) {
-  if (diffDays < 0) return 'Просрочен дедлайн';
-  if (diffDays === 0) return 'Дедлайн сегодня';
-  if (diffDays === 1) return 'Дедлайн завтра';
-  return 'Скоро дедлайн';
 }
 
 function parseDeadline(value) {
@@ -355,9 +380,15 @@ function checkDeadlines() {
     if (!due) return;
     const dueDay = new Date(due.getFullYear(), due.getMonth(), due.getDate());
     const diffDays = Math.round((dueDay.getTime() - today.getTime()) / DAY_MS);
+    const descriptorParams = {
+      projectId: String(row.id),
+      dueDate: dayKey(dueDay),
+      diffDays: diffDays
+    };
+    if (row.name) descriptorParams.projectName = clampParam(row.name);
+    const descriptor = safeDescriptor('deadline', descriptorParams);
     push('deadline', {
-      title: deadlineLabel(row.deadline, diffDays),
-      body: row.name + ' · ' + due.toLocaleDateString('ru', { day: 'numeric', month: 'long' }),
+      descriptor: descriptor,
       action: { view: 'detail', projectId: row.id, tab: 'notes' },
       dedupeKey: 'deadline:' + row.id + ':' + key,
       dedupeWindowMs: 20 * 60 * 60 * 1000

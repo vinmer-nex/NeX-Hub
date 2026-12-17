@@ -1,18 +1,23 @@
 import store from '../store.js';
 import api from '../api.js';
 import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
+import { t, format } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
-const MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-const MNS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-const DW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-const DWF = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
+function escapeAttr(value) {
+  return escapeHTML(value).replace(/"/g, '&quot;');
+}
 
 const TYPES = {
-  deadline: { label: 'Дедлайн', icon: 'clock', solid: true },
-  start: { label: 'Старт', icon: 'activity' },
-  milestone: { label: 'Веха', icon: 'flag' }
+  deadline: { labelKey: 'calendar:types.deadline', icon: 'clock', solid: true },
+  start: { labelKey: 'calendar:types.start', icon: 'activity' },
+  milestone: { labelKey: 'calendar:types.milestone', icon: 'flag' }
 };
+
+function typeLabel(type) {
+  const def = TYPES[type];
+  return def ? t(def.labelKey) : '';
+}
 
 let cursor = new Date();
 let view = 'month';
@@ -34,27 +39,110 @@ function parseYmd(s) {
   return isNaN(d.getTime()) ? null : d;
 }
 function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
-function firstDow(y, m) { return (new Date(y, m, 1).getDay() + 6) % 7; }
-function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  const day = t.getUTCDay() || 7;
-  t.setUTCDate(t.getUTCDate() + 4 - day);
-  const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  return Math.ceil(((t - y0) / 86400000 + 1) / 7);
+
+function weekRules() {
+  let info = format.weekInfo;
+  if (!info && typeof format.getWeekInfo === 'function') {
+    try { info = format.getWeekInfo(); } catch (error) { info = null; }
+  }
+  const firstDay = info && Number.isInteger(info.firstDay) ? info.firstDay : format.firstDayOfWeek;
+  const weekend = info && Array.isArray(info.weekend) ? info.weekend.slice() : [6, 7];
+  const minimalDays = info && Number.isInteger(info.minimalDays) ? info.minimalDays : 4;
+  return { firstDay: firstDay, weekend: weekend, minimalDays: minimalDays };
 }
+function isoDayOfWeek(d) {
+  const day = d.getDay();
+  return day === 0 ? 7 : day;
+}
+function firstJsDay(firstDayIso) {
+  return firstDayIso === 7 ? 0 : firstDayIso;
+}
+function firstDow(y, m, rules) {
+  const first = new Date(y, m, 1).getDay();
+  return (first - firstJsDay(rules.firstDay) + 7) % 7;
+}
+function startOfWeek(date, rules) {
+  const offset = (date.getDay() - firstJsDay(rules.firstDay) + 7) % 7;
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  start.setDate(start.getDate() - offset);
+  return start;
+}
+function isWeekend(date, rules) {
+  return rules.weekend.indexOf(isoDayOfWeek(date)) !== -1;
+}
+function isWeekendJsDay(jsDay, rules) {
+  return rules.weekend.indexOf(jsDay === 0 ? 7 : jsDay) !== -1;
+}
+function weekStartForYear(year, rules) {
+  const jan1 = new Date(year, 0, 1);
+  const start = startOfWeek(jan1, rules);
+  const daysInYear = 7 - Math.round((jan1.getTime() - start.getTime()) / 86400000);
+  if (daysInYear >= rules.minimalDays) return start;
+  return new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+}
+function weekNumber(d, rules) {
+  const start = startOfWeek(d, rules);
+  let year = d.getFullYear();
+  let yearStart = weekStartForYear(year, rules);
+  if (start.getTime() < yearStart.getTime()) {
+    year -= 1;
+    yearStart = weekStartForYear(year, rules);
+  } else {
+    const nextStart = weekStartForYear(year + 1, rules);
+    if (start.getTime() >= nextStart.getTime()) {
+      year += 1;
+      yearStart = nextStart;
+    }
+  }
+  return Math.round((start.getTime() - yearStart.getTime()) / (7 * 86400000)) + 1;
+}
+
+const intlFormatters = new Map();
+function getIntlDateTimeFormat(options) {
+  const locale = format.locale;
+  const key = locale + '|' + JSON.stringify(options);
+  if (intlFormatters.has(key)) return intlFormatters.get(key);
+  let formatter = null;
+  try {
+    formatter = new Intl.DateTimeFormat(locale, options);
+  } catch (error) {
+    formatter = null;
+  }
+  intlFormatters.set(key, formatter);
+  return formatter;
+}
+function formatIntlDate(date, options) {
+  const formatter = getIntlDateTimeFormat(options);
+  if (formatter) {
+    try { return formatter.format(date); } catch (error) { /* fall through */ }
+  }
+  return format.formatDateOnly(date, Object.assign({}, options, { fallback: '' }));
+}
+function monthLong(date) { return formatIntlDate(date, { month: 'long' }); }
+function monthShort(date) { return formatIntlDate(date, { month: 'short' }); }
+function weekdayShort(date) { return formatIntlDate(date, { weekday: 'short' }); }
+function weekdayLong(date) { return formatIntlDate(date, { weekday: 'long' }); }
+function dayMonthLong(date) { return formatIntlDate(date, { day: 'numeric', month: 'long' }); }
+function dayMonthShort(date) { return formatIntlDate(date, { day: 'numeric', month: 'short' }); }
+function num(value) {
+  return format.formatNumber(value, { fallback: String(value) });
+}
+function yearNum(value) {
+  return format.formatNumber(value, { useGrouping: false, fallback: String(value) });
+}
+
 function todayKey() { return ymd(new Date()); }
 function diffDays(a, b) {
   return Math.round((parseYmd(a) - parseYmd(b)) / 86400000);
 }
 function humanDate(s) {
   const d = parseYmd(s);
-  return d ? (d.getDate() + ' ' + MNS[d.getMonth()] + ' ' + d.getFullYear()) : s;
-}
-function plural(n, one, few, many) {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
+  return d ? format.formatDateOnly(d, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    fallback: String(s)
+  }) : s;
 }
 
 function collectEvents() {
@@ -67,12 +155,12 @@ function collectEvents() {
     }
     if (p.start_date) {
       list.push({ key: 's:' + p.id, type: 'start', projectId: p.id, projectName: p.name,
-        title: 'Старт: ' + p.name, date: String(p.start_date).slice(0, 10), color, status: p.status });
+        title: t('calendar:event.startTitle', { projectName: p.name }), date: String(p.start_date).slice(0, 10), color, status: p.status });
     }
     (p.milestones || []).forEach(m => {
       if (!m.date) return;
       list.push({ key: 'm:' + m.id, type: 'milestone', projectId: p.id, milestoneId: m.id,
-        projectName: p.name, title: m.title || 'Веха', date: String(m.date).slice(0, 10),
+        projectName: p.name, title: m.title || t('calendar:types.milestone'), date: String(m.date).slice(0, 10),
         color, status: p.status });
     });
   });
@@ -97,7 +185,7 @@ function groupByDate(list) {
   list.forEach(e => { (m[e.date] = m[e.date] || []).push(e); });
   Object.keys(m).forEach(k => m[k].sort((a, b) => {
     const sa = TYPES[a.type].solid ? 0 : 1, sb = TYPES[b.type].solid ? 0 : 1;
-    return sa - sb || a.title.localeCompare(b.title);
+    return sa - sb || format.compare(a.title, b.title);
   }));
   return m;
 }
@@ -107,47 +195,66 @@ function evHTML(e, compact) {
   const ovd = isOverdue(e);
   const cls = 'cal-ev' + (solid ? ' solid' : '') + (ovd ? ' overdue' : '');
   const icon = compact ? '' : svgIcon(TYPES[e.type].icon, 'xs');
-  return '<div class="' + cls + '" style="--cal:' + e.color + '" draggable="true"' +
-    ' title="' + escapeHTML(e.title + ' · ' + e.projectName) + '"' +
-    ' data-key="' + e.key + '" data-project="' + e.projectId + '">' +
+  return '<div class="' + cls + '" style="--cal:' + escapeAttr(e.color) + '" draggable="true"' +
+    ' title="' + escapeAttr(e.title + ' · ' + e.projectName) + '"' +
+    ' data-key="' + escapeAttr(e.key) + '" data-project="' + escapeAttr(String(e.projectId)) + '">' +
     icon + '<span>' + escapeHTML(e.title) + '</span></div>';
 }
 
 function emptyBox(text) {
   return '<div class="cal-panel cal-empty">' + svgIcon('calendar', 'xl') +
     '<div class="cal-empty-title">' + escapeHTML(text) + '</div>' +
-    '<div class="cal-empty-sub">Добавьте дедлайны и вехи в проектах — они появятся здесь.</div></div>';
+    '<div class="cal-empty-sub">' + escapeHTML(t('calendar:empty.subtitle')) + '</div></div>';
+}
+
+function countdownText(cd) {
+  if (cd === 0) return t('calendar:countdown.today');
+  if (cd > 0) return t('calendar:countdown.inDays', { days: cd });
+  return t('calendar:countdown.daysShort', {
+    days: format.formatNumber(cd, { fallback: String(cd) })
+  });
 }
 
 function countdownBadge(cd) {
   const cls = cd === 0 ? ' cal-cd-over' : (cd <= 3 ? ' cal-cd-soon' : '');
-  const txt = cd === 0 ? 'сегодня' : (cd > 0 ? 'через ' + cd + ' ' + plural(cd, 'день', 'дня', 'дней') : cd + ' дн.');
-  return '<span class="cal-cd' + cls + '">' + txt + '</span>';
+  const txt = countdownText(cd);
+  return '<span class="cal-cd' + cls + '">' + escapeHTML(txt) + '</span>';
 }
 
 function renderMonth() {
+  const rules = weekRules();
   const y = cursor.getFullYear(), m = cursor.getMonth();
-  const rows = Math.ceil((firstDow(y, m) + daysInMonth(y, m)) / 7);
-  let day = 1 - firstDow(y, m);
+  const offset = firstDow(y, m, rules);
+  const rows = Math.ceil((offset + daysInMonth(y, m)) / 7);
+  let day = 1 - offset;
   let h = '<div class="cal-grid">';
   h += '<div class="cal-wk"></div>';
-  DW.forEach((d, i) => { h += '<div class="cal-dow' + (i > 4 ? ' we' : '') + '">' + d + '</div>'; });
+  const firstJs = firstJsDay(rules.firstDay);
+  for (let i = 0; i < 7; i++) {
+    const jsDay = (firstJs + i) % 7;
+    const ref = new Date(2024, 0, 7 + jsDay);
+    h += '<div class="cal-dow' + (isWeekendJsDay(jsDay, rules) ? ' we' : '') + '">' + escapeHTML(weekdayShort(ref)) + '</div>';
+  }
   for (let r = 0; r < rows; r++) {
-    h += '<div class="cal-wk">' + isoWeek(new Date(y, m, day)) + '</div>';
+    const weekDate = new Date(y, m, day);
+    h += '<div class="cal-wk">' + escapeHTML(num(weekNumber(weekDate, rules))) + '</div>';
     for (let i = 0; i < 7; i++, day++) {
       const d = new Date(y, m, day);
       const key = ymd(d);
       const mute = d.getMonth() !== m;
       const isToday = key === todayKey();
-      const we = i > 4;
+      const we = isWeekend(d, rules);
       const list = mute ? [] : (byDate[key] || []);
       const ovd = list.some(isOverdue);
       h += '<div class="cal-day' + (mute ? ' mute' : '') + (we ? ' we' : '') + (isToday ? ' today' : '') + '" data-day="' + key + '">';
-      if (ovd) h += '<span class="cal-ovd-dot" title="Есть просроченный дедлайн"></span>';
-      h += '<button class="cal-day-add" data-add-day="' + key + '" title="Добавить событие" aria-label="Добавить событие">' + svgIcon('plus', 'xs') + '</button>';
-      h += '<div class="cal-day-num">' + d.getDate() + '</div>';
+      if (ovd) h += '<span class="cal-ovd-dot" title="' + escapeAttr(t('calendar:month.overdueDot')) + '"></span>';
+      const addLabel = escapeAttr(t('calendar:actions.addEvent'));
+      h += '<button class="cal-day-add" data-add-day="' + key + '" title="' + addLabel + '" aria-label="' + addLabel + '">' + svgIcon('plus', 'xs') + '</button>';
+      h += '<div class="cal-day-num">' + escapeHTML(num(d.getDate())) + '</div>';
       list.slice(0, 3).forEach(e => { h += evHTML(e, true); });
-      if (list.length > 3) h += '<div class="cal-ev-more" data-more="' + key + '">+' + (list.length - 3) + ' ещё</div>';
+      if (list.length > 3) {
+        h += '<div class="cal-ev-more" data-more="' + key + '">' + escapeHTML(t('calendar:month.more', { count: list.length - 3 })) + '</div>';
+      }
       h += '</div>';
     }
   }
@@ -155,18 +262,18 @@ function renderMonth() {
 }
 
 function renderWeek() {
-  const off = (cursor.getDay() + 6) % 7;
-  const start = new Date(cursor);
-  start.setDate(cursor.getDate() - off);
+  const rules = weekRules();
+  const start = startOfWeek(cursor, rules);
   let h = '<div class="cal-grid cal-week">';
   for (let i = 0; i < 7; i++) {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const key = ymd(d);
     const list = byDate[key] || [];
-    h += '<div class="cal-day' + (i > 4 ? ' we' : '') + (key === todayKey() ? ' today' : '') + '" data-day="' + key + '">';
-    h += '<button class="cal-day-add" data-add-day="' + key + '" title="Добавить событие" aria-label="Добавить событие">' + svgIcon('plus', 'xs') + '</button>';
-    h += '<div class="cal-dow' + (i > 4 ? ' we' : '') + '">' + DW[i] + ' · ' + d.getDate() + ' ' + MNS[d.getMonth()] + '</div>';
+    const we = isWeekend(d, rules);
+    h += '<div class="cal-day' + (we ? ' we' : '') + (key === todayKey() ? ' today' : '') + '" data-day="' + key + '">';
+    const addLabel = escapeAttr(t('calendar:actions.addEvent'));
+    h += '<button class="cal-day-add" data-add-day="' + key + '" title="' + addLabel + '" aria-label="' + addLabel + '">' + svgIcon('plus', 'xs') + '</button>';
+    h += '<div class="cal-dow' + (we ? ' we' : '') + '">' + escapeHTML(weekdayShort(d) + ' · ' + num(d.getDate()) + ' ' + monthShort(d)) + '</div>';
     if (!list.length) h += '<div class="cal-week-empty">—</div>';
     list.forEach(e => { h += evHTML(e, false); });
     h += '</div>';
@@ -176,18 +283,18 @@ function renderWeek() {
 
 function renderAgenda() {
   const keys = Object.keys(byDate).filter(k => k >= todayKey()).sort();
-  if (!keys.length) return emptyBox('Нет предстоящих событий');
+  if (!keys.length) return emptyBox(t('calendar:empty.upcoming'));
   let h = '<div class="cal-panel cal-agenda">';
   keys.forEach(k => {
     const d = parseYmd(k);
     const cd = diffDays(k, todayKey());
     h += '<div class="cal-ag-day"><div class="cal-ag-left">' +
-      '<div class="cal-ag-date">' + d.getDate() + ' ' + MNS[d.getMonth()] + '</div>' +
-      '<div class="cal-ag-dow">' + DWF[(d.getDay() + 6) % 7] + '</div></div>' +
+      '<div class="cal-ag-date">' + escapeHTML(num(d.getDate()) + ' ' + monthShort(d)) + '</div>' +
+      '<div class="cal-ag-dow">' + escapeHTML(weekdayLong(d)) + '</div></div>' +
       '<div class="cal-ag-items">';
     byDate[k].forEach(e => {
-      h += '<div class="cal-ag-item" data-project="' + e.projectId + '">' +
-        '<span class="cal-dot" style="background:' + e.color + '"></span>' +
+      h += '<div class="cal-ag-item" data-project="' + escapeAttr(String(e.projectId)) + '">' +
+        '<span class="cal-dot" style="background:' + escapeAttr(e.color) + '"></span>' +
         '<span class="cal-ag-ic">' + svgIcon(TYPES[e.type].icon, 'sm') + '</span>' +
         '<span class="cal-ag-title">' + escapeHTML(e.title) + '</span>' +
         (e.title !== e.projectName ? '<span class="cal-ag-proj">' + escapeHTML(e.projectName) + '</span>' : '') +
@@ -199,7 +306,7 @@ function renderAgenda() {
 }
 
 function renderTimeline() {
-  if (!eventsCache.length) return emptyBox('Нет событий');
+  if (!eventsCache.length) return emptyBox(t('calendar:empty.events'));
   const times = eventsCache.map(e => parseYmd(e.date).getTime());
   const min = new Date(Math.min.apply(null, times));
   min.setDate(1);
@@ -218,9 +325,14 @@ function renderTimeline() {
   const tk = todayKey();
   const showToday = pos(tk) >= 0 && pos(tk) <= 100;
 
+  const yearShort = value => format.formatNumber(value % 100, {
+    minimumIntegerDigits: 2,
+    useGrouping: false,
+    fallback: String(value).slice(-2)
+  });
   let h = '<div class="cal-panel cal-tl">';
-  h += '<div class="cal-tl-head"><div class="cal-tl-namecol">Проект</div><div class="cal-tl-months">' +
-    months.map(mo => '<div class="cal-tl-mo">' + MN[mo.getMonth()] + ' ' + String(mo.getFullYear()).slice(2) + '</div>').join('') +
+  h += '<div class="cal-tl-head"><div class="cal-tl-namecol">' + escapeHTML(t('calendar:timeline.project')) + '</div><div class="cal-tl-months">' +
+    months.map(mo => '<div class="cal-tl-mo">' + escapeHTML(monthLong(mo) + ' ' + yearShort(mo.getFullYear())) + '</div>').join('') +
     '</div></div>';
   h += '<div class="cal-tl-body">';
   if (showToday) h += '<div class="cal-tl-today" style="left:calc(190px + (100% - 190px) * ' + (pos(tk) / 100) + ')"></div>';
@@ -231,9 +343,9 @@ function renderTimeline() {
     const right = pos(ymd(new Date(Math.max.apply(null, pts))));
     const width = Math.max(3, right - left);
     h += '<div class="cal-tl-row">' +
-      '<div class="cal-tl-name"><span class="cal-dot" style="background:' + p.color + '"></span>' + escapeHTML(p.name) + '</div>' +
+      '<div class="cal-tl-name"><span class="cal-dot" style="background:' + escapeAttr(p.color) + '"></span>' + escapeHTML(p.name) + '</div>' +
       '<div class="cal-tl-track"><div class="cal-tl-grid">' + months.map(() => '<div></div>').join('') + '</div>' +
-      '<div class="cal-tl-bar" style="left:' + left + '%;width:' + width + '%;background:' + p.color + '">' + pe.length + '</div></div></div>';
+      '<div class="cal-tl-bar" style="left:' + left + '%;width:' + width + '%;background:' + escapeAttr(p.color) + '">' + escapeHTML(num(pe.length)) + '</div></div></div>';
   });
   return h + '</div></div>';
 }
@@ -259,30 +371,34 @@ function renderStats() {
     '<div class="cal-stat-body"><div class="cal-stat-v"' + (color ? ' style="color:' + color + '"' : '') + '>' + value + '</div>' +
     '<div class="cal-stat-l">' + label + '</div></div></div>';
 
+  const nearestValue = cd === null ? '—' : countdownText(cd);
+  const nearestLabel = nextDl
+    ? escapeHTML(t('calendar:stats.until', { title: nextDl.title.slice(0, 24) }))
+    : escapeHTML(t('calendar:stats.nearestDeadline'));
+
   return '<div class="cal-stats" id="calStats">' +
-    card('calendar', 'accent', inMonth, 'событий в месяце') +
-    card('clock', 'red', overdue, 'просрочено', overdue ? 'var(--red)' : '') +
-    card('flag', 'green', todayN, 'сегодня', todayN ? 'var(--green)' : '') +
-    card('tag', 'orange', cd === null ? '—' : (cd === 0 ? 'сегодня' : 'через ' + cd + ' ' + plural(cd, 'день', 'дня', 'дней')),
-      nextDl ? 'до ' + escapeHTML(nextDl.title.slice(0, 24)) : 'ближайший дедлайн') +
+    card('calendar', 'accent', escapeHTML(num(inMonth)), escapeHTML(t('calendar:stats.inMonth'))) +
+    card('clock', 'red', escapeHTML(num(overdue)), escapeHTML(t('calendar:stats.overdue')), overdue ? 'var(--red)' : '') +
+    card('flag', 'green', escapeHTML(num(todayN)), escapeHTML(t('calendar:countdown.today')), todayN ? 'var(--green)' : '') +
+    card('tag', 'orange', escapeHTML(nearestValue), nearestLabel) +
     '</div>';
 }
 
 function renderUpcoming() {
   const up = eventsCache.filter(e => e.date >= todayKey()).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7);
-  let h = '<div class="cal-side-h"><span class="cal-side-title">Ближайшие события</span>' +
-    '<span class="cal-side-count">' + up.length + '</span></div>';
-  if (!up.length) return h + '<div class="cal-side-empty">Нет предстоящих событий</div>';
+  let h = '<div class="cal-side-h"><span class="cal-side-title">' + escapeHTML(t('calendar:sidebar.upcomingTitle')) + '</span>' +
+    '<span class="cal-side-count">' + escapeHTML(num(up.length)) + '</span></div>';
+  if (!up.length) return h + '<div class="cal-side-empty">' + escapeHTML(t('calendar:empty.upcoming')) + '</div>';
   h += up.map(e => {
     const d = parseYmd(e.date);
     const cd = diffDays(e.date, todayKey());
-    return '<button class="cal-up" data-project="' + e.projectId + '" data-day="' + e.date + '">' +
-      '<span class="cal-up-date"><span class="cal-up-dow">' + DW[(d.getDay() + 6) % 7] + '</span>' +
-      '<span class="cal-up-day">' + d.getDate() + '</span></span>' +
+    const metaLabel = e.title !== e.projectName ? escapeHTML(e.projectName) : escapeHTML(typeLabel(e.type));
+    return '<button class="cal-up" data-project="' + escapeAttr(String(e.projectId)) + '" data-day="' + escapeAttr(e.date) + '">' +
+      '<span class="cal-up-date"><span class="cal-up-dow">' + escapeHTML(weekdayShort(d)) + '</span>' +
+      '<span class="cal-up-day">' + escapeHTML(num(d.getDate())) + '</span></span>' +
       '<span class="cal-up-body"><span class="cal-up-title">' + escapeHTML(e.title) + '</span>' +
-      '<span class="cal-up-meta"><span class="cal-dot" style="background:' + e.color + '"></span>' +
-      (e.title !== e.projectName ? escapeHTML(e.projectName) : TYPES[e.type].label) +
-      countdownBadge(cd) + '</span></span></button>';
+      '<span class="cal-up-meta"><span class="cal-dot" style="background:' + escapeAttr(e.color) + '"></span>' +
+      metaLabel + countdownBadge(cd) + '</span></span></button>';
   }).join('');
   return h;
 }
@@ -290,39 +406,57 @@ function renderUpcoming() {
 function renderFilters(allEvents) {
   const projMap = {};
   allEvents.forEach(e => { projMap[e.projectId] = { name: e.projectName, color: e.color }; });
-  let h = '<div class="cal-side-h"><span class="cal-side-title">Фильтры</span>' +
-    (hiddenProjects.size || hiddenTypes.size ? '<button class="cal-side-reset" id="calResetFilters">Сбросить</button>' : '') +
+  let h = '<div class="cal-side-h"><span class="cal-side-title">' + escapeHTML(t('calendar:filters.title')) + '</span>' +
+    (hiddenProjects.size || hiddenTypes.size ? '<button class="cal-side-reset" id="calResetFilters">' + escapeHTML(t('calendar:filters.reset')) + '</button>' : '') +
     '</div><div class="cal-filters">';
-  h += '<div class="cal-filters-label">Проекты</div>';
+  h += '<div class="cal-filters-label">' + escapeHTML(t('calendar:filters.projects')) + '</div>';
   Object.keys(projMap).forEach(id => {
     const p = projMap[id];
-    h += '<button class="cal-fchip' + (hiddenProjects.has(id) ? ' off' : '') + '" data-fp="' + id + '">' +
-      '<span class="cal-dot" style="background:' + p.color + '"></span>' + escapeHTML(p.name) + '</button>';
+    h += '<button class="cal-fchip' + (hiddenProjects.has(id) ? ' off' : '') + '" data-fp="' + escapeAttr(id) + '">' +
+      '<span class="cal-dot" style="background:' + escapeAttr(p.color) + '"></span>' + escapeHTML(p.name) + '</button>';
   });
-  h += '<div class="cal-filters-label">Типы</div>';
-  Object.keys(TYPES).forEach(t => {
-    h += '<button class="cal-fchip' + (hiddenTypes.has(t) ? ' off' : '') + '" data-ft="' + t + '">' +
-      svgIcon(TYPES[t].icon, 'xs') + TYPES[t].label + '</button>';
+  h += '<div class="cal-filters-label">' + escapeHTML(t('calendar:filters.types')) + '</div>';
+  Object.keys(TYPES).forEach(type => {
+    h += '<button class="cal-fchip' + (hiddenTypes.has(type) ? ' off' : '') + '" data-ft="' + escapeAttr(type) + '">' +
+      svgIcon(TYPES[type].icon, 'xs') + escapeHTML(typeLabel(type)) + '</button>';
   });
   h += '</div>';
   h += '<div class="cal-legend">' +
-    '<div class="cal-legend-row"><span class="cal-legend-chip" style="background:var(--red)"></span> Дедлайн (твёрдая плашка)</div>' +
-    '<div class="cal-legend-row"><span class="cal-legend-chip soft"></span> Веха · Старт</div>' +
-    '<div class="cal-legend-row"><span class="cal-legend-chip ring"></span> Просрочено</div>' +
+    '<div class="cal-legend-row"><span class="cal-legend-chip" style="background:var(--red)"></span> ' + escapeHTML(t('calendar:legend.deadline')) + '</div>' +
+    '<div class="cal-legend-row"><span class="cal-legend-chip soft"></span> ' + escapeHTML(t('calendar:legend.milestoneStart')) + '</div>' +
+    '<div class="cal-legend-row"><span class="cal-legend-chip ring"></span> ' + escapeHTML(t('calendar:legend.overdue')) + '</div>' +
     '</div>';
   return h;
 }
 
 function title() {
-  if (view === 'agenda') return '<span>Повестка</span> <small>от ' + humanDate(todayKey()) + '</small>';
-  if (view === 'timeline') return '<span>Таймлайн</span> <small>проектов по событиям</small>';
-  if (view === 'week') {
-    const off = (cursor.getDay() + 6) % 7;
-    const s = new Date(cursor); s.setDate(cursor.getDate() - off);
-    const e = new Date(s); e.setDate(s.getDate() + 6);
-    return '<span>' + MN[s.getMonth()] + ' ' + s.getFullYear() + '</span> <small>' + s.getDate() + ' ' + MNS[s.getMonth()] + ' — ' + e.getDate() + ' ' + MNS[e.getMonth()] + '</small>';
+  if (view === 'agenda') {
+    return '<span>' + escapeHTML(t('calendar:views.agenda')) + '</span> <small>' +
+      escapeHTML(t('calendar:viewTitle.agendaSub', { date: humanDate(todayKey()) })) + '</small>';
   }
-  return '<span>' + MN[cursor.getMonth()] + ' ' + cursor.getFullYear() + '</span>';
+  if (view === 'timeline') {
+    return '<span>' + escapeHTML(t('calendar:views.timeline')) + '</span> <small>' +
+      escapeHTML(t('calendar:viewTitle.timelineSub')) + '</small>';
+  }
+  const rules = weekRules();
+  if (view === 'week') {
+    const s = startOfWeek(cursor, rules);
+    const e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6);
+    const monthYear = t('calendar:viewTitle.monthYear', {
+      month: monthLong(s),
+      year: yearNum(s.getFullYear())
+    });
+    const range = t('calendar:viewTitle.weekRange', {
+      start: dayMonthShort(s),
+      end: dayMonthShort(e)
+    });
+    return '<span>' + escapeHTML(monthYear) + '</span> <small>' + escapeHTML(range) + '</small>';
+  }
+  const monthYear = t('calendar:viewTitle.monthYear', {
+    month: monthLong(cursor),
+    year: yearNum(cursor.getFullYear())
+  });
+  return '<span>' + escapeHTML(monthYear) + '</span>';
 }
 
 export function renderCalendar() {
@@ -330,27 +464,27 @@ export function renderCalendar() {
   eventsCache = allEvents.filter(isVisible);
   byDate = groupByDate(eventsCache);
 
-  const seg = ['month', 'week', 'agenda', 'timeline'].map((v, i) => {
-    const labels = ['Месяц', 'Неделя', 'Повестка', 'Таймлайн'];
-    return '<button data-view="' + v + '" class="' + (view === v ? 'on' : '') + '">' + labels[i] + '</button>';
+  const seg = ['month', 'week', 'agenda', 'timeline'].map(v => {
+    const label = t('calendar:views.' + v);
+    return '<button data-view="' + v + '" class="' + (view === v ? 'on' : '') + '">' + escapeHTML(label) + '</button>';
   }).join('');
 
   const head = `
     <button class="detail-back" id="calBackToList">
-      ${svgIcon('chevron-left', 'sm')} К проектам
+      ${svgIcon('chevron-left', 'sm')} ${escapeHTML(t('calendar:backToProjects'))}
     </button>
     <div class="cal-head">
       <div class="cal-title">${title()}</div>
       <div class="cal-head-actions">
         <div class="cal-search">
           ${svgIcon('search', 'sm')}
-          <input class="cal-search-input" id="calSearch" placeholder="Поиск события…" value="${escapeHTML(query)}">
+          <input class="cal-search-input" id="calSearch" placeholder="${escapeAttr(t('calendar:search.placeholder'))}" value="${escapeAttr(query)}">
         </div>
         <div class="cal-seg" id="calSeg">${seg}</div>
         <div class="cal-nav">
-          <button class="btn btn-sm btn-secondary" id="calPrev" title="Назад">${svgIcon('chevron-left', 'sm')}</button>
-          <button class="btn btn-sm btn-secondary" id="calToday">Сегодня</button>
-          <button class="btn btn-sm btn-secondary" id="calNext" title="Вперёд">${svgIcon('chevron-right', 'sm')}</button>
+          <button class="btn btn-sm btn-secondary" id="calPrev" title="${escapeAttr(t('calendar:nav.prev'))}">${svgIcon('chevron-left', 'sm')}</button>
+          <button class="btn btn-sm btn-secondary" id="calToday">${escapeHTML(t('calendar:controls.today'))}</button>
+          <button class="btn btn-sm btn-secondary" id="calNext" title="${escapeAttr(t('calendar:nav.next'))}">${svgIcon('chevron-right', 'sm')}</button>
         </div>
       </div>
     </div>`;
@@ -406,10 +540,12 @@ function closeOverlays() {
   if (dr) dr.classList.remove('open');
   if (bd) bd.classList.remove('open');
   if (pop) pop.classList.remove('open');
+  drawerKey = null;
 }
 
 function mountOverlays() {
   const old = document.getElementById('calOverlayHost');
+  const wasDrawerOpen = !!(old && old.querySelector('#calDrawer.open'));
   if (old) old.remove();
   const host = document.createElement('div');
   host.id = 'calOverlayHost';
@@ -422,10 +558,10 @@ function mountOverlays() {
           <div class="cal-drawer-day" id="calDrawerDay"></div>
           <div class="cal-drawer-sub" id="calDrawerSub"></div>
         </div>
-        <button class="btn-icon ghost" id="calDrawerClose" title="Закрыть">${svgIcon('x')}</button>
+        <button class="btn-icon ghost" id="calDrawerClose" title="${escapeAttr(t('calendar:drawer.close'))}">${svgIcon('x')}</button>
       </div>
       <div class="cal-drawer-add-wrap">
-        <button class="cal-drawer-add" id="calDrawerAdd">${svgIcon('plus', 'sm')} Добавить событие</button>
+        <button class="cal-drawer-add" id="calDrawerAdd">${svgIcon('plus', 'sm')} ${escapeHTML(t('calendar:actions.addEvent'))}</button>
       </div>
       <div class="cal-drawer-b" id="calDrawerBody"></div>
     </aside>`;
@@ -433,6 +569,7 @@ function mountOverlays() {
   host.querySelector('#calDrawerClose').addEventListener('click', closeOverlays);
   host.querySelector('#calDrawerAdd').addEventListener('click', () => { if (drawerKey) openAddEvent(drawerKey); });
   host.querySelector('#calBackdrop').addEventListener('click', closeOverlays);
+  if (wasDrawerOpen && drawerKey) openDrawer(drawerKey);
 }
 
 function openDrawer(key) {
@@ -442,21 +579,27 @@ function openDrawer(key) {
   const list = byDate[key] || [];
   const dayEl = document.getElementById('calDrawerDay');
   if (!dayEl) return;
-  dayEl.textContent = d.getDate() + ' ' + MN[d.getMonth()].toLowerCase();
-  document.getElementById('calDrawerSub').textContent =
-    DWF[(d.getDay() + 6) % 7] + ', ' + d.getFullYear() + ' · ' + list.length + ' ' + plural(list.length, 'событие', 'события', 'событий');
+  dayEl.textContent = d ? dayMonthLong(d) : String(key);
+  const subEl = document.getElementById('calDrawerSub');
+  if (subEl) {
+    subEl.textContent = t('calendar:drawer.subtitle', {
+      weekday: d ? weekdayLong(d) : '',
+      year: d ? yearNum(d.getFullYear()) : '',
+      count: list.length
+    });
+  }
   const body = document.getElementById('calDrawerBody');
   if (!list.length) {
-    body.innerHTML = '<div class="cal-drawer-empty">На этот день событий нет</div>';
+    body.innerHTML = '<div class="cal-drawer-empty">' + escapeHTML(t('calendar:drawer.empty')) + '</div>';
   } else {
     body.innerHTML = list.map(e => {
       const ovd = isOverdue(e);
-      return '<button class="cal-dev" data-project="' + e.projectId + '">' +
-        '<span class="cal-dev-bar" style="background:' + e.color + '"></span>' +
+      return '<button class="cal-dev" data-project="' + escapeAttr(String(e.projectId)) + '">' +
+        '<span class="cal-dev-bar" style="background:' + escapeAttr(e.color) + '"></span>' +
         '<span class="cal-dev-body"><span class="cal-dev-t">' + escapeHTML(e.title) + '</span>' +
         '<span class="cal-dev-m"><span class="cal-dev-ic">' + svgIcon(TYPES[e.type].icon, 'xs') + '</span>' +
-        TYPES[e.type].label + ' · ' + escapeHTML(e.projectName) +
-        (ovd ? '<span class="badge badge-danger badge-xs" style="margin-left:6px">просрочено</span>' : '') +
+        escapeHTML(typeLabel(e.type)) + ' · ' + escapeHTML(e.projectName) +
+        (ovd ? '<span class="badge badge-danger badge-xs" style="margin-left:6px">' + escapeHTML(t('calendar:event.overdueBadge')) + '</span>' : '') +
         '</span></span></button>';
     }).join('');
   }
@@ -471,8 +614,8 @@ function showPop(anchor, key) {
   const pop = document.getElementById('calPop');
   if (!pop) return;
   const list = byDate[key] || [];
-  pop.innerHTML = '<div class="cal-pop-h">' + humanDate(key) + '</div>' +
-    list.map(e => '<div class="cal-ev' + (TYPES[e.type].solid ? ' solid' : '') + '" style="--cal:' + e.color + '" data-project="' + e.projectId + '">' +
+  pop.innerHTML = '<div class="cal-pop-h">' + escapeHTML(humanDate(key)) + '</div>' +
+    list.map(e => '<div class="cal-ev' + (TYPES[e.type].solid ? ' solid' : '') + '" style="--cal:' + escapeAttr(e.color) + '" data-project="' + escapeAttr(String(e.projectId)) + '">' +
       svgIcon(TYPES[e.type].icon, 'xs') + '<span>' + escapeHTML(e.title) + '</span></div>').join('');
   const r = anchor.getBoundingClientRect();
   pop.style.left = Math.min(r.left, window.innerWidth - 260) + 'px';
@@ -499,10 +642,10 @@ async function moveEvent(ev, newDate) {
       else if (ev.type === 'start') p.start_date = newDate;
       else if (ev.type === 'milestone') (p.milestones || []).forEach(m => { if (String(m.id) === String(ev.milestoneId)) m.date = newDate; });
     }
-    showToast('Перенесено на ' + humanDate(newDate));
+    showToast(t('calendar:toast.moved', { date: humanDate(newDate) }));
     rerender();
   } catch (err) {
-    showToast(err && err.message ? err.message : 'Не удалось перенести событие', true);
+    showToast(getErrorMessage(err, t, t('calendar:errors.moveFailed')), true);
   }
 }
 
@@ -596,8 +739,8 @@ function bindSide() {
       if (hiddenProjects.has(id)) hiddenProjects.delete(id); else hiddenProjects.add(id);
       rerender();
     } else if (ft) {
-      const t = ft.dataset.ft;
-      if (hiddenTypes.has(t)) hiddenTypes.delete(t); else hiddenTypes.add(t);
+      const type = ft.dataset.ft;
+      if (hiddenTypes.has(type)) hiddenTypes.delete(type); else hiddenTypes.add(type);
       rerender();
     }
   });

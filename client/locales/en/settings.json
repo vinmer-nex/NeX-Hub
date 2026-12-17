@@ -1,0 +1,1121 @@
+{
+  "page.title": {
+    "message": "Settings"
+  },
+  "page.subtitle": {
+    "message": "Manage your account and app"
+  },
+  "sections.profile.label": {
+    "message": "Profile"
+  },
+  "sections.profile.desc": {
+    "message": "Personal details and avatar"
+  },
+  "sections.account.label": {
+    "message": "Account"
+  },
+  "sections.account.desc": {
+    "message": "Accounts and password"
+  },
+  "sections.security.label": {
+    "message": "Security"
+  },
+  "sections.security.desc": {
+    "message": "PIN, auto-lock and protection"
+  },
+  "sections.desktop.label": {
+    "message": "Tray and capture"
+  },
+  "sections.desktop.desc": {
+    "message": "Tray icon and quick notes"
+  },
+  "sections.notifications.label": {
+    "message": "Notifications"
+  },
+  "sections.notifications.desc": {
+    "message": "App and desktop events"
+  },
+  "sections.appearance.label": {
+    "message": "Appearance"
+  },
+  "sections.appearance.desc": {
+    "message": "Theme and look"
+  },
+  "sections.hotkeys.label": {
+    "message": "Keyboard shortcuts"
+  },
+  "sections.hotkeys.desc": {
+    "message": "Key combinations for quick actions"
+  },
+  "sections.browser.label": {
+    "message": "Browser"
+  },
+  "sections.browser.desc": {
+    "message": "Links and NeX Browser"
+  },
+  "sections.integrations.label": {
+    "message": "MCP and API"
+  },
+  "sections.integrations.desc": {
+    "message": "Local API and AI integration"
+  },
+  "sections.scripts.label": {
+    "message": "Scripts"
+  },
+  "sections.scripts.desc": {
+    "message": "Shell and running commands"
+  },
+  "sections.data.label": {
+    "message": "Data"
+  },
+  "sections.data.desc": {
+    "message": "Export, import and storage"
+  },
+  "sections.about.label": {
+    "message": "About"
+  },
+  "sections.about.desc": {
+    "message": "Version, links and updates"
+  },
+  "profile.userFallback": {
+    "message": "User"
+  },
+  "profile.id": {
+    "message": "ID: {id}"
+  },
+  "profile.created": {
+    "message": "Created: {date}"
+  },
+  "profile.localAccount": {
+    "message": "Local account"
+  },
+  "profile.avatarChangeTitle": {
+    "message": "Change avatar"
+  },
+  "profile.avatarUpload": {
+    "message": "Upload photo"
+  },
+  "profile.avatarRemove": {
+    "message": "Delete"
+  },
+  "profile.avatarHint": {
+    "message": "PNG, JPG or WebP. Click the avatar to replace the photo."
+  },
+  "profile.switchAccount": {
+    "message": "Switch account"
+  },
+  "profile.rememberMe": {
+    "message": "Remember me"
+  },
+  "profile.rememberMeDesc": {
+    "message": "Stay signed in when the app restarts."
+  },
+  "profile.rememberOn": {
+    "message": "Sign-in will be remembered"
+  },
+  "profile.rememberOff": {
+    "message": "Sign-in won’t be remembered"
+  },
+  "profile.statsTitle": {
+    "message": "Account statistics"
+  },
+  "profile.statsHint": {
+    "message": "Data saved in this account."
+  },
+  "profile.statsLoadFailed": {
+    "message": "Couldn’t load statistics"
+  },
+  "profile.stats.projects": {
+    "message": "Projects"
+  },
+  "profile.stats.trash": {
+    "message": "In Trash"
+  },
+  "profile.stats.notes": {
+    "message": "Notes"
+  },
+  "profile.stats.versions": {
+    "message": "Versions"
+  },
+  "profile.stats.checklist": {
+    "message": "Tasks"
+  },
+  "profile.stats.milestones": {
+    "message": "Milestones"
+  },
+  "profile.stats.comments": {
+    "message": "Comments"
+  },
+  "profile.stats.photos": {
+    "message": "Photos"
+  },
+  "profile.stats.files": {
+    "message": "Files"
+  },
+  "profile.stats.storage": {
+    "message": "Used"
+  },
+  "profile.dangerTitle": {
+    "message": "Danger zone"
+  },
+  "profile.dangerHint": {
+    "message": "Permanently deletes all projects, notes and files in the account. The account itself is kept."
+  },
+  "profile.resetData": {
+    "message": "Reset account data"
+  },
+  "avatar.error.open": {
+    "message": "Couldn’t open the image"
+  },
+  "avatar.error.notImage": {
+    "message": "Choose an image file"
+  },
+  "avatar.error.tooLarge": {
+    "message": "File is too large (20 MB maximum)"
+  },
+  "avatar.error.read": {
+    "message": "Couldn’t read the image"
+  },
+  "avatar.error.process": {
+    "message": "Couldn’t process the image"
+  },
+  "avatar.updated": {
+    "message": "Avatar updated"
+  },
+  "avatar.updateFailed": {
+    "message": "Couldn’t update avatar"
+  },
+  "avatar.removed": {
+    "message": "Avatar removed"
+  },
+  "avatar.removeFailed": {
+    "message": "Couldn’t remove avatar"
+  },
+  "error.saveFailed": {
+    "message": "Couldn’t save"
+  },
+  "error.saveSettingFailed": {
+    "message": "Couldn’t save setting"
+  },
+  "error.copyFailed": {
+    "message": "Couldn’t copy"
+  },
+  "error.unknown": {
+    "message": "error"
+  },
+  "reset.body": {
+    "message": "All projects, notes, versions and files will be deleted permanently. The account will be kept."
+  },
+  "reset.accountPassword": {
+    "message": "Account password"
+  },
+  "reset.title": {
+    "message": "Reset account data"
+  },
+  "reset.passwordRequired": {
+    "message": "Enter password"
+  },
+  "reset.done": {
+    "message": "Account data reset"
+  },
+  "reset.failed": {
+    "message": "Couldn’t reset data"
+  },
+  "reset.submit": {
+    "message": "Reset"
+  },
+  "form.passwordPlaceholder": {
+    "message": "Enter password"
+  },
+  "account.localTitle": {
+    "message": "Local accounts"
+  },
+  "account.localHint": {
+    "message": "Accounts saved on this computer. The current account is highlighted."
+  },
+  "account.loading": {
+    "message": "Loading accounts…"
+  },
+  "account.add": {
+    "message": "Add account"
+  },
+  "account.fallbackName": {
+    "message": "Account"
+  },
+  "account.currentBadge": {
+    "message": "Current"
+  },
+  "account.edit": {
+    "message": "Edit"
+  },
+  "account.newCode": {
+    "message": "New code"
+  },
+  "account.switch": {
+    "message": "Sign in"
+  },
+  "account.delete": {
+    "message": "Delete"
+  },
+  "account.loadFailed": {
+    "message": "Couldn’t load accounts: {error}"
+  },
+  "account.notFound": {
+    "message": "No accounts found."
+  },
+  "account.editTitle": {
+    "message": "Edit account"
+  },
+  "account.nameLabel": {
+    "message": "Account name"
+  },
+  "account.nameRequired": {
+    "message": "Enter an account name"
+  },
+  "account.currentPassword": {
+    "message": "Current password"
+  },
+  "account.currentPasswordPlaceholder": {
+    "message": "This account’s password"
+  },
+  "account.newPassword": {
+    "message": "New password"
+  },
+  "account.newPasswordPlaceholder": {
+    "message": "Leave blank to keep unchanged"
+  },
+  "account.repeatPassword": {
+    "message": "Repeat new password"
+  },
+  "account.repeatPasswordPlaceholder": {
+    "message": "Repeat password"
+  },
+  "account.confirmHint": {
+    "message": "To save changes, confirm the account’s current password."
+  },
+  "account.currentPasswordRequired": {
+    "message": "Enter the current password"
+  },
+  "account.passwordTooShort": {
+    "message": "Password must be at least 3 characters"
+  },
+  "account.passwordsMismatch": {
+    "message": "Passwords don’t match"
+  },
+  "account.updated": {
+    "message": "Account updated"
+  },
+  "account.updatedNamed": {
+    "message": "Account updated: {username}"
+  },
+  "account.updateFailed": {
+    "message": "Couldn’t update account"
+  },
+  "account.save": {
+    "message": "Save"
+  },
+  "account.deleted": {
+    "message": "Account deleted"
+  },
+  "account.deleteFailed": {
+    "message": "Couldn’t delete account"
+  },
+  "account.deleteBody": {
+    "message": "Delete account “{name}”? This action can’t be undone."
+  },
+  "account.deleteTitle": {
+    "message": "Delete account"
+  },
+  "account.deleteConfirm": {
+    "message": "Delete"
+  },
+  "account.switchAs": {
+    "message": "Sign in as “{name}”"
+  },
+  "account.switchTitle": {
+    "message": "Switch account"
+  },
+  "account.loggedInAs": {
+    "message": "Signed in as {name}"
+  },
+  "account.loginFailed": {
+    "message": "Couldn’t sign in"
+  },
+  "recovery.regenerateHint": {
+    "message": "The old recovery code will stop working. The new code is shown only once."
+  },
+  "recovery.passwordLabel": {
+    "message": "Password"
+  },
+  "recovery.title": {
+    "message": "New recovery code"
+  },
+  "recovery.created": {
+    "message": "New code created"
+  },
+  "recovery.createFailed": {
+    "message": "Couldn’t create code"
+  },
+  "recovery.codeSavedHint": {
+    "message": "Save the code — it’s shown only once and you’ll need it if you forget your password."
+  },
+  "recovery.copy": {
+    "message": "Copy"
+  },
+  "recovery.download": {
+    "message": "Download .txt"
+  },
+  "recovery.done": {
+    "message": "Done"
+  },
+  "recovery.codeTitle": {
+    "message": "Recovery code"
+  },
+  "recovery.copied": {
+    "message": "Copied"
+  },
+  "recovery.fileContent": {
+    "message": "NeX Hub — recovery code\r\nAccount: {name}\r\n\r\n{code}\r\n\r\nKeep this file in a safe place."
+  },
+  "recovery.fileSaved": {
+    "message": "File saved"
+  },
+  "appearance.themeTitle": {
+    "message": "Theme"
+  },
+  "appearance.themeHint": {
+    "message": "Choose how the NeX Hub interface looks."
+  },
+  "appearance.theme.light": {
+    "message": "Light"
+  },
+  "appearance.theme.dark": {
+    "message": "Dark"
+  },
+  "appearance.theme.system": {
+    "message": "System"
+  },
+  "appearance.accentTitle": {
+    "message": "Accent color"
+  },
+  "appearance.accentHint": {
+    "message": "The color of buttons, links and active elements."
+  },
+  "appearance.accent.clay": {
+    "message": "Clay"
+  },
+  "appearance.accent.blue": {
+    "message": "Blue"
+  },
+  "appearance.accent.purple": {
+    "message": "Purple"
+  },
+  "appearance.accent.green": {
+    "message": "Green"
+  },
+  "appearance.accent.teal": {
+    "message": "Teal"
+  },
+  "appearance.accent.orange": {
+    "message": "Orange"
+  },
+  "appearance.accent.pink": {
+    "message": "Pink"
+  },
+  "appearance.accent.red": {
+    "message": "Red"
+  },
+  "appearance.accent.graphite": {
+    "message": "Graphite"
+  },
+  "appearance.accent.customTitle": {
+    "message": "Custom color"
+  },
+  "appearance.accent.customAria": {
+    "message": "Custom accent color"
+  },
+  "appearance.shapeTitle": {
+    "message": "Shape and density"
+  },
+  "appearance.shapeHint": {
+    "message": "Adjust corner rounding and interface compactness."
+  },
+  "appearance.cornersLabel": {
+    "message": "Corner radius"
+  },
+  "appearance.corners.sharp": {
+    "message": "Sharp"
+  },
+  "appearance.corners.default": {
+    "message": "Default"
+  },
+  "appearance.corners.round": {
+    "message": "Round"
+  },
+  "appearance.densityLabel": {
+    "message": "Density"
+  },
+  "appearance.density.compact": {
+    "message": "Compact"
+  },
+  "appearance.density.default": {
+    "message": "Default"
+  },
+  "appearance.density.spacious": {
+    "message": "Spacious"
+  },
+  "appearance.scaleTitle": {
+    "message": "Scale and font"
+  },
+  "appearance.scaleHint": {
+    "message": "The size of interface elements and the text typeface."
+  },
+  "appearance.scaleLabel": {
+    "message": "Scale"
+  },
+  "appearance.fontLabel": {
+    "message": "Font"
+  },
+  "appearance.font.system": {
+    "message": "Geist"
+  },
+  "appearance.font.arial": {
+    "message": "Arial"
+  },
+  "appearance.font.verdana": {
+    "message": "Verdana"
+  },
+  "appearance.font.tahoma": {
+    "message": "Tahoma"
+  },
+  "appearance.font.trebuchet": {
+    "message": "Trebuchet MS"
+  },
+  "appearance.font.calibri": {
+    "message": "Calibri"
+  },
+  "appearance.font.georgia": {
+    "message": "Georgia"
+  },
+  "appearance.font.cambria": {
+    "message": "Cambria"
+  },
+  "appearance.font.times": {
+    "message": "Times New Roman"
+  },
+  "appearance.font.serif": {
+    "message": "Serif"
+  },
+  "appearance.font.consolas": {
+    "message": "Consolas"
+  },
+  "appearance.font.mono": {
+    "message": "Mono"
+  },
+  "appearance.tabsTitle": {
+    "message": "Project tabs"
+  },
+  "appearance.tabsShowAll": {
+    "message": "Show all"
+  },
+  "appearance.tabsHint": {
+    "message": "Click a section to hide or show it. Hidden tabs aren’t shown in any project, but the data is kept."
+  },
+  "appearance.tabsHide": {
+    "message": "Hide tab"
+  },
+  "appearance.tabsShow": {
+    "message": "Show tab"
+  },
+  "appearance.tabsMinOne": {
+    "message": "Keep at least one tab"
+  },
+  "appearance.tab.notes": {
+    "message": "Notes"
+  },
+  "appearance.tab.checklist": {
+    "message": "Checklist"
+  },
+  "appearance.tab.milestones": {
+    "message": "Milestones"
+  },
+  "appearance.tab.versions": {
+    "message": "Versions"
+  },
+  "appearance.tab.photos": {
+    "message": "Photos"
+  },
+  "appearance.tab.comments": {
+    "message": "Comments"
+  },
+  "appearance.tab.mindmap": {
+    "message": "Mind Map"
+  },
+  "appearance.tab.activity": {
+    "message": "Log"
+  },
+  "appearance.tab.files": {
+    "message": "Files"
+  },
+  "appearance.tab.scripts": {
+    "message": "Scripts"
+  },
+  "appearance.tab.git": {
+    "message": "Git"
+  },
+  "hotkeys.unassigned": {
+    "message": "Not assigned"
+  },
+  "hotkeys.edit": {
+    "message": "Edit"
+  },
+  "hotkeys.assign": {
+    "message": "Assign"
+  },
+  "hotkeys.reset": {
+    "message": "Reset"
+  },
+  "hotkeys.resetTitle": {
+    "message": "Restore default shortcut"
+  },
+  "hotkeys.title": {
+    "message": "Keyboard shortcuts"
+  },
+  "hotkeys.hint": {
+    "message": "Click “Edit” and press a new combination. Esc cancels recording, Backspace disables the shortcut."
+  },
+  "hotkeys.resetAll": {
+    "message": "Reset all"
+  },
+  "hotkeys.systemTitle": {
+    "message": "System shortcuts"
+  },
+  "hotkeys.systemHint": {
+    "message": "These keys are reserved by the app and can’t be changed."
+  },
+  "hotkeys.recording": {
+    "message": "Press a combination…"
+  },
+  "hotkeys.cancel": {
+    "message": "Cancel"
+  },
+  "hotkeys.saved": {
+    "message": "Shortcut saved"
+  },
+  "hotkeys.disabled": {
+    "message": "Shortcut disabled"
+  },
+  "hotkeys.inUse": {
+    "message": "Already in use: {label}"
+  },
+  "hotkeys.resetDone": {
+    "message": "Shortcut reset"
+  },
+  "hotkeys.resetAllDone": {
+    "message": "All shortcuts reset"
+  },
+  "security.autoLock.never": {
+    "message": "Never"
+  },
+  "security.autoLock.minutes": {
+    "message": "{minutes} min"
+  },
+  "security.pinTitle": {
+    "message": "PIN"
+  },
+  "security.pinHint": {
+    "message": "Lock the app with a 4–8-digit PIN. Requested at startup and after inactivity."
+  },
+  "security.pinSet": {
+    "message": "PIN set"
+  },
+  "security.pinChange": {
+    "message": "Change PIN"
+  },
+  "security.pinRemove": {
+    "message": "Remove PIN"
+  },
+  "security.pinNotSet": {
+    "message": "PIN not set"
+  },
+  "security.pinInstall": {
+    "message": "Set PIN"
+  },
+  "security.autoLockTitle": {
+    "message": "Auto-lock after inactivity"
+  },
+  "security.autoLockHint": {
+    "message": "How long to wait before locking the app when idle."
+  },
+  "security.autoLockNeedPin": {
+    "message": "Set a PIN first to enable auto-lock."
+  },
+  "security.protectLabel": {
+    "message": "Require a password for dangerous actions"
+  },
+  "security.protectDesc": {
+    "message": "Confirm project deletion and data export with a password."
+  },
+  "security.recoveryTitle": {
+    "message": "Recovery code"
+  },
+  "security.recoveryHint": {
+    "message": "You’ll need it if you forget your password. Create a new code and save it to a file."
+  },
+  "security.recoveryNew": {
+    "message": "Create new code"
+  },
+  "security.protectOn": {
+    "message": "Protection for dangerous actions is on"
+  },
+  "security.protectOff": {
+    "message": "Protection for dangerous actions is off"
+  },
+  "security.accountPassword": {
+    "message": "Account password"
+  },
+  "pin.new": {
+    "message": "New PIN"
+  },
+  "pin.newPlaceholder": {
+    "message": "4–8 digits"
+  },
+  "pin.repeat": {
+    "message": "Repeat PIN"
+  },
+  "pin.repeatPlaceholder": {
+    "message": "Repeat PIN"
+  },
+  "pin.changeTitle": {
+    "message": "Change PIN"
+  },
+  "pin.setTitle": {
+    "message": "Set PIN"
+  },
+  "pin.invalid": {
+    "message": "PIN must contain 4–8 digits"
+  },
+  "pin.mismatch": {
+    "message": "PINs don’t match"
+  },
+  "pin.installed": {
+    "message": "PIN set"
+  },
+  "pin.setFailed": {
+    "message": "Couldn’t set PIN"
+  },
+  "pin.removeBody": {
+    "message": "PIN lock will be turned off."
+  },
+  "pin.removeTitle": {
+    "message": "Remove PIN"
+  },
+  "pin.removed": {
+    "message": "PIN removed"
+  },
+  "pin.removeFailed": {
+    "message": "Couldn’t remove PIN"
+  },
+  "data.dirTitle": {
+    "message": "Data folder"
+  },
+  "data.dirHint": {
+    "message": "Projects, files and the NeX Hub database are stored here on this computer."
+  },
+  "data.dirDetecting": {
+    "message": "Detecting path…"
+  },
+  "data.openDir": {
+    "message": "Open folder"
+  },
+  "data.backupTitle": {
+    "message": "Backup"
+  },
+  "data.backupHint": {
+    "message": "Data is stored locally. A backup is an exported file. Import adds projects from such a file."
+  },
+  "data.export": {
+    "message": "Export projects to file"
+  },
+  "data.import": {
+    "message": "Import projects from file"
+  },
+  "data.unavailable": {
+    "message": "Unavailable outside the app"
+  },
+  "data.dirFailed": {
+    "message": "Couldn’t detect the path"
+  },
+  "data.openFailed": {
+    "message": "Couldn’t open folder"
+  },
+  "data.exportFailed": {
+    "message": "Export error: {message}"
+  },
+  "data.importFailed": {
+    "message": "Import error: {message}"
+  },
+  "about.tagline": {
+    "message": "Local offline project manager"
+  },
+  "about.version": {
+    "message": "Version"
+  },
+  "about.sourceTitle": {
+    "message": "Source code"
+  },
+  "about.sourceDesc": {
+    "message": "Repository on GitHub — vinmer-nex/NeX-Hub"
+  },
+  "about.releasesTitle": {
+    "message": "Releases"
+  },
+  "about.releasesDesc": {
+    "message": "Installer and portable version"
+  },
+  "about.feedbackTitle": {
+    "message": "Feedback"
+  },
+  "about.feedbackDesc": {
+    "message": "Report a problem or suggest an idea"
+  },
+  "about.infoTitle": {
+    "message": "Information"
+  },
+  "about.developer": {
+    "message": "Developer"
+  },
+  "about.license": {
+    "message": "License"
+  },
+  "about.platform": {
+    "message": "Platform"
+  },
+  "about.platformDesktop": {
+    "message": "{platform} · app"
+  },
+  "about.platformBrowser": {
+    "message": "{platform} · browser"
+  },
+  "browser.linksTitle": {
+    "message": "Where to open links"
+  },
+  "browser.linksHint": {
+    "message": "Links from script output, notes and other sections of the app will open in the selected place."
+  },
+  "browser.systemDefault": {
+    "message": "System default browser"
+  },
+  "browser.notFoundOption": {
+    "message": "{name} — not found"
+  },
+  "browser.emptyName": {
+    "message": "No browsers found"
+  },
+  "browser.emptyHint": {
+    "message": "Only NeX Browser will be available"
+  },
+  "browser.targetLabel": {
+    "message": "Open links in"
+  },
+  "browser.targetHint": {
+    "message": "The change is saved immediately. “NeX Browser” opens links in a separate app window."
+  },
+  "browser.missing": {
+    "message": "The selected browser wasn’t found on this computer. Choose another option."
+  },
+  "browser.refresh": {
+    "message": "Refresh list"
+  },
+  "browser.saved": {
+    "message": "Browser setting saved"
+  },
+  "browser.loadFailed": {
+    "message": "Couldn’t load browser settings"
+  },
+  "browser.saveFailed": {
+    "message": "Couldn’t save setting"
+  },
+  "notifications.title": {
+    "message": "Notifications"
+  },
+  "notifications.hint": {
+    "message": "NeX Hub events appear in the bell in the sidebar, and system notifications are shown on top of other windows."
+  },
+  "notifications.enabled": {
+    "message": "Enable notifications"
+  },
+  "notifications.enabledDesc": {
+    "message": "Notification center and event history."
+  },
+  "notifications.desktop": {
+    "message": "Desktop notifications"
+  },
+  "notifications.desktopDesc": {
+    "message": "Show Windows system notifications when the window is minimized."
+  },
+  "notifications.scripts": {
+    "message": "Script completion"
+  },
+  "notifications.scriptsDesc": {
+    "message": "Notify about successful completion and errors of running scripts."
+  },
+  "notifications.capture": {
+    "message": "Quick Capture"
+  },
+  "notifications.captureDesc": {
+    "message": "Confirm saved notes and tasks."
+  },
+  "notifications.updates": {
+    "message": "App updates"
+  },
+  "notifications.updatesDesc": {
+    "message": "Notify about new NeX Hub versions."
+  },
+  "notifications.deadlines": {
+    "message": "Project deadlines"
+  },
+  "notifications.deadlinesDesc": {
+    "message": "Remind about project deadlines the day before and on the deadline day."
+  },
+  "notifications.historyTitle": {
+    "message": "History"
+  },
+  "notifications.historyHint": {
+    "message": "Recent events are stored locally. Clearing doesn’t affect projects and tasks."
+  },
+  "notifications.clear": {
+    "message": "Clear history"
+  },
+  "notifications.desktopUnsupported": {
+    "message": "System notifications aren’t available on this system"
+  },
+  "notifications.empty": {
+    "message": "No notifications yet."
+  },
+  "notifications.historyCount": {
+    "message": "{total, plural, one {# notification} other {# notifications}} · {unread, plural, one {# unread} other {# unread}}"
+  },
+  "notifications.clearConfirm": {
+    "message": "Clear notification history?"
+  },
+  "notifications.cleared": {
+    "message": "Notification history cleared"
+  },
+  "notifications.clearFailed": {
+    "message": "Couldn’t clear history"
+  },
+  "notifications.loadFailed": {
+    "message": "Couldn’t load notification settings"
+  },
+  "desktop.title": {
+    "message": "Tray and Quick Capture"
+  },
+  "desktop.hint": {
+    "message": "Quick Capture is a small window for a note or task without switching to the main window. It works even when NeX Hub is minimized to the tray."
+  },
+  "desktop.tray": {
+    "message": "Tray icon"
+  },
+  "desktop.trayDesc": {
+    "message": "Show NeX Hub in the system tray and keep Quick Capture available."
+  },
+  "desktop.minimize": {
+    "message": "Minimize to tray on close"
+  },
+  "desktop.minimizeDesc": {
+    "message": "The close button will hide the window instead of quitting the app."
+  },
+  "desktop.quickCapture": {
+    "message": "Global shortcut"
+  },
+  "desktop.quickCaptureDesc": {
+    "message": "Open Quick Capture from any app."
+  },
+  "desktop.shortcutLabel": {
+    "message": "Quick Capture shortcut"
+  },
+  "desktop.shortcutDisabled": {
+    "message": "Shortcut disabled — Quick Capture can be opened from the tray menu."
+  },
+  "desktop.shortcutActive": {
+    "message": "The shortcut is active and works on top of other windows."
+  },
+  "desktop.shortcutNotRegistered": {
+    "message": "The shortcut isn’t registered yet."
+  },
+  "desktop.loadFailed": {
+    "message": "Couldn’t load settings"
+  },
+  "integrations.apiTitle": {
+    "message": "Local API and MCP"
+  },
+  "integrations.apiHint": {
+    "message": "The server listens only on 127.0.0.1 and requires a token. Through it, AI clients and other programs can read projects, create notes and tasks, and run scripts."
+  },
+  "integrations.enable": {
+    "message": "Enable local API"
+  },
+  "integrations.enableDesc": {
+    "message": "The port opens only on this computer. External access is closed."
+  },
+  "integrations.portLabel": {
+    "message": "Port"
+  },
+  "integrations.portHint": {
+    "message": "Default is 45917. After the port changes, the server will restart."
+  },
+  "integrations.applyPort": {
+    "message": "Apply port"
+  },
+  "integrations.connectionsTitle": {
+    "message": "Connections"
+  },
+  "integrations.connectionsHint": {
+    "message": "Who accessed MCP or the REST API and when. HTTP doesn’t report disconnects, so the last activity is shown here."
+  },
+  "integrations.tokenTitle": {
+    "message": "Access token"
+  },
+  "integrations.tokenHintBefore": {
+    "message": "Pass it in the header"
+  },
+  "integrations.tokenHintAfter": {
+    "message": ". If the token ended up in the wrong place — create a new one; the old one will stop working."
+  },
+  "integrations.copy": {
+    "message": "Copy"
+  },
+  "integrations.newToken": {
+    "message": "New token"
+  },
+  "integrations.mcpTitle": {
+    "message": "MCP connection"
+  },
+  "integrations.mcpHint": {
+    "message": "Add this snippet to the configuration of an MCP client that supports HTTP (Cursor, MCP Inspector, mcp-remote and others)."
+  },
+  "integrations.copyConfig": {
+    "message": "Copy configuration"
+  },
+  "integrations.restTitle": {
+    "message": "REST API"
+  },
+  "integrations.restHint": {
+    "message": "The same data is available through regular HTTP requests. For example, the project list:"
+  },
+  "integrations.restMethodsLead": {
+    "message": "Methods:"
+  },
+  "integrations.loadFailed": {
+    "message": "Couldn’t load API settings"
+  },
+  "integrations.statusRunning": {
+    "message": "running"
+  },
+  "integrations.statusStopped": {
+    "message": "not running"
+  },
+  "integrations.statusDisabled": {
+    "message": "off"
+  },
+  "integrations.presenceEmpty": {
+    "message": "No one has accessed it yet. An indicator will appear in the sidebar when an MCP client or program connects to the API."
+  },
+  "integrations.activeNow": {
+    "message": "Activity right now"
+  },
+  "integrations.recentActivity": {
+    "message": "Recent activity"
+  },
+  "integrations.mcpClient": {
+    "message": "MCP client"
+  },
+  "integrations.requests": {
+    "message": "MCP requests: {mcp} · REST requests: {rest}"
+  },
+  "integrations.apiStarted": {
+    "message": "API started"
+  },
+  "integrations.apiStopped": {
+    "message": "API turned off"
+  },
+  "integrations.changeFailed": {
+    "message": "Couldn’t change setting"
+  },
+  "integrations.portInvalid": {
+    "message": "Port must be between 1024 and 65535"
+  },
+  "integrations.portSaved": {
+    "message": "Port saved"
+  },
+  "integrations.portSaveFailed": {
+    "message": "Couldn’t save port"
+  },
+  "integrations.tokenCopied": {
+    "message": "Token copied"
+  },
+  "integrations.tokenConfirm": {
+    "message": "Create a new token? The old token will stop working."
+  },
+  "integrations.tokenCreated": {
+    "message": "New token created"
+  },
+  "integrations.tokenCreateFailed": {
+    "message": "Couldn’t create token"
+  },
+  "integrations.configCopied": {
+    "message": "Configuration copied"
+  },
+  "integrations.copied": {
+    "message": "Copied"
+  },
+  "shell.title": {
+    "message": "Default shell"
+  },
+  "shell.hint": {
+    "message": "Used for scripts that don’t have their own shell selected. “Auto” means cmd on Windows and sh on Unix."
+  },
+  "shell.loadFailed": {
+    "message": "Couldn’t load shell settings"
+  },
+  "shell.auto": {
+    "message": "Auto"
+  },
+  "shell.autoWithDefault": {
+    "message": "Auto ({name})"
+  },
+  "shell.optionNotFound": {
+    "message": "{name} — not found"
+  },
+  "shell.notFoundBadge": {
+    "message": "not found"
+  },
+  "shell.notFoundPath": {
+    "message": "Not found on this system"
+  },
+  "shell.label": {
+    "message": "Shell"
+  },
+  "shell.selectHint": {
+    "message": "The change is saved immediately. Each script can have its own shell."
+  },
+  "shell.missing": {
+    "message": "The selected shell wasn’t found on this computer. Choose another."
+  },
+  "shell.refresh": {
+    "message": "Refresh list"
+  },
+  "shell.saved": {
+    "message": "Shell saved"
+  },
+  "shell.saveFailed": {
+    "message": "Couldn’t save shell"
+  },
+  "placeholder.title": {
+    "message": "In development"
+  },
+  "placeholder.text": {
+    "message": "This section is coming soon. We’re already working on it."
+  }
+}

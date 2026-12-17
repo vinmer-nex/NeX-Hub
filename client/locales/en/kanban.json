@@ -1,0 +1,188 @@
+{
+  "page.title": {
+    "message": "Kanban"
+  },
+  "page.back": {
+    "message": "Back to projects"
+  },
+  "page.undo": {
+    "message": "Undo"
+  },
+  "filters.search": {
+    "message": "Search cards..."
+  },
+  "filters.favorite": {
+    "message": "Favorites"
+  },
+  "filters.group": {
+    "message": "Group by"
+  },
+  "filters.groupByStatus": {
+    "message": "By status"
+  },
+  "filters.groupByPriority": {
+    "message": "By priority"
+  },
+  "filters.groupByTag": {
+    "message": "By tag"
+  },
+  "subtitle.total": {
+    "message": "{count, plural, one {# project} other {# projects}}"
+  },
+  "subtitle.filtered": {
+    "message": "{shown, number} of {total, plural, one {# project} other {# projects}}"
+  },
+  "overview.byStatus": {
+    "message": "Distribution by status"
+  },
+  "overview.tasksDone": {
+    "message": "Tasks done ({done, number}/{total, number})"
+  },
+  "overview.overdue": {
+    "message": "Overdue"
+  },
+  "overview.staleKpi": {
+    "message": "Stale >{days} days"
+  },
+  "overview.doneProjects": {
+    "message": "Completed projects"
+  },
+  "status.active": {
+    "message": "Active"
+  },
+  "status.paused": {
+    "message": "Paused"
+  },
+  "status.done": {
+    "message": "Done"
+  },
+  "status.archive": {
+    "message": "Archived"
+  },
+  "priority.p0": {
+    "message": "P0 — Critical"
+  },
+  "priority.p1": {
+    "message": "P1 — High"
+  },
+  "priority.p2": {
+    "message": "P2 — Medium"
+  },
+  "priority.p3": {
+    "message": "P3 — Low"
+  },
+  "priority.p4": {
+    "message": "P4 — Background"
+  },
+  "card.untitled": {
+    "message": "Untitled"
+  },
+  "card.favoriteToggle": {
+    "message": "Add to Favorites"
+  },
+  "card.tasks": {
+    "message": "Tasks"
+  },
+  "card.hours": {
+    "message": "{hours}h"
+  },
+  "card.stale": {
+    "message": "stale"
+  },
+  "card.deadline.overdue": {
+    "message": "overdue"
+  },
+  "card.deadline.today": {
+    "message": "today"
+  },
+  "card.deadline.inDays": {
+    "message": "{days, plural, one {in # day} other {in # days}}"
+  },
+  "card.deadline.title": {
+    "message": "Deadline: {date}"
+  },
+  "empty": {
+    "message": "Empty"
+  },
+  "column.add": {
+    "message": "Add"
+  },
+  "column.collapse": {
+    "message": "Collapse"
+  },
+  "column.expand": {
+    "message": "Expand"
+  },
+  "column.totalHours": {
+    "message": "Total ≈ {hours}h"
+  },
+  "peek.progress": {
+    "message": "Progress"
+  },
+  "peek.details": {
+    "message": "Details"
+  },
+  "peek.status": {
+    "message": "Status"
+  },
+  "peek.priority": {
+    "message": "Priority"
+  },
+  "peek.estimate": {
+    "message": "Estimate"
+  },
+  "peek.estimateHours": {
+    "message": "{hours} h"
+  },
+  "peek.version": {
+    "message": "Version"
+  },
+  "peek.created": {
+    "message": "Created"
+  },
+  "peek.checklist": {
+    "message": "Checklist"
+  },
+  "peek.activity": {
+    "message": "Activity"
+  },
+  "peek.notes": {
+    "message": "Notes"
+  },
+  "peek.files": {
+    "message": "Files"
+  },
+  "peek.photos": {
+    "message": "Photos"
+  },
+  "peek.comments": {
+    "message": "Comments"
+  },
+  "peek.open": {
+    "message": "Open project"
+  },
+  "peek.close": {
+    "message": "Close"
+  },
+  "toast.creatingIn": {
+    "message": "Creating in “{status}”"
+  },
+  "toast.statusChanged": {
+    "message": "Status: {status}"
+  },
+  "toast.statusError": {
+    "message": "Couldn’t change status"
+  },
+  "toast.nothingToUndo": {
+    "message": "Nothing to undo"
+  },
+  "toast.moveUndone": {
+    "message": "Move undone"
+  },
+  "toast.undoFailed": {
+    "message": "Couldn’t undo"
+  },
+  "toast.favoriteFailed": {
+    "message": "Couldn’t update"
+  }
+}

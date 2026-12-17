@@ -1,0 +1,308 @@
+{
+  "notifications.title": {
+    "message": "Notifications"
+  },
+  "notifications.defaultTitle": {
+    "message": "Notification"
+  },
+  "notifications.unread": {
+    "message": "Unread"
+  },
+  "notifications.empty": {
+    "message": "No notifications yet"
+  },
+  "notifications.readAll": {
+    "message": "Mark all as read"
+  },
+  "notifications.clear": {
+    "message": "Clear"
+  },
+  "notifications.close": {
+    "message": "Close"
+  },
+  "notifications.clearConfirm": {
+    "message": "Clear notification history?"
+  },
+  "notifications.markFailed": {
+    "message": "Couldn’t mark notifications"
+  },
+  "notifications.clearFailed": {
+    "message": "Couldn’t clear history"
+  },
+  "update.blockLabel": {
+    "message": "Updates"
+  },
+  "update.version": {
+    "message": "Version {version}"
+  },
+  "update.newVersion": {
+    "message": "New version"
+  },
+  "update.genitiveVersion": {
+    "message": "version {version}"
+  },
+  "update.genitiveNewVersion": {
+    "message": "new version"
+  },
+  "update.progressOf": {
+    "message": "{transferred} of {total}"
+  },
+  "update.progressSpeed": {
+    "message": "{base} · {speed}/s"
+  },
+  "update.banner.downloadError": {
+    "message": "Couldn’t download the update"
+  },
+  "update.banner.downloadErrorVersion": {
+    "message": "Couldn’t download update {version}"
+  },
+  "update.banner.download": {
+    "message": "Download"
+  },
+  "update.banner.retry": {
+    "message": "Retry"
+  },
+  "update.banner.available": {
+    "message": "{versionText} available"
+  },
+  "update.banner.portableHint": {
+    "message": "The portable version updates manually — download the new file."
+  },
+  "update.banner.installHint": {
+    "message": "Click “Update” — the app will download and install the new version."
+  },
+  "update.banner.update": {
+    "message": "Update"
+  },
+  "update.banner.downloading": {
+    "message": "Downloading update"
+  },
+  "update.banner.downloadingVersion": {
+    "message": "Downloading update {version}"
+  },
+  "update.banner.downloadingHint": {
+    "message": "The app keeps running — you can leave it open."
+  },
+  "update.banner.downloaded": {
+    "message": "Update ready"
+  },
+  "update.banner.downloadedVersion": {
+    "message": "Update {version} ready"
+  },
+  "update.banner.downloadedHint": {
+    "message": "The app will restart and open in the new version."
+  },
+  "update.banner.restart": {
+    "message": "Restart"
+  },
+  "update.banner.error": {
+    "message": "Couldn’t update to {target}"
+  },
+  "update.banner.errorHint": {
+    "message": "Try again."
+  },
+  "update.banner.later": {
+    "message": "Later"
+  },
+  "update.about.unavailable": {
+    "message": "Update checks are only available in the NeX Hub app."
+  },
+  "update.about.dev": {
+    "message": "Update checks are only available in a built version of the app."
+  },
+  "update.about.checking": {
+    "message": "Checking for updates…"
+  },
+  "update.about.upToDate": {
+    "message": "You’re on the latest version."
+  },
+  "update.about.available": {
+    "message": "{versionText} is available."
+  },
+  "update.about.downloading": {
+    "message": "Downloading the update…"
+  },
+  "update.about.downloaded": {
+    "message": "The update is downloaded and ready to install."
+  },
+  "update.about.error": {
+    "message": "Couldn’t check for updates."
+  },
+  "update.about.notChecked": {
+    "message": "No update check has run yet."
+  },
+  "update.about.openReleases": {
+    "message": "Open releases page"
+  },
+  "update.about.checkingButton": {
+    "message": "Checking…"
+  },
+  "update.about.downloadNew": {
+    "message": "Download new version"
+  },
+  "update.about.checkAgain": {
+    "message": "Check again"
+  },
+  "update.about.downloadingButton": {
+    "message": "Downloading…"
+  },
+  "update.about.restartAndInstall": {
+    "message": "Restart and install"
+  },
+  "update.about.checkUpdates": {
+    "message": "Check for updates"
+  },
+  "update.about.releasesPage": {
+    "message": "Releases page"
+  },
+  "update.about.portableHint": {
+    "message": "The portable version can’t update automatically. Download the new file from the releases page and replace the old one."
+  },
+  "update.about.checkedAt": {
+    "message": "Last checked: {date}"
+  },
+  "update.toast.upToDate": {
+    "message": "You’re on the latest version"
+  },
+  "update.toast.available": {
+    "message": "{versionText} available"
+  },
+  "update.toast.devOnly": {
+    "message": "Update checks are only available in the built app"
+  },
+  "update.toast.checkFailed": {
+    "message": "Couldn’t check for updates"
+  },
+  "update.toast.downloadFailed": {
+    "message": "Couldn’t download the update"
+  },
+  "update.toast.restarting": {
+    "message": "The app will restart to install"
+  },
+  "update.toast.installFailed": {
+    "message": "Couldn’t start the installation"
+  },
+  "update.toast.unavailable": {
+    "message": "Unavailable outside the app"
+  },
+  "update.toast.releasesFailed": {
+    "message": "Couldn’t open the releases page"
+  },
+  "attachments.defaultLabel": {
+    "message": "Attachments (project files)"
+  },
+  "attachments.dropHint": {
+    "message": "Drag files here or click “Upload”"
+  },
+  "attachments.uploadedFileOption": {
+    "message": "+ Uploaded file…"
+  },
+  "attachments.fromFolder": {
+    "message": "From folder"
+  },
+  "attachments.upload": {
+    "message": "Upload"
+  },
+  "attachments.noUploadedFiles": {
+    "message": "No uploaded files"
+  },
+  "attachments.projectUndefined": {
+    "message": "Project not set"
+  },
+  "attachments.uploaded": {
+    "message": "{count, plural, one {File uploaded} other {Files uploaded}}"
+  },
+  "attachments.uploadFailed": {
+    "message": "Upload error"
+  },
+  "attachments.fileFallback": {
+    "message": "File #{id}"
+  },
+  "attachments.projectFolder": {
+    "message": "project folder"
+  },
+  "attachments.empty": {
+    "message": "No files attached"
+  },
+  "attachments.kindUploaded": {
+    "message": "uploaded"
+  },
+  "attachments.kindFolder": {
+    "message": "folder"
+  },
+  "attachments.remove": {
+    "message": "Remove"
+  },
+  "attachments.treeEmpty": {
+    "message": "Empty"
+  },
+  "attachments.pickerHint": {
+    "message": "Click a file to attach it, and click again to remove it. Folders can be expanded."
+  },
+  "attachments.pickerTitle": {
+    "message": "Project files"
+  },
+  "attachments.done": {
+    "message": "Done"
+  },
+  "attachments.folderNotSelected": {
+    "message": "No project folder selected"
+  },
+  "attachments.loading": {
+    "message": "Loading…"
+  },
+  "attachments.error": {
+    "message": "Error"
+  },
+  "attachments.fileNotFound": {
+    "message": "File not found"
+  },
+  "attachments.fileNotFoundInFolder": {
+    "message": "File not found in the project folder"
+  },
+  "attachments.fileTypeFallback": {
+    "message": "FILE"
+  },
+  "entityRefs.untitled": {
+    "message": "Untitled"
+  },
+  "entityRefs.uncategorized": {
+    "message": "No folder"
+  },
+  "entityRefs.folder": {
+    "message": "Folder"
+  },
+  "entityRefs.chooseFolderTitle": {
+    "message": "Choose a task folder"
+  },
+  "entityRefs.notSelected": {
+    "message": "Nothing selected"
+  },
+  "entityRefs.selectedOne": {
+    "message": "Selected: 1"
+  },
+  "entityRefs.notesSelected": {
+    "message": "Notes selected: {count, number}"
+  },
+  "entityRefs.tasksSelected": {
+    "message": "Tasks selected: {count, number}"
+  },
+  "entityRefs.notes": {
+    "message": "Notes"
+  },
+  "entityRefs.tasks": {
+    "message": "Tasks"
+  },
+  "entityRefs.openNote": {
+    "message": "Open note"
+  },
+  "entityRefs.openTask": {
+    "message": "Open task in checklist"
+  },
+  "entityRefs.noteFallback": {
+    "message": "Note #{id}"
+  },
+  "entityRefs.taskFallback": {
+    "message": "Task #{id}"
+  }
+}

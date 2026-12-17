@@ -5,7 +5,7 @@ import { $, showToast } from './utils/dom.js';
 import { renderHeader, bindHeaderEvents, updateRuntimeSection, updateApiPresence } from './components/header.js';
 import { refreshActiveRuns } from './script-runtime.js';
 import { refreshApiPresence } from './api-presence.js';
-import { renderLoginScreen } from './components/login.js';
+import { renderLoginScreen, rerenderLogin } from './components/login.js';
 import { renderProjectList } from './components/project-list.js';
 import { renderProjectDetail, clearDetailCache } from './components/project-detail.js';
 import { renderDashboard } from './components/dashboard.js';
@@ -18,8 +18,33 @@ import { applyAppearance, getVisibleProjectTabs } from './appearance.js';
 import security from './security.js';
 import { initHotkeys } from './hotkeys.js';
 import { initNotifications, loadNotifications } from './notifications.js';
+import { initI18n, t, onLanguageChanged } from './i18n/runtime.mjs';
 
 window.store = store;
+
+// Смена языка приходит из main-процесса. Каталоги к этому моменту уже
+// подменены адаптером, поэтому достаточно перерисовать текущий экран:
+// store хранит проект, вкладку, поиск и фильтры, а модалки живут вне #app.
+onLanguageChanged(function () {
+  try {
+    if (!auth.isLoggedIn()) {
+      // Экран входа перерисовывается отдельно: он сохраняет режим, введённые
+      // поля, фокус и позицию курсора.
+      rerenderLogin();
+      return;
+    }
+    const currentScroll = document.querySelector('.app-main');
+    const scrollTop = currentScroll ? currentScroll.scrollTop : 0;
+    Promise.resolve(render()).then(function () {
+      const nextScroll = document.querySelector('.app-main');
+      if (nextScroll && scrollTop) nextScroll.scrollTop = scrollTop;
+    }).catch(function (error) {
+      console.error('language re-render failed:', error);
+    });
+  } catch (error) {
+    console.error('language re-render failed:', error);
+  }
+});
 
 window.addEventListener('nexhub:script-runtime-changed', function() {
   updateRuntimeSection();
@@ -78,8 +103,11 @@ if (window.nexhub && typeof window.nexhub.onQuickCaptureSaved === 'function') {
   window.nexhub.onQuickCaptureSaved(async function(saved) {
     if (!auth.isLoggedIn() || !saved) return;
 
-    const label = saved.kind === 'task' ? 'Задача' : 'Заметка';
-    showToast(label + ' · ' + (saved.projectName || 'NeX Hub'));
+    const projectName = saved.projectName || 'NeX Hub';
+    const toastText = saved.kind === 'task'
+      ? t('shell:quickCapture.savedTask', { projectName })
+      : t('shell:quickCapture.savedNote', { projectName });
+    showToast(toastText);
 
     try {
       await loadProjects();
@@ -96,6 +124,11 @@ if (window.nexhub && typeof window.nexhub.onQuickCaptureSaved === 'function') {
 let firstInitDone = false;
 
 async function init() {
+  // Язык и каталоги — до первой отрисовки рабочего интерфейса.
+  await initI18n();
+  const loadingText = document.getElementById('loading-text');
+  if (loadingText) loadingText.textContent = t('system:app.loading');
+
   loadSvgIcons();
   applyAppearance();
   initUpdates();
@@ -272,7 +305,7 @@ function hotkeyGoBack() {
 async function openProjectAction(tab, buttonId) {
   if (store.currentView !== 'detail' || !store.currentProjectId) return;
   if (getVisibleProjectTabs().indexOf(tab) === -1) {
-    showToast('Эта вкладка скрыта в настройках оформления', true);
+    showToast(t('shell:detail.tabHidden'), true);
     return;
   }
   if (store.currentDetailTab !== tab) {

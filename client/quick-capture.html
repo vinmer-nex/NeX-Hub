@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Быстрый захват — NeX Hub</title>
+  <title data-i18n="quick-capture:page.title"></title>
   <script>
     (function () {
       try {
@@ -30,40 +30,39 @@
     <header class="qc-head">
       <div class="qc-brand">
         <span class="qc-mark">N</span>
-        <span class="qc-title">Быстрый захват</span>
+        <span class="qc-title" data-i18n="quick-capture:header.title"></span>
       </div>
-      <button type="button" class="qc-close" id="qcClose" title="Закрыть (Esc)" aria-label="Закрыть">
+      <button type="button" class="qc-close" id="qcClose" data-i18n-title="quick-capture:header.closeTitle" data-i18n-aria-label="quick-capture:header.close">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </header>
 
     <div class="qc-body">
-      <div class="qc-kinds" role="tablist" aria-label="Тип записи">
-        <button type="button" class="qc-kind active" data-kind="note" role="tab" aria-selected="true">Заметка</button>
-        <button type="button" class="qc-kind" data-kind="task" role="tab" aria-selected="false">Задача</button>
+      <div class="qc-kinds" role="tablist" data-i18n-aria-label="quick-capture:kinds.label">
+        <button type="button" class="qc-kind active" data-kind="note" role="tab" aria-selected="true" data-i18n="quick-capture:kinds.note"></button>
+        <button type="button" class="qc-kind" data-kind="task" role="tab" aria-selected="false" data-i18n="quick-capture:kinds.task"></button>
       </div>
 
-      <textarea id="qcText" class="qc-text" rows="6" spellcheck="false"
-        placeholder="Что нужно запомнить?"></textarea>
+      <textarea id="qcText" class="qc-text" rows="6" spellcheck="false"></textarea>
 
       <div class="qc-row">
-        <label class="qc-label" for="qcProject">Проект</label>
+        <label class="qc-label" for="qcProject" data-i18n="quick-capture:field.project"></label>
         <select id="qcProject" class="qc-select"></select>
       </div>
 
       <div class="qc-row" id="qcFolderRow" hidden>
-        <label class="qc-label" for="qcFolder">Папка</label>
+        <label class="qc-label" for="qcFolder" data-i18n="quick-capture:field.folder"></label>
         <select id="qcFolder" class="qc-select"></select>
       </div>
 
       <div class="qc-row" id="qcPriorityRow" hidden>
-        <label class="qc-label" for="qcPriority">Приоритет</label>
+        <label class="qc-label" for="qcPriority" data-i18n="quick-capture:field.priority"></label>
         <select id="qcPriority" class="qc-select">
-          <option value="p0">P0 — Крит</option>
-          <option value="p1">P1 — Высокий</option>
-          <option value="p2">P2 — Средний</option>
-          <option value="p3" selected>P3 — Низкий</option>
-          <option value="p4">P4 — Фон</option>
+          <option value="p0" data-i18n="quick-capture:priority.p0"></option>
+          <option value="p1" data-i18n="quick-capture:priority.p1"></option>
+          <option value="p2" data-i18n="quick-capture:priority.p2"></option>
+          <option value="p3" selected data-i18n="quick-capture:priority.p3"></option>
+          <option value="p4" data-i18n="quick-capture:priority.p4"></option>
         </select>
       </div>
 
@@ -71,10 +70,10 @@
     </div>
 
     <footer class="qc-foot">
-      <span class="qc-hint">Enter — сохранить · Shift+Enter — новая строка</span>
+      <span class="qc-hint" data-i18n="quick-capture:footer.hint"></span>
       <div class="qc-actions">
-        <button type="button" class="qc-btn qc-btn-ghost" id="qcOpen">Открыть</button>
-        <button type="button" class="qc-btn qc-btn-primary" id="qcSave">Сохранить</button>
+        <button type="button" class="qc-btn qc-btn-ghost" id="qcOpen" data-i18n="quick-capture:actions.open"></button>
+        <button type="button" class="qc-btn qc-btn-primary" id="qcSave" data-i18n="quick-capture:actions.save"></button>
       </div>
     </footer>
   </div>

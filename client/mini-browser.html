@@ -11,21 +11,21 @@
 <body class="mini-browser">
   <div class="mb-chrome" id="mbChrome">
     <div class="mb-tabstrip">
-      <div class="mb-tabs" id="mbTabs" role="tablist" aria-label="Вкладки"></div>
-      <button class="mb-tab-new" id="mbNewTab" type="button" title="Новая вкладка (Ctrl+T)" aria-label="Новая вкладка">
+      <div class="mb-tabs" id="mbTabs" role="tablist" data-i18n-aria-label="browser:tabs.label"></div>
+      <button class="mb-tab-new" id="mbNewTab" type="button" data-i18n-title="browser:tabs.newTitle" data-i18n-aria-label="browser:tabs.new">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
     </div>
 
     <div class="mb-toolbar" id="mbToolbar">
       <div class="mb-nav">
-        <button class="mb-btn" id="mbBack" type="button" title="Назад (Alt+←)" aria-label="Назад" disabled>
+        <button class="mb-btn" id="mbBack" type="button" data-i18n-title="browser:toolbar.backTitle" data-i18n-aria-label="browser:toolbar.back" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
-        <button class="mb-btn" id="mbForward" type="button" title="Вперёд (Alt+→)" aria-label="Вперёд" disabled>
+        <button class="mb-btn" id="mbForward" type="button" data-i18n-title="browser:toolbar.forwardTitle" data-i18n-aria-label="browser:toolbar.forward" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
-        <button class="mb-btn" id="mbReload" type="button" title="Перезагрузить (Ctrl+R)" aria-label="Перезагрузить">
+        <button class="mb-btn" id="mbReload" type="button" data-i18n-title="browser:toolbar.reloadTitle" data-i18n-aria-label="browser:toolbar.reload">
           <svg class="mb-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           <svg class="mb-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -33,25 +33,25 @@
 
       <form class="mb-address" id="mbAddressForm" autocomplete="off">
         <span class="mb-security" id="mbSecurity"></span>
-        <input id="mbAddress" type="text" spellcheck="false" autocomplete="off" placeholder="Введите адрес или поисковый запрос" aria-label="Адресная строка">
-        <button class="mb-star" id="mbBookmark" type="button" title="Добавить в закладки (Ctrl+D)" aria-label="Добавить в закладки" aria-pressed="false">
+        <input id="mbAddress" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="browser:address.placeholder" data-i18n-aria-label="browser:address.label">
+        <button class="mb-star" id="mbBookmark" type="button" data-i18n-title="browser:toolbar.bookmarkAddTitle" data-i18n-aria-label="browser:toolbar.bookmarkAdd" aria-pressed="false">
           <svg class="mb-star-outline" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2.6 15.09 8.86 22 9.87 16.99 14.74 18.18 21.6 12 18.35 5.82 21.6 7.01 14.74 2 9.87 8.91 8.86"/></svg>
           <svg class="mb-star-filled" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><polygon points="12 2.6 15.09 8.86 22 9.87 16.99 14.74 18.18 21.6 12 18.35 5.82 21.6 7.01 14.74 2 9.87 8.91 8.86"/></svg>
         </button>
       </form>
 
       <div class="mb-nav">
-        <button class="mb-btn mb-downloads" id="mbDownloads" type="button" title="Загрузки" aria-label="Загрузки" data-panel-trigger>
+        <button class="mb-btn mb-downloads" id="mbDownloads" type="button" data-i18n-title="browser:toolbar.downloads" data-i18n-aria-label="browser:toolbar.downloads" data-panel-trigger>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><line x1="4" y1="21" x2="20" y2="21"/></svg>
           <span class="mb-badge" id="mbDownloadsBadge" hidden></span>
         </button>
-        <button class="mb-btn" id="mbMenu" type="button" title="Меню" aria-label="Меню" data-panel-trigger>
+        <button class="mb-btn" id="mbMenu" type="button" data-i18n-title="browser:toolbar.menu" data-i18n-aria-label="browser:toolbar.menu" data-panel-trigger>
           <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg>
         </button>
-        <button class="mb-btn" id="mbDevTools" type="button" title="Инструменты разработчика (F12)" aria-label="Инструменты разработчика" aria-pressed="false">
+        <button class="mb-btn" id="mbDevTools" type="button" data-i18n-title="browser:toolbar.devToolsTitle" data-i18n-aria-label="browser:toolbar.devTools" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
         </button>
-        <button class="mb-btn" id="mbExternal" type="button" title="Открыть в системном браузере" aria-label="Открыть в браузере">
+        <button class="mb-btn" id="mbExternal" type="button" data-i18n-title="browser:actions.openInSystemBrowser" data-i18n-aria-label="browser:actions.openInBrowser">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
         </button>
       </div>
@@ -68,10 +68,10 @@
       </div>
       <form class="mb-newtab-search" id="mbNewTabForm">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
-        <input id="mbNewTabInput" type="text" autocomplete="off" spellcheck="false" placeholder="Поиск в интернете или адрес сайта" aria-label="Поиск в интернете">
+        <input id="mbNewTabInput" type="text" autocomplete="off" spellcheck="false" data-i18n-placeholder="browser:newtab.placeholder" data-i18n-aria-label="browser:newtab.label">
         <kbd class="mb-newtab-kbd">Enter</kbd>
       </form>
-      <p class="mb-newtab-hint">Поисковый запрос, адрес сайта или путь к файлу</p>
+      <p class="mb-newtab-hint" data-i18n="browser:newtab.hint"></p>
     </div>
   </div>
 

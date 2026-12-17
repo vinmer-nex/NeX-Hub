@@ -6,6 +6,7 @@ const db = require('./db');
 const shells = require('./lib/shells');
 const browsers = require('./lib/browsers');
 const runner = require('./scripts/runner');
+const backend = require('./lib/backend-i18n');
 
 let currentUserId = null;
 
@@ -27,11 +28,11 @@ function setSetting(key, value) {
 }
 
 function requireCurrentUser() {
-  if (!currentUserId) throw err('AUTH', 'Требуется авторизация');
+  if (!currentUserId) throw err('AUTH_REQUIRED');
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(currentUserId);
   if (!row) {
     currentUserId = null;
-    throw err('AUTH', 'Требуется авторизация');
+    throw err('AUTH_REQUIRED');
   }
   return row;
 }
@@ -40,10 +41,16 @@ function normalizeCode(s) {
   return String(s || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 }
 
-function err(code, msg) {
-  const e = new Error(msg);
-  e.code = code;
-  return e;
+function err(code, params, options) {
+  return backend.backendError(code, params || {}, options || {});
+}
+
+function deniedPassword(field) {
+  return backend.backendError('AUTH_INVALID_PASSWORD', {}, {
+    category: 'DENIED',
+    status: 400,
+    field: field || 'password'
+  });
 }
 
 /* ============================= Аватар ============================= */
@@ -89,7 +96,7 @@ function setAvatar({ files } = {}) {
 
   if (!file || !file.filename) {
     discardUploadedFiles(list);
-    throw err('VALIDATION', 'Файл не загружен');
+    throw err('AUTH_AVATAR_FILE_REQUIRED', {}, { field: 'avatar' });
   }
   if (list.length > 1) discardUploadedFiles(list.slice(1));
 
@@ -99,11 +106,11 @@ function setAvatar({ files } = {}) {
 
   if (!AVATAR_EXTS.has(ext) || (mime && !mime.startsWith('image/'))) {
     discardUploadedFiles([file]);
-    throw err('VALIDATION', 'Поддерживаются изображения PNG, JPG, WebP, GIF и BMP');
+    throw err('AUTH_AVATAR_TYPES', {}, { field: 'avatar' });
   }
   if (size > AVATAR_MAX_BYTES) {
     discardUploadedFiles([file]);
-    throw err('VALIDATION', 'Аватар слишком большой (максимум 8 МБ)');
+    throw err('AUTH_AVATAR_TOO_LARGE', {}, { field: 'avatar' });
   }
 
   const previous = current.avatar;
@@ -157,13 +164,13 @@ function getCurrentUser() {
 
 function createAccount({ username, password } = {}) {
   const name = String(username || '').trim();
-  if (!name) throw err('VALIDATION', 'Логин не может быть пустым');
+  if (!name) throw err('AUTH_LOGIN_EMPTY', {}, { field: 'username' });
   if (!password || String(password).length < 3) {
-    throw err('VALIDATION', 'Пароль минимум 3 символа');
+    throw err('AUTH_PASSWORD_TOO_SHORT', {}, { field: 'password' });
   }
 
   const existing = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(name);
-  if (existing) throw err('CONFLICT', 'Пользователь уже существует');
+  if (existing) throw err('AUTH_USER_EXISTS', {}, { field: 'username' });
 
   const passwordHash = bcrypt.hashSync(String(password), 10);
   const recoveryCode = generateRecoveryCode();
@@ -181,13 +188,18 @@ function createAccount({ username, password } = {}) {
 
 function login({ username, password, remember } = {}) {
   const name = String(username || '').trim();
-  if (!name || !password) throw err('VALIDATION', 'Логин и пароль обязательны');
+  if (!name || !password) throw err('AUTH_CREDENTIALS_REQUIRED', {}, {
+    fieldErrors: [
+      { field: 'username', code: 'AUTH_CREDENTIALS_REQUIRED' },
+      { field: 'password', code: 'AUTH_CREDENTIALS_REQUIRED' }
+    ]
+  });
 
   const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(name);
-  if (!row) throw err('AUTH', 'Неверный логин или пароль');
+  if (!row) throw err('AUTH_INVALID_CREDENTIALS');
 
   const valid = bcrypt.compareSync(String(password), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный логин или пароль');
+  if (!valid) throw err('AUTH_INVALID_CREDENTIALS');
 
   currentUserId = row.id;
   if (remember) setSetting('remember_user_id', String(row.id));
@@ -204,16 +216,16 @@ function logout() {
 
 function resetPassword({ username, recoveryCode, newPassword } = {}) {
   const name = String(username || '').trim();
-  if (!name) throw err('VALIDATION', 'Логин обязателен');
+  if (!name) throw err('AUTH_RECOVERY_LOGIN_REQUIRED', {}, { field: 'username' });
   if (!newPassword || String(newPassword).length < 3) {
-    throw err('VALIDATION', 'Пароль минимум 3 символа');
+    throw err('AUTH_PASSWORD_TOO_SHORT', {}, { field: 'newPassword' });
   }
 
   const row = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(name);
-  if (!row || !row.recovery_hash) throw err('AUTH', 'Неверный код восстановления');
+  if (!row || !row.recovery_hash) throw err('AUTH_INVALID_RECOVERY_CODE', {}, { field: 'recoveryCode' });
 
   const valid = bcrypt.compareSync(normalizeCode(recoveryCode), row.recovery_hash);
-  if (!valid) throw err('AUTH', 'Неверный код восстановления');
+  if (!valid) throw err('AUTH_INVALID_RECOVERY_CODE', {}, { field: 'recoveryCode' });
 
   const passwordHash = bcrypt.hashSync(String(newPassword), 10);
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, row.id);
@@ -222,16 +234,16 @@ function resetPassword({ username, recoveryCode, newPassword } = {}) {
 }
 
 function changePassword({ currentPassword, newPassword } = {}) {
-  if (!currentUserId) throw err('AUTH', 'Требуется авторизация');
+  if (!currentUserId) throw err('AUTH_REQUIRED');
   if (!newPassword || String(newPassword).length < 3) {
-    throw err('VALIDATION', 'Пароль минимум 3 символа');
+    throw err('AUTH_PASSWORD_TOO_SHORT', {}, { field: 'newPassword' });
   }
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(currentUserId);
-  if (!row) throw err('AUTH', 'Требуется авторизация');
+  if (!row) throw err('AUTH_REQUIRED');
 
   const valid = bcrypt.compareSync(String(currentPassword || ''), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный текущий пароль');
+  if (!valid) throw err('AUTH_INVALID_CURRENT_PASSWORD', {}, { field: 'currentPassword' });
 
   const passwordHash = bcrypt.hashSync(String(newPassword), 10);
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, row.id);
@@ -241,24 +253,24 @@ function changePassword({ currentPassword, newPassword } = {}) {
 function updateAccount({ id, username, currentPassword, newPassword } = {}) {
   const current = requireCurrentUser();
   const targetId = id === undefined || id === null || id === '' ? current.id : parseInt(id, 10);
-  if (!targetId) throw err('VALIDATION', 'Некорректный аккаунт');
+  if (!targetId) throw err('AUTH_INVALID_ACCOUNT', {}, { field: 'id' });
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
-  if (!row) throw err('AUTH', 'Аккаунт не найден');
+  if (!row) throw err('AUTH_ACCOUNT_NOT_FOUND');
 
   const valid = bcrypt.compareSync(String(currentPassword || ''), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный пароль');
+  if (!valid) throw err('AUTH_INVALID_PASSWORD', {}, { field: 'currentPassword' });
 
   const name = String(username || '').trim();
-  if (!name) throw err('VALIDATION', 'Имя не может быть пустым');
-  if (name.length > 64) throw err('VALIDATION', 'Имя слишком длинное (макс. 64 символа)');
+  if (!name) throw err('AUTH_NAME_REQUIRED', {}, { field: 'username' });
+  if (name.length > 64) throw err('AUTH_NAME_TOO_LONG', {}, { field: 'username' });
 
   const clash = db.prepare('SELECT id FROM users WHERE username = ? COLLATE NOCASE AND id != ?').get(name, targetId);
-  if (clash) throw err('CONFLICT', 'Пользователь с таким именем уже существует');
+  if (clash) throw err('AUTH_USERNAME_TAKEN', {}, { field: 'username' });
 
   let passwordHash = row.password_hash;
   if (newPassword !== undefined && newPassword !== null && String(newPassword) !== '') {
-    if (String(newPassword).length < 3) throw err('VALIDATION', 'Пароль минимум 3 символа');
+    if (String(newPassword).length < 3) throw err('AUTH_PASSWORD_TOO_SHORT', {}, { field: 'newPassword' });
     passwordHash = bcrypt.hashSync(String(newPassword), 10);
   }
 
@@ -269,13 +281,13 @@ function updateAccount({ id, username, currentPassword, newPassword } = {}) {
 }
 
 function regenerateRecovery({ password } = {}) {
-  if (!currentUserId) throw err('AUTH', 'Требуется авторизация');
+  if (!currentUserId) throw err('AUTH_REQUIRED');
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(currentUserId);
-  if (!row) throw err('AUTH', 'Требуется авторизация');
+  if (!row) throw err('AUTH_REQUIRED');
 
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный пароль');
+  if (!valid) throw err('AUTH_INVALID_PASSWORD', {}, { field: 'password' });
 
   const recoveryCode = generateRecoveryCode();
   const recoveryHash = bcrypt.hashSync(normalizeCode(recoveryCode), 10);
@@ -285,13 +297,13 @@ function regenerateRecovery({ password } = {}) {
 }
 
 function deleteAccount({ password } = {}) {
-  if (!currentUserId) throw err('AUTH', 'Требуется авторизация');
+  if (!currentUserId) throw err('AUTH_REQUIRED');
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(currentUserId);
-  if (!row) throw err('AUTH', 'Требуется авторизация');
+  if (!row) throw err('AUTH_REQUIRED');
 
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный пароль');
+  if (!valid) throw err('AUTH_INVALID_PASSWORD', {}, { field: 'password' });
 
   db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
   deleteAvatarFile(row.avatar);
@@ -302,13 +314,13 @@ function deleteAccount({ password } = {}) {
 
 function deleteAccountById({ id, password } = {}) {
   const targetId = parseInt(id, 10);
-  if (!targetId) throw err('VALIDATION', 'Некорректный аккаунт');
+  if (!targetId) throw err('AUTH_INVALID_ACCOUNT', {}, { field: 'id' });
 
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(targetId);
-  if (!row) throw err('AUTH', 'Аккаунт не найден');
+  if (!row) throw err('AUTH_ACCOUNT_NOT_FOUND');
 
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('AUTH', 'Неверный пароль');
+  if (!valid) throw err('AUTH_INVALID_PASSWORD', {}, { field: 'password' });
 
   db.prepare('DELETE FROM users WHERE id = ?').run(row.id);
   deleteAvatarFile(row.avatar);
@@ -334,10 +346,10 @@ function getSecurity() {
 function setPin({ currentPassword, pin } = {}) {
   const row = requireCurrentUser();
   const valid = bcrypt.compareSync(String(currentPassword || ''), row.password_hash);
-  if (!valid) throw err('DENIED', 'Неверный пароль');
+  if (!valid) throw deniedPassword('currentPassword');
 
   const code = String(pin || '').trim();
-  if (!/^\d{4,8}$/.test(code)) throw err('VALIDATION', 'PIN должен содержать 4–8 цифр');
+  if (!/^\d{4,8}$/.test(code)) throw err('AUTH_PIN_FORMAT', {}, { field: 'pin' });
 
   setSetting('pin_hash', bcrypt.hashSync(code, 10));
   return { ok: true };
@@ -346,7 +358,7 @@ function setPin({ currentPassword, pin } = {}) {
 function removePin({ password } = {}) {
   const row = requireCurrentUser();
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('DENIED', 'Неверный пароль');
+  if (!valid) throw deniedPassword('password');
 
   setSetting('pin_hash', null);
   return { ok: true };
@@ -357,14 +369,14 @@ function verifyPin({ pin } = {}) {
   if (!stored) return { ok: true, hasPin: false };
 
   const valid = bcrypt.compareSync(String(pin || ''), stored);
-  if (!valid) throw err('DENIED', 'Неверный PIN');
+  if (!valid) throw err('AUTH_INVALID_PIN', {}, { field: 'pin' });
   return { ok: true, hasPin: true };
 }
 
 function verifyPassword({ password } = {}) {
   const row = requireCurrentUser();
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('DENIED', 'Неверный пароль');
+  if (!valid) throw deniedPassword('password');
   return { ok: true };
 }
 
@@ -387,9 +399,9 @@ function getTerminalSettings(refresh) {
 function updateTerminalSettings({ shell } = {}) {
   requireCurrentUser();
   const id = String(shell || 'auto');
-  if (!shells.isKnownShellId(id)) throw err('VALIDATION', 'Неизвестная оболочка');
+  if (!shells.isKnownShellId(id)) throw err('SHELL_UNKNOWN', {}, { field: 'shell' });
   if (id !== 'auto' && !shells.isAvailable(id)) {
-    throw err('VALIDATION', 'Эта оболочка не найдена на компьютере');
+    throw err('SHELL_NOT_FOUND', { shell: id }, { field: 'shell' });
   }
   setSetting('script_shell', id);
   return getTerminalSettings(false);
@@ -418,7 +430,7 @@ function updateBrowserSettings({ target } = {}) {
   requireCurrentUser();
   const id = String(target || 'internal');
   if (id !== 'internal' && id !== 'system' && !browsers.isAvailable(id)) {
-    throw err('VALIDATION', 'Этот браузер не найден на компьютере');
+    throw err('BROWSER_NOT_FOUND', { target: id }, { field: 'target' });
   }
   setSetting('link_open_target', id);
   return getBrowserSettings(false);
@@ -429,7 +441,7 @@ function updateSecurity({ autoLockMinutes, protectDangerous } = {}) {
 
   if (autoLockMinutes !== undefined) {
     const minutes = parseInt(autoLockMinutes, 10);
-    if (isNaN(minutes) || minutes < 0) throw err('VALIDATION', 'Некорректное значение автоблокировки');
+    if (isNaN(minutes) || minutes < 0) throw err('AUTH_AUTO_LOCK_INVALID', {}, { field: 'autoLockMinutes' });
     setSetting('auto_lock_minutes', String(minutes));
   }
   if (protectDangerous !== undefined) {
@@ -486,7 +498,7 @@ function getStats() {
 function resetData({ password } = {}) {
   const row = requireCurrentUser();
   const valid = bcrypt.compareSync(String(password || ''), row.password_hash);
-  if (!valid) throw err('DENIED', 'Неверный пароль');
+  if (!valid) throw deniedPassword('password');
 
   const projects = db.prepare('SELECT id FROM projects WHERE user_id = ?').all(row.id);
   const uploadsPath = process.env.UPLOADS_PATH || './uploads';

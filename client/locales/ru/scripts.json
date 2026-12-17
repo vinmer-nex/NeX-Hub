@@ -1,0 +1,400 @@
+{
+  "action.add": {
+    "message": "Добавить"
+  },
+  "action.delete": {
+    "message": "Удалить"
+  },
+  "action.duplicate": {
+    "message": "Дублировать"
+  },
+  "action.edit": {
+    "message": "Редактировать"
+  },
+  "action.favoriteAdd": {
+    "message": "В избранное"
+  },
+  "action.favoriteRemove": {
+    "message": "Убрать из избранного"
+  },
+  "action.import": {
+    "message": "Импортировать"
+  },
+  "action.restart": {
+    "message": "Перезапустить"
+  },
+  "action.run": {
+    "message": "Запустить"
+  },
+  "action.save": {
+    "message": "Сохранить"
+  },
+  "action.stop": {
+    "message": "Остановить"
+  },
+  "autostart.failed": {
+    "message": "Автостарт: {error}"
+  },
+  "cards.autoStart": {
+    "message": "автостарт"
+  },
+  "cards.emptyText": {
+    "message": "Добавьте команду для запуска dev-сервера, сборки или git push."
+  },
+  "cards.emptyTitle": {
+    "message": "Скриптов пока нет"
+  },
+  "cards.favorite": {
+    "message": "Избранное"
+  },
+  "cards.withConfirm": {
+    "message": "с подтверждением"
+  },
+  "console.clear": {
+    "message": "Очистить"
+  },
+  "console.clearTooltip": {
+    "message": "Очистить (Ctrl+L)"
+  },
+  "console.commandFailed": {
+    "message": "Не удалось выполнить команду"
+  },
+  "console.copy": {
+    "message": "Копировать"
+  },
+  "console.copyFailed": {
+    "message": "Не удалось скопировать"
+  },
+  "console.copyOutput": {
+    "message": "Копировать вывод"
+  },
+  "console.copySuccess": {
+    "message": "Скопировано"
+  },
+  "console.empty": {
+    "message": "Консоль пуста. Нажмите «Запустить» на карточке скрипта."
+  },
+  "console.exitCode": {
+    "message": " · код {code}",
+    "description": "Дополнение к строке метаданных консоли. Начинается с пробела и разделителя «·»."
+  },
+  "console.inputAria": {
+    "message": "Команда терминала"
+  },
+  "console.linkFailed": {
+    "message": "Не удалось открыть ссылку"
+  },
+  "console.linkTitle": {
+    "message": "Открыть ссылку: {href}"
+  },
+  "console.noScript": {
+    "message": "Сначала выберите или добавьте скрипт"
+  },
+  "console.restartTerminal": {
+    "message": "Перезапустить терминал"
+  },
+  "console.selectScript": {
+    "message": "Выберите скрипт слева"
+  },
+  "console.title": {
+    "message": "Консоль"
+  },
+  "delete.confirmBody": {
+    "message": "Удалить {name}? Это действие необратимо."
+  },
+  "delete.confirmTitle": {
+    "message": "Удаление скрипта"
+  },
+  "discover.checked": {
+    "message": "Проверено: {files}."
+  },
+  "discover.emptyTitle": {
+    "message": "Команды не найдены"
+  },
+  "discover.manual": {
+    "message": "Можно добавить скрипт вручную — кнопка «Добавить скрипт»."
+  },
+  "discover.modalTitle": {
+    "message": "Поиск команд"
+  },
+  "discover.otherSources": {
+    "message": "Другие источники"
+  },
+  "discover.searching": {
+    "message": "Ищу команды..."
+  },
+  "duplicate.fallbackName": {
+    "message": "Скрипт"
+  },
+  "duplicate.suffix": {
+    "message": " (копия)",
+    "description": "Суффикс, который добавляется к имени скрипта при дублировании. Сохраняется в названии нового скрипта."
+  },
+  "duration.minutesSeconds": {
+    "message": "{minutes} мин {seconds} с",
+    "description": "Длительность больше минуты. {minutes} и {seconds} — уже отформатированные числа."
+  },
+  "duration.ms": {
+    "message": "{value} мс",
+    "description": "Длительность меньше секунды. {value} — отформатированное число миллисекунд."
+  },
+  "duration.seconds": {
+    "message": "{value} с",
+    "description": "Длительность меньше минуты. {value} — число секунд с одним знаком после запятой."
+  },
+  "env.formatError": {
+    "message": "Переменная окружения должна быть в формате KEY=VALUE"
+  },
+  "env.keyError": {
+    "message": "Некорректное имя переменной: {key}"
+  },
+  "error.deleteFailed": {
+    "message": "Не удалось удалить скрипт"
+  },
+  "error.discoverFailed": {
+    "message": "Не удалось просканировать папку проекта"
+  },
+  "error.duplicateFailed": {
+    "message": "Не удалось дублировать скрипт"
+  },
+  "error.favoriteFailed": {
+    "message": "Не удалось изменить избранное"
+  },
+  "error.importFailed": {
+    "message": "Не удалось импортировать команды"
+  },
+  "error.reloadFailed": {
+    "message": "Не удалось обновить скрипты"
+  },
+  "error.reorderFailed": {
+    "message": "Не удалось сохранить порядок скриптов"
+  },
+  "error.restartFailed": {
+    "message": "Не удалось перезапустить скрипт"
+  },
+  "error.runFailed": {
+    "message": "Не удалось запустить скрипт"
+  },
+  "error.saveFailed": {
+    "message": "Не удалось сохранить скрипт"
+  },
+  "error.stopAllFailed": {
+    "message": "Не удалось остановить скрипты"
+  },
+  "error.stopFailed": {
+    "message": "Не удалось остановить скрипт"
+  },
+  "error.terminalRestartFailed": {
+    "message": "Не удалось перезапустить терминал"
+  },
+  "event.commandFinishedCode": {
+    "message": "Команда завершена с кодом {code} · {duration}"
+  },
+  "event.commandStopped": {
+    "message": "Команда остановлена · {duration}"
+  },
+  "event.processFinishedCode": {
+    "message": "Процесс завершён с кодом {code} · {duration}"
+  },
+  "event.processFinishedZero": {
+    "message": "Процесс завершён с кодом 0 · {duration}"
+  },
+  "event.processStopped": {
+    "message": "Процесс остановлен · {duration}"
+  },
+  "event.shellHeader": {
+    "message": "Оболочка: {shell} · {cwd}"
+  },
+  "event.terminalFinished": {
+    "message": "Терминал завершён · {duration}"
+  },
+  "event.terminalHeader": {
+    "message": "Терминал · {shell} · {cwd}"
+  },
+  "event.terminalStopped": {
+    "message": "Терминал остановлен · {duration}"
+  },
+  "folderRequired": {
+    "message": "Сначала выберите папку проекта во вкладке «Файлы»"
+  },
+  "import.buttonCount": {
+    "message": "Импортировать ({count})"
+  },
+  "import.duplicateBadge": {
+    "message": "уже добавлен"
+  },
+  "import.filesSubtitle": {
+    "message": "Файлы: {files}"
+  },
+  "import.foundHint": {
+    "message": "Найдено команд: {count}{duplicates, plural, =0 {} other { · уже добавлено: #}}. Отметьте нужные — они появятся в списке скриптов.",
+    "description": "Подсказка в окне импорта команд. {count} — найдено команд, {duplicates} — сколько уже добавлено."
+  },
+  "import.modalTitle": {
+    "message": "Автоимпорт команд"
+  },
+  "import.resultMessage": {
+    "message": "{created, plural, =0 {Новые команды не добавлены} other {Добавлено команд: #}}{skipped, plural, =0 {} other { · пропущено: #}}",
+    "description": "Итог импорта команд. {created} — сколько добавлено, {skipped} — сколько пропущено."
+  },
+  "import.selectAll": {
+    "message": "Выбрать все"
+  },
+  "import.selectOne": {
+    "message": "Выберите хотя бы одну команду"
+  },
+  "import.selectedCount": {
+    "message": "Выбрано: {count}"
+  },
+  "import.workdir": {
+    "message": "Папка: {path}"
+  },
+  "modal.added": {
+    "message": "Скрипт добавлен"
+  },
+  "modal.autoStartSwitch": {
+    "message": "Запускать при открытии проекта"
+  },
+  "modal.autoStartSwitchDesc": {
+    "message": "Скрипт стартует автоматически при входе в проект."
+  },
+  "modal.commandRequired": {
+    "message": "Укажите команду"
+  },
+  "modal.confirmSwitch": {
+    "message": "Спрашивать подтверждение"
+  },
+  "modal.confirmSwitchDesc": {
+    "message": "Показывать окно перед запуском."
+  },
+  "modal.inheritShell": {
+    "message": "Как в настройках ({shell})"
+  },
+  "modal.labelCommand": {
+    "message": "Команда"
+  },
+  "modal.labelEnv": {
+    "message": "Переменные окружения"
+  },
+  "modal.labelName": {
+    "message": "Название"
+  },
+  "modal.labelShell": {
+    "message": "Оболочка"
+  },
+  "modal.labelWorkdir": {
+    "message": "Рабочая папка"
+  },
+  "modal.namePlaceholder": {
+    "message": "Например: Dev-сервер"
+  },
+  "modal.nameRequired": {
+    "message": "Укажите название"
+  },
+  "modal.saved": {
+    "message": "Скрипт сохранён"
+  },
+  "modal.shellUnavailable": {
+    "message": "{label} — не найдено"
+  },
+  "modal.titleEdit": {
+    "message": "Редактировать скрипт"
+  },
+  "modal.titleNew": {
+    "message": "Новый скрипт"
+  },
+  "modal.workdirHint": {
+    "message": "Относительно папки проекта, например server"
+  },
+  "modal.workdirPlaceholder": {
+    "message": "Пусто = корень проекта"
+  },
+  "run.confirmBody": {
+    "message": "Запустить {name}?"
+  },
+  "run.confirmTitle": {
+    "message": "Запуск скрипта"
+  },
+  "shell.auto": {
+    "message": "Авто"
+  },
+  "shell.autoWith": {
+    "message": "Авто ({shell})"
+  },
+  "shellHint.auto": {
+    "message": "Будет использована оболочка из настроек: {shell}.",
+    "description": "Подсказка к выбору оболочки «как в настройках». {shell} — уже локализованное название авто-оболочки."
+  },
+  "shellHint.bash": {
+    "message": "Git Bash: && и || работают."
+  },
+  "shellHint.cmd": {
+    "message": "cmd.exe: && и || работают."
+  },
+  "shellHint.powershell": {
+    "message": "PowerShell 5.1: && не поддерживается — используйте ; или отдельные команды."
+  },
+  "shellHint.pwsh": {
+    "message": "PowerShell 7: && и || работают."
+  },
+  "status.error": {
+    "message": "ошибка"
+  },
+  "status.exited": {
+    "message": "завершён"
+  },
+  "status.failed": {
+    "message": "ошибка"
+  },
+  "status.idle": {
+    "message": "не запущен"
+  },
+  "status.running": {
+    "message": "работает"
+  },
+  "status.stopped": {
+    "message": "остановлен"
+  },
+  "stopAll.confirmBody": {
+    "message": "Остановить все запущенные скрипты этого проекта?"
+  },
+  "stopAll.confirmTitle": {
+    "message": "Остановить все скрипты"
+  },
+  "tab.add": {
+    "message": "Добавить скрипт"
+  },
+  "tab.discover": {
+    "message": "Найти команды"
+  },
+  "tab.discoverTooltip": {
+    "message": "Сканировать package.json, Makefile, composer.json, pyproject.toml, Cargo.toml и docker-compose.yml"
+  },
+  "tab.folderWarning": {
+    "message": "Сначала выберите папку проекта во вкладке «Файлы» — иначе скрипты не смогут запуститься."
+  },
+  "tab.hint": {
+    "message": "Команда выполняется в папке проекта. Внизу — встроенный терминал: команды и переходы по папкам (cd) сохраняются между запросами. Выйти за пределы папки проекта нельзя."
+  },
+  "tab.stopAll": {
+    "message": "Остановить все"
+  },
+  "tab.title": {
+    "message": "Скрипты проекта"
+  },
+  "toast.allStopped": {
+    "message": "Скрипты остановлены"
+  },
+  "toast.deleted": {
+    "message": "Скрипт удалён"
+  },
+  "toast.duplicated": {
+    "message": "Скрипт дублирован"
+  },
+  "toast.restarting": {
+    "message": "Перезапускаю «{name}»"
+  },
+  "toast.stopping": {
+    "message": "Останавливаю «{name}»"
+  }
+}

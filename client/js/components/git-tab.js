@@ -3,11 +3,13 @@
 // здесь только чтение данных и безопасные действия по явному клику.
 import api from '../api.js';
 import store from '../store.js';
-import { svgIcon, escapeHTML, formatDate, showToast } from '../utils/dom.js';
+import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
 import { highlightText } from '../utils/format.js';
 import { openExternalLink } from '../utils/links.js';
 import { showMenu } from './context-menu.js';
 import { openModal } from './modal.js';
+import { t, format, onLanguageChanged } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 const LOG_LIMIT = 30;
 const DIFF_LINE_LIMIT = 4000;
@@ -85,34 +87,25 @@ function syncCommitHeight() {
   input.style.height = Math.min(input.scrollHeight, 96) + 'px';
 }
 
-function plural(n, one, few, many) {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return many;
-  if (b > 1 && b < 5) return few;
-  if (b === 1) return one;
-  return many;
-}
-
 function fileCount(n) {
-  return n + ' ' + plural(n, 'файл', 'файла', 'файлов');
+  return t('git:files.count', { count: n });
 }
 
 function whenLabel(timestamp) {
   if (!timestamp) return '';
-  return formatDate(new Date(timestamp * 1000).toISOString());
+  return format.formatDate(new Date(timestamp * 1000).toISOString());
 }
 
 function dateLabel(timestamp) {
-  if (!timestamp) return 'Без даты';
+  if (!timestamp) return t('git:date.none');
   const d = new Date(timestamp * 1000);
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((start - day) / 86400000);
-  if (diff === 0) return 'Сегодня';
-  if (diff === 1) return 'Вчера';
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+  if (diff === 0) return t('common:date.today');
+  if (diff === 1) return t('common:date.yesterday');
+  return format.formatDateOnly(d, { day: 'numeric', month: 'long' });
 }
 
 function statusClass(status) {
@@ -138,7 +131,7 @@ function isConflictState() {
 }
 
 function operationLabel(op) {
-  return OPERATION_LABELS[op] || 'Операция';
+  return OPERATION_LABELS[op] || t('git:operation.unknown');
 }
 
 // ==================== состояние ====================
@@ -230,7 +223,7 @@ function filesSignature(files) {
 function renderSignature() {
   const status = S.status;
   if (!status) {
-    return 'none\u0004' + S.view + '\u0004' + S.busy + '\u0004' + ((S.statusError && S.statusError.message) || '');
+    return 'none\u0004' + S.view + '\u0004' + S.busy + '\u0004' + gitErrorText(S.statusError, '');
   }
   const files = filesSignature(status.files);
   const counts = status.counts || {};
@@ -380,7 +373,7 @@ async function loadStatus(options) {
       }
     } else {
       S.status = null;
-      S.statusError = data || { state: 'error', message: 'Не удалось прочитать репозиторий' };
+      S.statusError = data || { state: 'error', message: t('git:error.repoRead') };
     }
   } catch (err) {
     if (token !== S.requestToken) return;
@@ -389,7 +382,7 @@ async function loadStatus(options) {
       return;
     }
     S.status = null;
-    S.statusError = { state: 'error', message: (err && err.message) || 'Не удалось прочитать репозиторий' };
+    S.statusError = { state: 'error', cause: err, message: (err && err.message) || t('git:error.repoRead') };
   }
 
   const sig = renderSignature();
@@ -432,7 +425,7 @@ async function loadLog(reset) {
     if (gen !== S.gen) return;
     S.logHasMore = false;
     S.logLoaded = true;
-    showToast((err && err.message) || 'Не удалось загрузить историю', true);
+    showToast(getErrorMessage(err, t, t('git:error.loadHistory')), true);
   }
 
   S.logLoading = false;
@@ -466,7 +459,7 @@ async function runSearch() {
     if (gen !== S.gen || token !== S.searchGen) return;
     S.searchResults = [];
     S.searchHasMore = false;
-    showToast((err && err.message) || 'Не удалось выполнить поиск', true);
+    showToast(getErrorMessage(err, t, t('git:error.search')), true);
   }
 
   S.searchLoading = false;
@@ -501,7 +494,7 @@ function renderBody() {
 
 function renderLoading() {
   return '<div class="git-loading">' + icon('git-commit', 'lg') +
-    '<span>Читаю репозиторий…</span></div>';
+    '<span>' + esc(t('git:loading.repo')) + '</span></div>';
 }
 
 function renderBoard() {
@@ -532,13 +525,13 @@ function renderToolbar() {
   '</div>';
 
   if (detached) {
-    html += '<span class="git-pill is-warn" title="HEAD не указывает на ветку">detached</span>';
+    html += '<span class="git-pill is-warn" title="' + escAttr(t('git:detached.tooltip')) + '">detached</span>';
   }
   if (status.operation) {
     html += '<span class="git-pill is-warn">' + esc(operationLabel(status.operation)) + '</span>';
   }
   if (status.counts.files) {
-    html += '<span class="git-dirty-pill"><span class="dot"></span>' + fileCount(status.counts.files) + '</span>';
+    html += '<span class="git-dirty-pill"><span class="dot"></span>' + esc(fileCount(status.counts.files)) + '</span>';
   }
 
   html += '<span class="git-toolbar-spacer"></span>';
@@ -547,21 +540,21 @@ function renderToolbar() {
     html += '<div class="git-menu-wrap git-sync-wrap">' +
       '<span class="git-split">' +
         '<button class="btn btn-sm btn-primary git-sync-btn" type="button" data-git-act="fetch"' +
-          (S.busy === 'fetch' ? ' disabled' : '') + ' title="Получить изменения без слияния">' +
-          icon('refresh') + '<span>Синхронизировать</span>' + counts +
+          (S.busy === 'fetch' ? ' disabled' : '') + ' title="' + escAttr(t('git:sync.fetchTooltip')) + '">' +
+          icon('refresh') + '<span>' + esc(t('git:toolbar.sync')) + '</span>' + counts +
         '</button>' +
-        '<button class="btn btn-sm btn-primary git-caret" type="button" data-git-act="menu" data-menu="sync" aria-label="Действия синхронизации">' +
+        '<button class="btn btn-sm btn-primary git-caret" type="button" data-git-act="menu" data-menu="sync" aria-label="' + escAttr(t('git:sync.menuAria')) + '">' +
           icon('chevron-down') +
         '</button>' +
       '</span>' +
       renderSyncMenu() +
     '</div>';
   } else {
-    html += '<span class="git-pill" title="Удалённый репозиторий не настроен">локальный репозиторий</span>';
+    html += '<span class="git-pill" title="' + escAttr(t('git:remote.notConfigured')) + '">' + esc(t('git:remote.local')) + '</span>';
   }
 
   html += '<div class="git-menu-wrap git-more-wrap">' +
-    '<button class="btn btn-sm btn-tertiary btn-icon git-icon-btn" type="button" data-git-act="menu" data-menu="more" aria-label="Ещё" title="Ещё">' +
+    '<button class="btn btn-sm btn-tertiary btn-icon git-icon-btn" type="button" data-git-act="menu" data-menu="more" aria-label="' + escAttr(t('git:more.tooltip')) + '" title="' + escAttr(t('git:more.tooltip')) + '">' +
       icon('ellipsis') +
     '</button>' +
     renderMoreMenu() +
@@ -580,15 +573,15 @@ function closeMenuMarkup(name, align) {
 function renderBranchMenu() {
   const status = S.status;
   let html = closeMenuMarkup('branch', 'left');
-  html += '<div class="git-menu-label">Ветки</div>';
+  html += '<div class="git-menu-label">' + esc(t('git:branches.title')) + '</div>';
 
   if (!status.branches.length) {
-    html += '<div class="git-menu-empty">Веток пока нет</div>';
+    html += '<div class="git-menu-empty">' + esc(t('git:branches.empty')) + '</div>';
   }
 
   status.branches.forEach(function(branch) {
     const meta = branch.current
-      ? 'текущая'
+      ? t('git:branches.current')
       : ((branch.ahead ? '↑' + branch.ahead : '') + (branch.behind ? ' ↓' + branch.behind : '')).trim();
     html += '<button class="git-branch-row' + (branch.current ? ' current' : '') + '" type="button" role="menuitem" ' +
       'data-git-act="switch-branch" data-branch="' + escAttr(branch.name) + '"' +
@@ -601,9 +594,9 @@ function renderBranchMenu() {
 
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="create-branch">' +
-    icon('plus') + 'Создать ветку</button>';
+    icon('plus') + esc(t('git:branches.create')) + '</button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="remote-branches">' +
-    icon('external-link') + 'Удалённые ветки</button>';
+    icon('external-link') + esc(t('git:branches.remote')) + '</button>';
   html += '</div>';
   return html;
 }
@@ -614,14 +607,16 @@ function renderSyncMenu() {
   let html = closeMenuMarkup('sync', 'right');
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="fetch"' +
     (S.busy === 'fetch' ? ' disabled' : '') + '>' +
-    icon('refresh') + 'Fetch<span class="hint">безопасно</span></button>';
+    icon('refresh') + 'Fetch<span class="hint">' + esc(t('git:sync.safe')) + '</span></button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="pull"' +
     (!status.behind || S.busy === 'pull' ? ' disabled' : '') + '>' +
     icon('arrow-down') + 'Pull<span class="hint">fast-forward' + (status.behind ? ' · ↓' + status.behind : '') + '</span></button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="push"' +
     ((!status.hasCommits || (!status.ahead && upstream) || S.busy === 'push') ? ' disabled' : '') + '>' +
     icon('arrow-up') + 'Push<span class="hint">' +
-      (!status.hasCommits ? 'сначала коммит' : (upstream ? (status.ahead ? '↑' + status.ahead : 'нет коммитов') : 'назначить upstream')) +
+      esc(!status.hasCommits
+        ? t('git:sync.pushNoCommits')
+        : (upstream ? (status.ahead ? '↑' + status.ahead : t('git:sync.noCommits')) : t('git:sync.setUpstream'))) +
     '</span></button>';
   html += '</div>';
   return html;
@@ -630,19 +625,19 @@ function renderSyncMenu() {
 function renderMoreMenu() {
   const status = S.status;
   let html = closeMenuMarkup('more', 'right');
-  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="refresh" title="Перечитать локальное состояние репозитория">' +
-    icon('refresh') + 'Обновить статус<span class="hint">локально · R</span></button>';
+  html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="refresh" title="' + escAttr(t('git:more.refreshTooltip')) + '">' +
+    icon('refresh') + esc(t('git:more.refresh')) + '<span class="hint">' + esc(t('git:more.localHint')) + '</span></button>';
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-folder">' +
-    icon('folder') + 'Открыть папку</button>';
+    icon('folder') + esc(t('git:more.openFolder')) + '</button>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="copy-path">' +
-    icon('copy') + 'Скопировать путь</button>';
+    icon('copy') + esc(t('git:action.copyPath')) + '</button>';
   html += '<div class="git-menu-sep"></div>';
   html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="tags">' +
-    icon('tag') + 'Теги и версии</button>';
+    icon('tag') + esc(t('git:tags.title')) + '</button>';
   if (status.remote && status.remote.web) {
     html += '<button class="git-menu-item" type="button" role="menuitem" data-git-act="open-url" data-url="' + escAttr(status.remote.web) + '">' +
-      icon('external-link') + 'Репозиторий на ' + esc(status.remote.host || 'сервере') + '</button>';
+      icon('external-link') + esc(t('git:more.repositoryOn', { host: status.remote.host || t('git:more.serverFallback') })) + '</button>';
   }
   html += '<div class="git-menu-sep"></div>';
   html += '<div class="git-menu-note">' + icon('git-commit') + ' Git ' + esc(status.gitVersion || '') + '</div>';
@@ -656,9 +651,11 @@ function renderSubbar() {
   if (isConflictState()) {
     const count = S.status.conflicts.length;
     return '<div class="git-subbar">' +
-      '<div class="git-seg"><button class="active" type="button">Конфликты <span class="count">' + count + '</span></button></div>' +
+      '<div class="git-seg"><button class="active" type="button">' + esc(t('git:tab.conflicts')) + ' <span class="count">' + count + '</span></button></div>' +
       '<div class="git-subbar-right"><span class="git-subbar-hint">' +
-        (S.status.operation ? esc(operationLabel(S.status.operation)) + ' не завершён' : 'есть неразрешённые файлы') +
+        esc(S.status.operation
+          ? t('git:operation.notFinished', { operation: operationLabel(S.status.operation) })
+          : t('git:conflict.unresolvedFiles')) +
       '</span></div>' +
     '</div>';
   }
@@ -667,13 +664,13 @@ function renderSubbar() {
   return '<div class="git-subbar">' +
     '<div class="git-seg" role="tablist">' +
       '<button class="' + (S.view === 'changes' ? 'active' : '') + '" type="button" data-git-act="view" data-view="changes">' +
-        'Изменения <span class="count">' + total + '</span></button>' +
+        esc(t('git:tab.changes')) + ' <span class="count">' + total + '</span></button>' +
       '<button class="' + (S.view === 'history' ? 'active' : '') + '" type="button" data-git-act="view" data-view="history">' +
-        'История</button>' +
+        esc(t('git:tab.history')) + '</button>' +
     '</div>' +
     (S.view === 'history'
       ? '<div class="git-subbar-right"><div class="git-searchbox">' + icon('search') +
-          '<input id="gitHistorySearch" placeholder="Сообщение, автор или хеш" value="' + escAttr(S.query) + '" autocomplete="off">' +
+          '<input id="gitHistorySearch" placeholder="' + escAttr(t('git:history.searchPlaceholder')) + '" value="' + escAttr(S.query) + '" autocomplete="off">' +
           '<kbd>/</kbd></div></div>'
       : renderSelectAll()) +
   '</div>';
@@ -689,17 +686,17 @@ function renderSelectAll() {
   const staged = files.filter(function(f) { return f.staged && !f.conflict; }).length;
   const all = staged >= total;
   const partial = staged > 0 && !all;
-  const label = all ? 'Снять всё с подготовки' : 'Подготовить все файлы · Ctrl+A';
+  const label = all ? t('git:selectAll.unstage') : t('git:selectAll.stage');
   return '<div class="git-subbar-right">' +
     '<button class="git-select-all' + (all ? ' is-all' : '') + (partial ? ' is-partial' : '') + '" type="button" data-git-act="stage-all" ' +
       'role="checkbox" aria-checked="' + (all ? 'true' : (partial ? 'mixed' : 'false')) + '" title="' + escAttr(label) + '">' +
       '<span class="git-check">' + icon(partial ? 'minus' : 'check') + '</span>' +
-      '<span>Все файлы</span>' +
+      '<span>' + esc(t('git:selectAll.label')) + '</span>' +
     '</button>' +
     '<button class="git-select-all git-discard-all" type="button" data-git-act="discard-all" ' +
-      'title="Отменить все изменения в рабочей папке">' +
+      'title="' + escAttr(t('git:selectAll.discardTooltip')) + '">' +
       icon('undo') +
-      '<span>Отменить все</span>' +
+      '<span>' + esc(t('git:selectAll.discard')) + '</span>' +
     '</button>' +
   '</div>';
 }
@@ -855,7 +852,7 @@ function queueStageRequest(targets) {
     settlePending(targets, false);
     if (stillCurrent) {
       render();
-      showToast((err && err.message) || 'Не удалось изменить индекс', true);
+      showToast(getErrorMessage(err, t, t('git:error.stage')), true);
     }
     scheduleReconcile();
   });
@@ -902,9 +899,9 @@ function renderChangesBoard() {
     const modified = files.filter(function(f) { return !f.staged && !f.untracked && !f.conflict; });
     const untracked = files.filter(function(f) { return f.untracked; });
 
-    if (staged.length) html += renderGroup('staged', 'Подготовлено', staged);
-    if (modified.length) html += renderGroup('changes', 'Изменения', modified);
-    if (untracked.length) html += renderGroup('untracked', 'Новые файлы', untracked);
+    if (staged.length) html += renderGroup('staged', t('git:group.staged'), staged);
+    if (modified.length) html += renderGroup('changes', t('git:tab.changes'), modified);
+    if (untracked.length) html += renderGroup('untracked', t('git:group.untracked'), untracked);
     html += renderCommitBar();
   }
 
@@ -914,11 +911,11 @@ function renderChangesBoard() {
 function renderOperationBanner() {
   const op = S.status.operation;
   return '<div class="git-alert git-op-banner">' + icon('alert') +
-    '<div class="git-alert-text"><b>' + esc(operationLabel(op)) + ' не завершён</b>' +
-      '<span>Конфликтов больше нет. Завершите операцию или прервите её.</span></div>' +
+    '<div class="git-alert-text"><b>' + esc(t('git:operation.notFinished', { operation: operationLabel(op) })) + '</b>' +
+      '<span>' + esc(t('git:operation.finishHint')) + '</span></div>' +
     '<div class="git-alert-actions">' +
-      '<button class="btn btn-sm btn-secondary" type="button" data-git-act="abort-op">Прервать</button>' +
-      '<button class="btn btn-sm btn-primary" type="button" data-git-act="continue-op">Завершить</button>' +
+      '<button class="btn btn-sm btn-secondary" type="button" data-git-act="abort-op">' + esc(t('git:action.abort')) + '</button>' +
+      '<button class="btn btn-sm btn-primary" type="button" data-git-act="continue-op">' + esc(t('git:action.finish')) + '</button>' +
     '</div>' +
   '</div>';
 }
@@ -943,7 +940,7 @@ function renderGroup(id, title, files) {
       // Сентинел: как только он появляется в зоне видимости, подгружаем
       // следующую порцию — кнопка «Показать ещё» больше не нужна.
       html += '<div class="git-group-sentinel" data-git-more="' + id + '">' +
-        '<span>Показано ' + shown.length + ' из ' + files.length + '</span>' +
+        '<span>' + esc(t('git:group.shown', { shown: shown.length, total: files.length })) + '</span>' +
       '</div>';
     }
   }
@@ -957,7 +954,7 @@ function renderFileRow(file) {
 
   let stats = '';
   if (file.untracked) {
-    stats = '<span class="git-stat git-stat-new">новый</span>';
+    stats = '<span class="git-stat git-stat-new">' + esc(t('git:file.new')) + '</span>';
   } else if (file.binary) {
     stats = '<span class="git-stat git-stat-bin">bin</span>';
   } else {
@@ -965,10 +962,11 @@ function renderFileRow(file) {
     if (file.del) stats += '<span class="git-stat git-del">−' + file.del + '</span>';
   }
 
+  const stageTitle = file.staged ? t('git:file.unstageTitle') : t('git:file.stageTitle');
   return '<div class="git-file' + (file.staged ? ' staged' : '') + (open ? ' open' : '') + '" ' +
       'role="button" tabindex="0" data-git-act="diff" data-key="' + escAttr(key) + '" data-path="' + escAttr(file.path) + '" data-staged="' + (file.staged ? '1' : '0') + '">' +
     '<button class="git-check" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="' + (file.staged ? '1' : '0') + '" ' +
-      'title="' + (file.staged ? 'Снять с подготовки' : 'Подготовить файл') + '" aria-label="' + (file.staged ? 'Снять с подготовки' : 'Подготовить файл') + '">' +
+      'title="' + escAttr(stageTitle) + '" aria-label="' + escAttr(stageTitle) + '">' +
       icon('check') +
     '</button>' +
     '<span class="git-status st-' + statusClass(status) + '">' + esc(status) + '</span>' +
@@ -983,20 +981,20 @@ function renderDiffBlock(key) {
   let body = '';
 
   if (entry.loading) {
-    body = '<div class="git-diff-note">Загрузка diff…</div>';
+    body = '<div class="git-diff-note">' + esc(t('git:diff.loading')) + '</div>';
   } else if (entry.error) {
-    body = '<div class="git-diff-note">' + esc(entry.error) + '</div>';
+    body = '<div class="git-diff-note">' + esc(gitErrorText(entry.error, t('git:error.diffFailed'))) + '</div>';
   } else if (!entry.data) {
-    body = '<div class="git-diff-note">Загрузка diff…</div>';
+    body = '<div class="git-diff-note">' + esc(t('git:diff.loading')) + '</div>';
   } else if (entry.data.binary) {
-    body = '<div class="git-diff-note">' + esc(entry.data.note || 'Бинарный файл — diff недоступен') + '</div>';
+    body = '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.binaryUnavailable')) + '</div>';
   } else if (!entry.data.diff) {
-    body = '<div class="git-diff-note">' + esc(entry.data.note || 'Diff недоступен') + '</div>';
+    body = '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.unavailable')) + '</div>';
   } else {
     const parsed = parseDiff(entry.data.diff);
     body = '<div class="git-diff-body">' + parsed.lines.map(renderDiffLine).join('') + '</div>' +
-      (entry.data.truncated ? '<div class="git-diff-note">' + esc(entry.data.note || 'Diff показан не полностью') + '</div>' : '') +
-      (parsed.truncated ? '<div class="git-diff-note">Показаны первые ' + DIFF_LINE_LIMIT + ' строк — откройте файл в редакторе для полного diff</div>' : '');
+      (entry.data.truncated ? '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.truncated')) + '</div>' : '') +
+      (parsed.truncated ? '<div class="git-diff-note">' + esc(t('git:diff.linesLimit', { limit: DIFF_LINE_LIMIT })) + '</div>' : '');
   }
 
   return '<div class="git-diff" data-diff-key="' + escAttr(key) + '">' +
@@ -1068,24 +1066,28 @@ function renderDiffLine(line) {
 function renderCommitBar() {
   const staged = S.status.counts.staged;
   const busy = S.busy === 'commit';
+  const commitLabel = busy
+    ? t('git:commit.busy')
+    : (staged ? t('git:commit.buttonCount', { count: staged }) : t('git:commit.button'));
   return '<div class="git-commitbar"><div class="git-commit-line">' +
-    '<textarea class="git-commit-input" id="gitCommitMsg" rows="1" maxlength="5000" placeholder="Сообщение коммита">' + esc(S.message) + '</textarea>' +
+    '<textarea class="git-commit-input" id="gitCommitMsg" rows="1" maxlength="5000" placeholder="' + escAttr(t('git:commit.placeholder')) + '">' + esc(S.message) + '</textarea>' +
     '<button class="btn btn-sm btn-primary git-commit-btn" type="button" data-git-act="commit"' +
       (staged && !busy ? '' : ' disabled') + '>' +
-      (busy ? 'Коммит…' : 'Закоммитить' + (staged ? ' · ' + staged : '')) +
+      esc(commitLabel) +
     '</button>' +
   '</div>' +
-  (staged ? '<div class="git-commit-hint">Подготовлено: ' + fileCount(staged) + ' · Ctrl+Enter</div>' : '') +
+  (staged ? '<div class="git-commit-hint">' + esc(t('git:commit.stagedHint', { files: fileCount(staged) })) + '</div>' : '') +
   '</div>';
 }
 
 function renderClean() {
+  const branch = S.status.detached ? '@' + S.status.shortHead : S.status.branch;
   return '<div class="git-clean">' +
     '<div class="git-clean-icon">' + icon('check') + '</div>' +
-    '<h3>Рабочее дерево чистое</h3>' +
-    '<p>Все изменения закоммичены. Ветка ' + esc(S.status.detached ? '@' + S.status.shortHead : S.status.branch) + ' готова к работе.</p>' +
+    '<h3>' + esc(t('git:clean.title')) + '</h3>' +
+    '<p>' + esc(t('git:clean.text', { branch })) + '</p>' +
     '<div class="git-clean-actions">' +
-      '<button class="btn btn-sm btn-secondary" type="button" data-git-act="view" data-view="history">' + icon('clock') + 'История коммитов</button>' +
+      '<button class="btn btn-sm btn-secondary" type="button" data-git-act="view" data-view="history">' + icon('clock') + esc(t('git:clean.history')) + '</button>' +
     '</div>' +
   '</div>';
 }
@@ -1101,12 +1103,12 @@ function renderHistoryBoard() {
 
 function renderHistoryContent() {
   if (S.logLoading && !S.log.length) {
-    return '<div class="git-history-loading">Загрузка истории…</div>';
+    return '<div class="git-history-loading">' + esc(t('git:history.loading')) + '</div>';
   }
 
   const query = S.query.trim();
   if (query && S.searchLoading && !S.searchResults) {
-    return '<div class="git-history-loading">Ищу коммиты…</div>';
+    return '<div class="git-history-loading">' + esc(t('git:history.searching')) + '</div>';
   }
 
   const list = query ? (S.searchResults || []) : S.log;
@@ -1114,11 +1116,11 @@ function renderHistoryContent() {
 
   if (!list.length) {
     if (S.logLoading) {
-      html += '<div class="git-history-loading">Загрузка истории…</div>';
+      html += '<div class="git-history-loading">' + esc(t('git:history.loading')) + '</div>';
     } else if (query) {
-      html += '<div class="git-no-results"><b>Ничего не найдено</b>Поиск идёт по сообщению, автору и хешу последних 300 коммитов</div>';
+      html += '<div class="git-no-results"><b>' + esc(t('git:history.noResults')) + '</b>' + esc(t('git:history.noResultsHint')) + '</div>';
     } else {
-      html += '<div class="git-no-results"><b>Коммитов пока нет</b>Первый коммит появится после подготовки файлов</div>';
+      html += '<div class="git-no-results"><b>' + esc(t('git:history.empty')) + '</b>' + esc(t('git:history.emptyHint')) + '</div>';
     }
   } else {
     let currentLabel = '';
@@ -1133,13 +1135,13 @@ function renderHistoryContent() {
   }
 
   if (query && S.searchHasMore) {
-    html += '<div class="git-search-note">Показаны первые ' + LOG_LIMIT + ' совпадений — уточните запрос</div>';
+    html += '<div class="git-search-note">' + esc(t('git:history.searchLimit', { limit: LOG_LIMIT })) + '</div>';
   }
 
   if (S.logHasMore && !query) {
     html += '<div class="git-loadmore"><button type="button" data-git-act="load-more"' +
       (S.logLoading ? ' disabled' : '') + '>' +
-      (S.logLoading ? 'Загрузка…' : 'Показать более старые коммиты') + '</button></div>';
+      esc(S.logLoading ? t('common:loading') : t('git:history.loadMore')) + '</button></div>';
   }
 
   return html;
@@ -1149,9 +1151,10 @@ function renderCommitRow(commit) {
   const selected = S.selected === commit.hash;
   const tags = (commit.tags || []).slice(0, 2);
   const query = S.query.trim();
+  const rawMessage = commit.message || t('git:history.noMessage');
   const messageHTML = query
-    ? highlightText(commit.message || '(без сообщения)', query)
-    : esc(commit.message || '(без сообщения)');
+    ? highlightText(rawMessage, query)
+    : esc(rawMessage);
   const authorHTML = query ? highlightText(commit.author, query) : esc(commit.author);
   let html = '<button class="git-commit-row' + (commit.isMerge ? ' merge' : '') + (selected ? ' selected' : '') + '" type="button" ' +
       'data-git-act="select-commit" data-hash="' + escAttr(commit.hash) + '" aria-expanded="' + (selected ? 'true' : 'false') + '">' +
@@ -1165,7 +1168,7 @@ function renderCommitRow(commit) {
         '<span>' + authorHTML + '</span><span>·</span><span>' + esc(whenLabel(commit.timestamp)) + '</span>' +
         (commit.isMerge
           ? '<span class="badge badge-default badge-xs">merge</span>'
-          : '<span>·</span><span>' + fileCount(commit.filesCount) + '</span>' + diffStat(commit.additions, commit.deletions)) +
+          : '<span>·</span><span>' + esc(fileCount(commit.filesCount)) + '</span>' + diffStat(commit.additions, commit.deletions)) +
       '</span>' +
     '</span>' +
     '<code class="git-hash">' + esc(commit.shortHash) + '</code>' +
@@ -1189,7 +1192,7 @@ function renderCommitDetail(commit) {
   const cached = S.detailCache.get(commit.hash);
   if (!cached) {
     return '<div class="git-commit-detail"><div class="git-diff-note">' +
-      (S.detailLoading === commit.hash ? 'Загрузка деталей…' : 'Детали не загрузились') +
+      esc(S.detailLoading === commit.hash ? t('git:detail.loading') : t('git:detail.failed')) +
     '</div></div>';
   }
 
@@ -1199,7 +1202,7 @@ function renderCommitDetail(commit) {
 
   let filesHTML = shownFiles.map(function(file) {
     const path = file.openPath != null && file.openPath !== '' ? file.openPath : file.path;
-    return '<div class="git-cd-file" data-path="' + escAttr(path) + '" data-status="' + escAttr(file.status || '') + '" title="ПКМ — открыть в редакторе">' +
+    return '<div class="git-cd-file" data-path="' + escAttr(path) + '" data-status="' + escAttr(file.status || '') + '" title="' + escAttr(t('git:file.contextHint')) + '">' +
       '<span class="git-status st-' + statusClass(file.status) + ' st">' + esc(file.status) + '</span>' +
       '<span class="name">' + esc(file.path) + '</span>' +
       diffStat(file.add, file.del) +
@@ -1207,7 +1210,7 @@ function renderCommitDetail(commit) {
   }).join('');
 
   if (files.length > shownFiles.length) {
-    filesHTML += '<div class="git-cd-more">и ещё ' + (files.length - shownFiles.length) + ' ' + plural(files.length - shownFiles.length, 'файл', 'файла', 'файлов') + '</div>';
+    filesHTML += '<div class="git-cd-more">' + esc(t('git:detail.moreFiles', { count: files.length - shownFiles.length })) + '</div>';
   }
 
   const tags = detail.tags || [];
@@ -1220,7 +1223,7 @@ function renderCommitDetail(commit) {
     '<div class="git-cd-head">' +
       '<span class="git-avatar">' + esc((detail.author || '?').trim().charAt(0).toUpperCase()) + '</span>' +
       '<span>' + esc(detail.author) + '</span><span class="sep">·</span><span>' + esc(whenLabel(detail.timestamp)) + '</span>' +
-      '<button class="git-hash-chip" type="button" data-git-act="copy" data-copy="' + escAttr(detail.hash) + '" title="Скопировать полный хеш">' +
+      '<button class="git-hash-chip" type="button" data-git-act="copy" data-copy="' + escAttr(detail.hash) + '" title="' + escAttr(t('git:detail.copyHash')) + '">' +
         esc(detail.shortHash) + icon('copy') +
       '</button>' +
       diffStat(files.reduce(function(s, f) { return s + (f.add || 0); }, 0), files.reduce(function(s, f) { return s + (f.del || 0); }, 0)) +
@@ -1237,8 +1240,8 @@ function renderCommitDetail(commit) {
       tags.map(function(tag) { return '<span class="badge badge-accent badge-xs">' + esc(tag) + '</span>'; }).join(' ') +
       (versionTag
         ? (knownVersion
-            ? '<span>версия ' + esc(versionTag.replace(/^v/i, '')) + '</span>'
-            : '<button class="git-link-btn" type="button" data-git-act="version" data-tag="' + escAttr(versionTag) + '">создать версию</button>')
+            ? '<span>' + esc(t('git:tags.version', { version: versionTag.replace(/^v/i, '') })) + '</span>'
+            : '<button class="git-link-btn" type="button" data-git-act="version" data-tag="' + escAttr(versionTag) + '">' + esc(t('git:tags.createVersion')) + '</button>')
         : '') +
     '</div>';
   }
@@ -1254,40 +1257,58 @@ function renderConflictBoard() {
   const status = S.status;
   const conflicts = status.files.filter(function(f) { return f.conflict; });
   const files = conflicts.map(function(file) {
-    return '<div class="git-conflict-file" data-path="' + escAttr(file.path) + '" title="ПКМ — открыть в редакторе">' +
+    return '<div class="git-conflict-file" data-path="' + escAttr(file.path) + '" title="' + escAttr(t('git:file.contextHint')) + '">' +
       '<span class="git-status st-U">' + esc(file.status || 'U') + '</span>' +
       '<span class="path">' + esc(file.path) + '</span>' +
       '<button class="git-mini-btn" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="0"' +
         (S.pending.has(file.path) ? ' disabled' : '') + '>' +
-        (S.pending.has(file.path) ? 'Отмечаю…' : 'Отметить решённым') + '</button>' +
+        esc(S.pending.has(file.path) ? t('git:conflict.marking') : t('git:conflict.markResolved')) + '</button>' +
     '</div>';
   }).join('');
 
+  const conflictTitle = status.operation
+    ? (conflicts.length
+        ? t('git:conflict.operationInProgressCount', { operation: operationLabel(status.operation), count: conflicts.length })
+        : t('git:conflict.operationInProgress', { operation: operationLabel(status.operation) }))
+    : (conflicts.length
+        ? t('git:conflict.unresolvedCount', { count: conflicts.length })
+        : t('git:conflict.unresolved'));
+
   return '<div class="git-alert">' + icon('alert') +
-      '<div class="git-alert-text"><b>' +
-        (status.operation ? operationLabel(status.operation) + ' в процессе' : 'Неразрешённые конфликты') +
-        (conflicts.length ? ' · ' + conflicts.length + ' ' + plural(conflicts.length, 'файл', 'файла', 'файлов') : '') +
-      '</b><span>Разрешите конфликты в редакторе (ПКМ по файлу) — NeX Hub не меняет файлы сам.</span></div>' +
+      '<div class="git-alert-text"><b>' + esc(conflictTitle) +
+      '</b><span>' + esc(t('git:conflict.help')) + '</span></div>' +
       (status.operation
         ? '<div class="git-alert-actions">' +
-            '<button class="btn btn-sm btn-danger" type="button" data-git-act="abort-op">Прервать</button>' +
+            '<button class="btn btn-sm btn-danger" type="button" data-git-act="abort-op">' + esc(t('git:action.abort')) + '</button>' +
           '</div>'
         : '') +
     '</div>' +
     (conflicts.length
-      ? '<div class="git-help">Git оставил в файлах маркеры <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code> и <code>=======</code>. ' +
-          'Уберите лишнее, сохраните файлы, отметьте их решёнными и завершите операцию.</div>'
+      ? '<div class="git-help">' + esc(t('git:conflict.gitHelp', { start: '<<<<<<<', end: '=======' })) + '</div>'
       : '') +
     files +
     (status.operation
       ? '<div class="git-conflict-actions">' +
-          '<button class="btn btn-sm btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + 'Обновить</button>' +
-          '<button class="btn btn-sm btn-primary" type="button" data-git-act="continue-op">Завершить ' + esc(operationLabel(status.operation).toLowerCase()) + '</button>' +
+          '<button class="btn btn-sm btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + esc(t('common:actions.refresh')) + '</button>' +
+          '<button class="btn btn-sm btn-primary" type="button" data-git-act="continue-op">' + esc(t('git:conflict.finish', { operation: operationLabel(status.operation).toLowerCase() })) + '</button>' +
         '</div>'
       : '');
 }
 
 // ==================== деградация ====================
+
+function gitErrorText(error, fallback) {
+  if (!error) return fallback || '';
+  if (typeof error === 'string') return error;
+  if (error.cause) return getErrorMessage(error.cause, t, fallback || '');
+  if (error.code) return getErrorMessage(error, t, fallback || '');
+  return error.message || fallback || '';
+}
+
+onLanguageChanged(function () {
+  S.lastSig = '';
+  if (boundRoot) render();
+});
 
 function renderStateScreen(error) {
   const state = error.state || 'error';
@@ -1296,9 +1317,9 @@ function renderStateScreen(error) {
   if (state === 'no_folder') {
     return emptyScreen({
       icon: 'git-commit',
-      title: 'Папка проекта не выбрана',
-      text: 'Выберите папку проекта — NeX Hub найдёт в ней git-репозиторий и покажет изменения, историю, ветки и теги.',
-      actions: '<button class="btn btn-primary" type="button" data-git-act="choose-folder">' + icon('folder') + 'Выбрать папку</button>'
+      title: t('git:empty.noFolder.title'),
+      text: t('git:empty.noFolder.text'),
+      actions: '<button class="btn btn-primary" type="button" data-git-act="choose-folder">' + icon('folder') + esc(t('git:action.chooseFolder')) + '</button>'
     });
   }
 
@@ -1306,11 +1327,11 @@ function renderStateScreen(error) {
     return emptyScreen({
       icon: 'folder',
       variant: 'warn',
-      title: 'В папке нет git-репозитория',
-      text: 'Можно инициализировать репозиторий или выбрать другую папку. Существующие файлы не изменятся.',
+      title: t('git:empty.notRepo.title'),
+      text: t('git:empty.notRepo.text'),
       path: folder,
-      actions: '<button class="btn btn-primary" type="button" data-git-act="init-repo">' + icon('git-commit') + 'Инициализировать git</button>' +
-        '<button class="btn btn-tertiary" type="button" data-git-act="choose-folder">Другая папка</button>'
+      actions: '<button class="btn btn-primary" type="button" data-git-act="init-repo">' + icon('git-commit') + esc(t('git:action.init')) + '</button>' +
+        '<button class="btn btn-tertiary" type="button" data-git-act="choose-folder">' + esc(t('git:action.otherFolder')) + '</button>'
     });
   }
 
@@ -1318,10 +1339,10 @@ function renderStateScreen(error) {
     return emptyScreen({
       icon: 'alert',
       variant: 'danger',
-      title: 'Git не найден',
-      text: 'NeX Hub не смог запустить git. Установите Git для Windows и убедитесь, что он доступен в PATH.',
-      actions: '<button class="btn btn-primary" type="button" data-git-act="open-url" data-url="https://git-scm.com/download/win">Скачать Git</button>' +
-        '<button class="btn btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + 'Проверить снова</button>'
+      title: t('git:empty.gitMissing.title'),
+      text: t('git:empty.gitMissing.text'),
+      actions: '<button class="btn btn-primary" type="button" data-git-act="open-url" data-url="https://git-scm.com/download/win">' + esc(t('git:action.downloadGit')) + '</button>' +
+        '<button class="btn btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + esc(t('git:empty.gitMissing.retry')) + '</button>'
     });
   }
 
@@ -1329,26 +1350,26 @@ function renderStateScreen(error) {
     return emptyScreen({
       icon: 'folder',
       variant: 'danger',
-      title: 'Папка проекта не найдена',
-      text: 'Похоже, папку переместили или удалили. Выберите существующую папку проекта.',
+      title: t('git:empty.invalidFolder.title'),
+      text: t('git:empty.invalidFolder.text'),
       path: folder,
-      actions: '<button class="btn btn-primary" type="button" data-git-act="choose-folder">' + icon('folder') + 'Выбрать папку</button>'
+      actions: '<button class="btn btn-primary" type="button" data-git-act="choose-folder">' + icon('folder') + esc(t('git:action.chooseFolder')) + '</button>'
     });
   }
 
-  const message = error.message || 'Неизвестная ошибка Git';
+  const message = gitErrorText(error, t('git:empty.error.unknown'));
   const dubious = /dubious ownership|safe\.directory|ownership/i.test(message);
   return emptyScreen({
     icon: 'alert',
     variant: 'danger',
-    title: 'Git вернул ошибку',
+    title: t('git:empty.error.title'),
     text: dubious
-      ? 'Git не доверяет папке, потому что она принадлежит другому пользователю Windows. Это лечится одной настройкой.'
-      : 'Не удалось прочитать репозиторий. Проверьте папку проекта и попробуйте ещё раз.',
+      ? t('git:empty.error.dubiousText')
+      : t('git:empty.error.text'),
     error: message,
-    actions: (dubious ? '<button class="btn btn-primary" type="button" data-git-act="trust">Доверять папке</button>' : '') +
-      '<button class="btn btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + 'Повторить</button>' +
-      '<button class="btn btn-tertiary" type="button" data-git-act="choose-folder">Другая папка</button>'
+    actions: (dubious ? '<button class="btn btn-primary" type="button" data-git-act="trust">' + esc(t('git:action.trustFolder')) + '</button>' : '') +
+      '<button class="btn btn-secondary" type="button" data-git-act="refresh">' + icon('refresh') + esc(t('git:action.retry')) + '</button>' +
+      '<button class="btn btn-tertiary" type="button" data-git-act="choose-folder">' + esc(t('git:action.otherFolder')) + '</button>'
   });
 }
 
@@ -1360,8 +1381,8 @@ function emptyScreen(options) {
     '<p>' + esc(options.text) + '</p>' +
     (options.path
       ? '<div class="git-path-field">' + icon('folder') +
-          '<input value="' + escAttr(options.path) + '" readonly aria-label="Папка проекта">' +
-          '<button class="btn btn-sm btn-secondary" type="button" data-git-act="choose-folder">Сменить</button>' +
+          '<input value="' + escAttr(options.path) + '" readonly aria-label="' + escAttr(t('git:folder.projectAria')) + '">' +
+          '<button class="btn btn-sm btn-secondary" type="button" data-git-act="choose-folder">' + esc(t('git:folder.change')) + '</button>' +
         '</div>'
       : '') +
     (options.error
@@ -1486,7 +1507,7 @@ function openPathContextMenu(event, row, opts) {
   const items = [];
   if (opts.discard) {
     items.push({
-      label: 'Отменить изменения',
+      label: esc(t('git:action.discard')),
       icon: 'undo',
       danger: true,
       action: function() { confirmDiscard(filePath, opts.discard); }
@@ -1496,10 +1517,10 @@ function openPathContextMenu(event, row, opts) {
 
   // Подменю редакторов раскрывается по наведению на пункт (как в меню Git).
   items.push(opts.deleted
-    ? { label: opts.deletedLabel || 'Файл удалён', icon: 'code', disabled: true }
-    : { label: 'Открыть в редакторе', icon: 'code', children: function() { return buildEditorItems(opts.openPath || filePath); } });
+    ? { label: esc(opts.deletedLabel || t('git:file.deleted')), icon: 'code', disabled: true }
+    : { label: esc(t('git:action.openInEditor')), icon: 'code', children: function() { return buildEditorItems(opts.openPath || filePath); } });
 
-  items.push({ label: 'Скопировать путь', icon: 'copy', action: function() { copyText(filePath); } });
+  items.push({ label: esc(t('git:action.copyPath')), icon: 'copy', action: function() { copyText(filePath); } });
 
   showMenu(event, items, {
     onClose: function() { targetRow.classList.remove('is-context'); }
@@ -1517,7 +1538,7 @@ function openFileContextMenu(event, row) {
     findRow: function() { return findFileRow(filePath, staged); },
     discard: file,
     deleted: !!(file && file.status === 'D'),
-    deletedLabel: 'Файл удалён',
+    deletedLabel: t('git:file.deleted'),
     openPath: (file && file.openPath) || filePath
   });
 }
@@ -1527,7 +1548,7 @@ function openCommitFileContextMenu(event, row) {
     path: row.dataset.path || '',
     selector: '.git-cd-file',
     deleted: row.dataset.status === 'D',
-    deletedLabel: 'Файл удалён в коммите'
+    deletedLabel: t('git:file.deletedInCommit')
   });
 }
 
@@ -1569,9 +1590,9 @@ function openCommitContextMenu(event, row) {
   const message = (detail && detail.body) || commit.message || '';
 
   const items = [
-    { label: 'Скопировать хеш', icon: 'copy', action: function() { copyText(hash); } },
-    { label: 'Скопировать сообщение коммита', icon: 'copy', action: function() { copyText(message); } },
-    { label: 'Создать заметку из коммита', icon: 'note', action: function() { openNote(hash, commit); } },
+    { label: esc(t('git:action.copyHash')), icon: 'copy', action: function() { copyText(hash); } },
+    { label: esc(t('git:action.copyCommitMessage')), icon: 'copy', action: function() { copyText(message); } },
+    { label: esc(t('git:action.noteFromCommit')), icon: 'note', action: function() { openNote(hash, commit); } },
     { separator: true }
   ];
 
@@ -1585,8 +1606,18 @@ function openCommitContextMenu(event, row) {
     items.push({ separator: true });
   }
 
+  const headHash = S.status && S.status.head;
+  if (commit.isHead || (headHash && commit.hash === headHash)) {
+    items.push({
+      label: esc(t('git:action.undoCommit')),
+      icon: 'undo',
+      danger: true,
+      action: function() { confirmUndoCommit(commit); }
+    });
+  }
+
   items.push({
-    label: 'Отменить коммит',
+    label: esc(t('git:action.revertCommit')),
     icon: 'undo',
     danger: true,
     action: function() { confirmRevert(commit); }
@@ -1597,18 +1628,57 @@ function openCommitContextMenu(event, row) {
   });
 }
 
+function confirmUndoCommit(commit) {
+  if (!commit || !commit.hash) return;
+  const projectId = S.projectId;
+  const gen = S.gen;
+
+  openConfirm({
+    title: t('git:undo.title'),
+    subtitle: esc((commit.shortHash || '') + ' · ' + (commit.message || '')),
+    body: '<p>' + esc(t('git:undo.body', { hash: commit.shortHash || '' })) + '</p>' +
+      '<p class="git-warn-text">' + esc(t('git:undo.pushedNote')) + '</p>',
+    confirm: t('git:action.undoCommit'),
+    cls: 'btn-danger',
+    action: async function() {
+      S.busy = 'undo';
+      S.menu = '';
+      render();
+      try {
+        const result = await api.gitUndoCommit(projectId, commit.hash);
+        showToast((result && result.message) || t('git:toast.undone'));
+      } catch (err) {
+        showToast(getErrorMessage(err, t, t('git:error.undoFailed')), true);
+      } finally {
+        if (gen === S.gen) {
+          S.busy = '';
+          S.logLoaded = false;
+          S.detailCache = new Map();
+          S.diffs.clear();
+          S.selected = null;
+          await loadStatus({ silent: true });
+          if (S.view === 'history') await loadLog(true);
+        }
+      }
+    }
+  });
+}
+
 function confirmRevert(commit) {
   if (!commit || !commit.hash) return;
   const projectId = S.projectId;
   const gen = S.gen;
 
   openConfirm({
-    title: 'Отменить коммит?',
+    title: t('git:revert.title'),
     subtitle: esc((commit.shortHash || '') + ' · ' + (commit.message || '')),
-    body: '<p>Будет создан новый коммит, который отменяет изменения <code>' + esc(commit.shortHash || '') + '</code>. История не переписывается.</p>' +
-      (commit.isMerge ? '<p class="git-warn-text"><b>Это merge-коммит.</b> Git не сможет отменить его без выбора родителя и вернёт ошибку.</p>' : '') +
-      '<p>Если изменения пересекаются с текущими, Git остановится и покажет конфликты.</p>',
-    confirm: 'Отменить коммит',
+    body: '<p>' + esc(t('git:revert.body', { hash: commit.shortHash || '' })) + '</p>' +
+      (commit.isMerge
+        ? '<p class="git-warn-text"><b>' + esc(t('git:revert.mergeTitle')) + '</b> ' +
+            esc(t('git:revert.mergeText')) + '</p>'
+        : '') +
+      '<p>' + esc(t('git:revert.conflictNote')) + '</p>',
+    confirm: t('git:action.revertCommit'),
     cls: 'btn-danger',
     action: async function() {
       S.busy = 'revert';
@@ -1616,9 +1686,9 @@ function confirmRevert(commit) {
       render();
       try {
         const result = await api.gitRevert(projectId, commit.hash);
-        showToast((result && result.message) || 'Коммит отменён');
+        showToast((result && result.message) || t('git:toast.reverted'));
       } catch (err) {
-        showToast((err && err.message) || 'Не удалось отменить коммит', true);
+        showToast(getErrorMessage(err, t, t('git:error.revertFailed')), true);
       } finally {
         if (gen === S.gen) {
           S.busy = '';
@@ -1639,10 +1709,10 @@ async function buildEditorItems(relPath) {
     const data = await api.getEditors();
     editors = (data && data.editors) || [];
   } catch (err) {
-    return [{ label: 'Не удалось получить список редакторов', icon: 'alert', disabled: true }];
+    return [{ label: esc(t('common:editorMenu.loadFailed')), icon: 'alert', disabled: true }];
   }
   if (!editors.length) {
-    return [{ label: 'Редакторы не найдены', icon: 'alert', disabled: true }];
+    return [{ label: esc(t('common:editorMenu.notFound')), icon: 'alert', disabled: true }];
   }
   return editors.map(function(ed) {
     return {
@@ -1659,19 +1729,19 @@ function confirmDiscard(filePath, file) {
   const removesFile = !!(file && (file.untracked || file.status === 'A'));
 
   openConfirm({
-    title: 'Отменить изменения?',
+    title: t('git:discard.title'),
     subtitle: esc(filePath),
     body: removesFile
-      ? '<p>Новый файл будет <b>удалён с диска</b>. Это действие нельзя отменить.</p>'
-      : '<p>Файл вернётся к последнему коммиту. Все несохранённые и подготовленные изменения будут потеряны.</p>' +
-        '<p>Это действие нельзя отменить.</p>',
-    confirm: 'Отменить изменения',
+      ? '<p>' + esc(t('git:discard.untrackedBody')) + ' ' + esc(t('git:irreversible')) + '</p>'
+      : '<p>' + esc(t('git:discard.trackedBody')) + '</p>' +
+        '<p>' + esc(t('git:irreversible')) + '</p>',
+    confirm: t('git:action.discard'),
     cls: 'btn-danger',
     action: async function() {
       const result = await api.gitDiscard(projectId, { paths: [filePath] });
       if (gen !== S.gen) return;
       S.diffs.clear();
-      showToast((result && result.message) || 'Изменения отменены');
+      showToast((result && result.message) || t('git:toast.discarded'));
       await loadStatus({ silent: true });
     }
   });
@@ -1692,24 +1762,24 @@ function collectDiscardPaths() {
 function confirmDiscardAll() {
   const paths = collectDiscardPaths();
   if (!paths.length) {
-    showToast('Нечего отменять');
+    showToast(t('git:toast.nothingToDiscard'));
     return;
   }
 
   const projectId = S.projectId;
   const gen = S.gen;
   openConfirm({
-    title: 'Отменить все изменения?',
-    subtitle: fileCount(paths.length),
-    body: '<p>Все изменённые файлы вернутся к последнему коммиту, а новые файлы будут удалены с диска.</p>' +
-      '<p>Это действие нельзя отменить.</p>',
-    confirm: 'Отменить все',
+    title: t('git:discard.allTitle'),
+    subtitle: esc(fileCount(paths.length)),
+    body: '<p>' + esc(t('git:discard.allBody')) + '</p>' +
+      '<p>' + esc(t('git:irreversible')) + '</p>',
+    confirm: t('git:action.discardAll'),
     cls: 'btn-danger',
     action: async function() {
       const result = await api.gitDiscard(projectId, { paths: paths });
       if (gen !== S.gen) return;
       S.diffs.clear();
-      showToast((result && result.message) || 'Изменения отменены');
+      showToast((result && result.message) || t('git:toast.discarded'));
       await loadStatus({ silent: true });
     }
   });
@@ -1801,7 +1871,7 @@ function onDocumentKeydown(event) {
       loadLog(true);
       if (S.query.trim()) runSearch();
     }
-    showToast('Статус обновлён');
+    showToast(t('git:toast.statusRefreshed'));
   }
 }
 
@@ -1885,7 +1955,7 @@ async function toggleDiff(key, path, staged) {
     S.diffs.set(key, { loading: false, data: data || {}, collapsed: false });
   } catch (err) {
     if (gen !== S.gen) return;
-    S.diffs.set(key, { loading: false, data: null, error: (err && err.message) || 'Не удалось получить diff', collapsed: false });
+    S.diffs.set(key, { loading: false, data: null, error: err || { message: t('git:error.diffFailed') }, collapsed: false });
   }
   render();
 }
@@ -1939,7 +2009,7 @@ async function doCommit() {
 
   const message = String(S.message || '').trim();
   if (!message) {
-    showToast('Введите сообщение коммита');
+    showToast(t('git:toast.enterCommitMessage'));
     const input = document.getElementById('gitCommitMsg');
     if (input) {
       input.classList.add('is-error');
@@ -1957,7 +2027,7 @@ async function doCommit() {
     if (chain === S.stageChain) break;
   }
   if (!S.status || !S.status.counts.staged) {
-    showToast('Сначала подготовьте файлы');
+    showToast(t('git:toast.stageFirst'));
     return;
   }
 
@@ -1973,9 +2043,9 @@ async function doCommit() {
     S.logLoaded = false;
     await loadStatus({ silent: true });
     if (S.view === 'history') await loadLog(true);
-    showToast('Коммит создан');
+    showToast(t('git:toast.committed'));
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось создать коммит', true);
+    showToast(getErrorMessage(err, t, t('git:error.commitFailed')), true);
   } finally {
     S.busy = '';
     render();
@@ -1992,7 +2062,7 @@ async function doRefresh() {
       await loadLog(true);
       if (S.query.trim()) await runSearch();
     }
-    showToast('Статус обновлён');
+    showToast(t('git:toast.statusRefreshed'));
   } finally {
     S.busy = '';
     render();
@@ -2002,7 +2072,7 @@ async function doRefresh() {
 async function doFetch() {
   if (S.busy) return;
   if (!S.status || !S.status.remote) {
-    showToast('Удалённый репозиторий не настроен');
+    showToast(t('git:remote.notConfigured'));
     return;
   }
   S.busy = 'fetch';
@@ -2010,10 +2080,10 @@ async function doFetch() {
   render();
   try {
     const result = await api.gitFetch(S.projectId);
-    showToast((result && result.message) || 'Удалённые ветки обновлены');
+    showToast((result && result.message) || t('git:toast.fetched'));
     await loadStatus({ silent: true });
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось выполнить fetch', true);
+    showToast(getErrorMessage(err, t, t('git:error.fetchFailed')), true);
   } finally {
     S.busy = '';
     render();
@@ -2023,18 +2093,18 @@ async function doFetch() {
 function openPull() {
   const status = S.status;
   if (!status || !status.behind) {
-    showToast('Уже на последнем коммите');
+    showToast(t('git:toast.upToDate'));
     return;
   }
   const dirty = (status.counts.staged || 0) + (status.counts.unstaged || 0) > 0;
   openConfirm({
-    title: 'Получить изменения?',
+    title: t('git:pull.title'),
     subtitle: esc((status.remote ? status.remote.name + '/' : '') + (status.branch || '')),
-    body: '<p>Будет выполнен <b>git pull --ff-only</b>: NeX Hub получит <b>' + status.behind + ' ' +
-      plural(status.behind, 'коммит', 'коммита', 'коммитов') + '</b> и не создаст merge-коммит.</p>' +
+    body: '<p>' + esc(t('git:pull.body', { count: status.behind })) + '</p>' +
       (dirty
-        ? '<p class="git-warn-text"><b>Есть локальные изменения.</b> Если они пересекаются с входящими, pull остановится — лучше сначала закоммитить их.</p>'
-        : '<p>Локальные файлы не изменятся, если не возникнет конфликтов.</p>'),
+        ? '<p class="git-warn-text"><b>' + esc(t('git:pull.dirtyTitle')) + '</b> ' +
+            esc(t('git:pull.dirtyText')) + '</p>'
+        : '<p>' + esc(t('git:pull.cleanText')) + '</p>'),
     confirm: 'Pull (fast-forward)',
     cls: 'btn-primary',
     action: async function() {
@@ -2043,7 +2113,7 @@ function openPull() {
       render();
       try {
         const result = await api.gitPull(S.projectId);
-        showToast((result && result.message) || 'Изменения получены');
+        showToast((result && result.message) || t('git:toast.pulled'));
       } finally {
         S.busy = '';
         await loadStatus({ silent: true });
@@ -2057,22 +2127,23 @@ function openPush() {
   const status = S.status;
   if (!status) return;
   if (!status.hasCommits) {
-    showToast('Сначала создайте коммит');
+    showToast(t('git:toast.commitFirst'));
     return;
   }
   if (!status.ahead && status.upstream) {
-    showToast('Нечего отправлять');
+    showToast(t('git:toast.nothingToPush'));
     return;
   }
   openConfirm({
-    title: 'Отправить коммиты?',
+    title: t('git:push.title'),
     subtitle: esc((status.remote ? status.remote.name + '/' : '') + (status.branch || '')),
     body: status.upstream
-      ? '<p>Будет выполнен <b>git push</b>: <b>' + status.ahead + ' ' +
-          plural(status.ahead, 'коммит', 'коммита', 'коммитов') + '</b> уйдут в удалённый репозиторий.</p>' +
-          '<p>Push не меняет локальные файлы. Если на сервере появились новые коммиты, Git попросит сначала сделать pull.</p>'
-      : '<p>У ветки ещё нет upstream. NeX Hub выполнит <b>git push -u</b> и свяжет её с удалённой веткой.</p>',
-    confirm: status.upstream ? 'Push ' + status.ahead : 'Push и назначить upstream',
+      ? '<p>' + esc(t('git:push.bodyUpstream', { count: status.ahead })) + '</p>' +
+          '<p>' + esc(t('git:push.bodyUpstreamNote')) + '</p>'
+      : '<p>' + esc(t('git:push.bodyNoUpstream')) + '</p>',
+    confirm: status.upstream
+      ? t('git:push.confirmCount', { count: status.ahead })
+      : t('git:push.confirmNoUpstream'),
     cls: 'btn-primary',
     action: async function() {
       S.busy = 'push';
@@ -2080,7 +2151,7 @@ function openPush() {
       render();
       try {
         const result = await api.gitPush(S.projectId);
-        showToast((result && result.message) || 'Коммиты отправлены');
+        showToast((result && result.message) || t('git:toast.pushed'));
       } finally {
         S.busy = '';
         await loadStatus({ silent: true });
@@ -2099,11 +2170,11 @@ async function switchBranch(branch) {
   }
 
   openConfirm({
-    title: 'Переключить ветку?',
+    title: t('git:switch.title'),
     subtitle: esc((status.branch || '@' + status.shortHead) + ' → ' + branch),
-    body: '<p>В рабочей папке <b>' + fileCount(status.counts.files) + '</b>. Git может отказаться переключаться, пока они не закоммичены.</p>' +
-      '<p>NeX Hub спрячет изменения через <b>git stash</b> и вернёт их после переключения.</p>',
-    confirm: 'Спрятать и переключиться',
+    body: '<p>' + esc(t('git:switch.body', { count: status.counts.files })) + '</p>' +
+      '<p>' + esc(t('git:switch.bodyStash')) + '</p>',
+    confirm: t('git:switch.confirm'),
     cls: 'btn-primary',
     action: function() { return performSwitch(branch, true); }
   });
@@ -2118,9 +2189,9 @@ async function performSwitch(branch, stash) {
     S.selected = null;
     S.diffs.clear();
     S.logLoaded = false;
-    showToast((result && result.message) || ('Переключено на ' + branch), !!result && !!result.warn);
+    showToast((result && result.message) || t('git:toast.switchedTo', { branch }), !!result && !!result.warn);
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось переключить ветку', true);
+    showToast(getErrorMessage(err, t, t('git:error.switchFailed')), true);
   } finally {
     S.busy = '';
     await loadStatus({ silent: true });
@@ -2130,16 +2201,16 @@ async function performSwitch(branch, stash) {
 function openCreateBranch() {
   S.menu = '';
   const current = S.status ? (S.status.branch || ('@' + (S.status.shortHead || ''))) : '';
-  const overlay = openModal('Новая ветка',
-    '<p>Ветка создаётся локально и сразу становится активной. Push можно сделать позже.</p>' +
-    '<div class="form-group"><label class="form-label" for="gitNewBranch">Имя ветки</label>' +
+  const overlay = openModal(esc(t('git:branch.createTitle')),
+    '<p>' + esc(t('git:branch.createBody')) + '</p>' +
+    '<div class="form-group"><label class="form-label" for="gitNewBranch">' + esc(t('git:branch.nameLabel')) + '</label>' +
     '<input class="form-input" id="gitNewBranch" value="feature/" maxlength="200" autocomplete="off" spellcheck="false"></div>' +
-    '<p class="form-hint">Можно использовать <code>/</code>, латиницу, цифры, дефис и подчёркивание.</p>',
+    '<p class="form-hint">' + esc(t('git:branch.nameHint')) + '</p>',
     async function() {
       const input = overlay.querySelector('#gitNewBranch');
       const name = (input && input.value || '').trim().replace(/\s+/g, '-');
       if (!name || name === 'feature/') {
-        showToast('Введите имя ветки');
+        showToast(t('git:toast.enterBranchName'));
         return false;
       }
       await api.gitCreateBranch(S.projectId, name);
@@ -2147,12 +2218,12 @@ function openCreateBranch() {
       S.diffs.clear();
       S.logLoaded = false;
       await loadStatus({ silent: true });
-      showToast('Ветка ' + name + ' создана');
+      showToast(t('git:toast.branchCreated', { name }));
       return true;
     },
-    { subtitle: current ? 'От ' + esc(current) : '',
-      footer: '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn" type="button">Создать</button>' }
+    { subtitle: current ? esc(t('git:branch.from', { branch: current })) : '',
+      footer: '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + esc(t('common:actions.create')) + '</button>' }
   );
 
   const input = overlay.querySelector('#gitNewBranch');
@@ -2172,10 +2243,10 @@ function openCreateBranch() {
 async function openRemoteBranches() {
   S.menu = '';
   const remoteName = S.status && S.status.remote ? S.status.remote.name : '';
-  const overlay = openModal('Удалённые ветки', '<div class="git-modal-loading">Загрузка…</div>', null, {
+  const overlay = openModal(esc(t('git:branch.remoteTitle')), '<div class="git-modal-loading">' + esc(t('common:loading')) + '</div>', null, {
     size: 'lg',
     subtitle: remoteName ? esc(remoteName) : '',
-    footer: '<button class="btn btn-secondary modal-close-x" type="button">Закрыть</button>'
+    footer: '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.close')) + '</button>'
   });
   const body = overlay.querySelector('.modal-body');
   const gen = S.gen;
@@ -2185,10 +2256,11 @@ async function openRemoteBranches() {
     if (gen !== S.gen) return;
     const branches = (data && data.branches) || [];
     if (!branches.length) {
-      body.innerHTML = '<div class="git-no-results"><b>Удалённых веток нет</b>Сначала выполните fetch или push</div>';
+      body.innerHTML = '<div class="git-no-results"><b>' + esc(t('git:branch.remoteEmptyTitle')) + '</b>' +
+        esc(t('git:branch.remoteEmptyHint')) + '</div>';
       return;
     }
-    body.innerHTML = '<p class="git-modal-lead">Ветки на удалённом репозитории. Локальную ветку из удалённой можно создать в редакторе или терминале.</p>' +
+    body.innerHTML = '<p class="git-modal-lead">' + esc(t('git:branch.remoteLead')) + '</p>' +
       '<div class="git-remote-list">' + branches.map(function(branch) {
         const meta = [branch.shortHash, whenLabel(branch.timestamp)].filter(Boolean).join(' · ');
         return '<div class="git-remote-row">' + icon('git-branch') +
@@ -2198,7 +2270,8 @@ async function openRemoteBranches() {
       }).join('') + '</div>';
   } catch (err) {
     if (gen !== S.gen) return;
-    body.innerHTML = '<div class="git-no-results"><b>Не удалось загрузить ветки</b>' + esc((err && err.message) || '') + '</div>';
+    body.innerHTML = '<div class="git-no-results"><b>' + esc(t('git:branch.remoteLoadFailed')) + '</b>' +
+      esc(getErrorMessage(err, t, '')) + '</div>';
   }
 }
 
@@ -2223,7 +2296,7 @@ function selectCommit(hash) {
       if (data && data.commit) S.detailCache.set(hash, data.commit);
     }).catch(function(err) {
       if (gen !== S.gen) return;
-      showToast((err && err.message) || 'Не удалось загрузить коммит', true);
+      showToast(getErrorMessage(err, t, t('git:error.commitLoadFailed')), true);
     }).finally(function() {
       if (gen !== S.gen) return;
       if (S.detailLoading === hash) S.detailLoading = '';
@@ -2237,10 +2310,10 @@ function selectCommit(hash) {
 async function openTags() {
   S.menu = '';
   const branch = S.status && S.status.branch ? S.status.branch : '';
-  const overlay = openModal('Теги и версии', '<div class="git-modal-loading">Загрузка…</div>', null, {
+  const overlay = openModal(esc(t('git:tags.title')), '<div class="git-modal-loading">' + esc(t('common:loading')) + '</div>', null, {
     size: 'lg',
     subtitle: branch ? esc(branch) : '',
-    footer: '<button class="btn btn-secondary modal-close-x" type="button">Закрыть</button>'
+    footer: '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.close')) + '</button>'
   });
   const body = overlay.querySelector('.modal-body');
 
@@ -2263,7 +2336,8 @@ async function renderTags(body) {
     if (gen !== S.gen || !body.isConnected) return;
     const tags = (data && data.tags) || [];
     if (!tags.length) {
-      body.innerHTML = '<div class="git-no-results"><b>Тегов пока нет</b>Создайте тег в редакторе или терминале</div>';
+      body.innerHTML = '<div class="git-no-results"><b>' + esc(t('git:tags.emptyTitle')) + '</b>' +
+        esc(t('git:tags.emptyHint')) + '</div>';
       return;
     }
 
@@ -2277,17 +2351,18 @@ async function renderTags(body) {
         (meta ? '<span class="tag-meta">' + esc(meta) + '</span>' : '') +
         (valid
           ? (exists
-              ? '<span class="tag-done">' + icon('check') + 'версия ' + esc(version) + '</span>'
-              : '<button class="git-link-btn" type="button" data-tag="' + escAttr(tag.name) + '">создать версию</button>')
-          : '<span class="tag-note">не похож на версию</span>') +
+              ? '<span class="tag-done">' + icon('check') + esc(t('git:tags.version', { version })) + '</span>'
+              : '<button class="git-link-btn" type="button" data-tag="' + escAttr(tag.name) + '">' + esc(t('git:tags.createVersion')) + '</button>')
+          : '<span class="tag-note">' + esc(t('git:tags.notVersion')) + '</span>') +
       '</div>';
     }).join('');
 
-    body.innerHTML = '<p class="git-modal-lead">Тег Git — это снимок кода. Его можно связать с версией проекта: заметки, файлы и дата релиза.</p>' +
+    body.innerHTML = '<p class="git-modal-lead">' + esc(t('git:tags.lead')) + '</p>' +
       '<div class="git-tag-list">' + rows + '</div>';
   } catch (err) {
     if (gen !== S.gen || !body.isConnected) return;
-    body.innerHTML = '<div class="git-no-results"><b>Не удалось загрузить теги</b>' + esc((err && err.message) || '') + '</div>';
+    body.innerHTML = '<div class="git-no-results"><b>' + esc(t('git:tags.loadFailed')) + '</b>' +
+      esc(getErrorMessage(err, t, '')) + '</div>';
   }
 }
 
@@ -2295,26 +2370,26 @@ async function createVersion(tag) {
   if (!tag) return false;
   const version = String(tag).replace(/^v/i, '');
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
-    showToast('Тег не похож на версию вида 1.2.3', true);
+    showToast(t('git:toast.invalidVersionTag'), true);
     return false;
   }
   if (S.versions.some(function(v) { return v.number === version; })) {
-    showToast('Версия ' + version + ' уже существует');
+    showToast(t('git:toast.versionExists', { version }));
     return false;
   }
 
   try {
     const data = await api.addVersion(S.projectId, {
       number: version,
-      description: 'Из тега ' + tag
+      description: t('git:version.fromTag', { tag })
     });
     if (data && data.version) S.versions.push(data.version);
-    showToast('Версия ' + version + ' создана');
+    showToast(t('git:toast.versionCreated', { version }));
     render();
     if (S.ctxRefresh) await S.ctxRefresh();
     return true;
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось создать версию', true);
+    showToast(getErrorMessage(err, t, t('git:error.versionCreateFailed')), true);
     return false;
   }
 }
@@ -2326,23 +2401,23 @@ function openNote(hash, commitOverride) {
   const commit = cached || commitOverride || S.log.find(function(c) { return c.hash === hash; });
   if (!commit) return;
 
-  const title = commit.subject || commit.message || ('Коммит ' + (commit.shortHash || ''));
-  const text = 'Коммит `' + (commit.shortHash || '') + '`\n\n' +
+  const title = commit.subject || commit.message || t('git:note.commitFallbackTitle', { hash: commit.shortHash || '' });
+  const text = t('git:note.commitRef', { hash: commit.shortHash || '' }) + '\n\n' +
     (commit.body || commit.message || '') +
-    (S.status && S.status.branch ? '\n\nВетка: ' + S.status.branch : '');
+    (S.status && S.status.branch ? '\n\n' + t('git:note.branchLine', { branch: S.status.branch }) : '');
 
-  const overlay = openModal('Заметка из коммита',
-    '<p>Создадим заметку с сообщением коммита и ссылкой на него. Текст можно отредактировать после создания.</p>' +
-    '<div class="form-group"><label class="form-label" for="gitNoteTitle">Заголовок</label>' +
+  const overlay = openModal(esc(t('git:note.title')),
+    '<p>' + esc(t('git:note.intro')) + '</p>' +
+    '<div class="form-group"><label class="form-label" for="gitNoteTitle">' + esc(t('git:note.titleLabel')) + '</label>' +
     '<input class="form-input" id="gitNoteTitle" maxlength="150" value="' + escAttr(title) + '"></div>' +
-    '<div class="form-group"><label class="form-label" for="gitNoteText">Текст</label>' +
+    '<div class="form-group"><label class="form-label" for="gitNoteText">' + esc(t('git:note.textLabel')) + '</label>' +
     '<textarea class="form-textarea" id="gitNoteText">' + esc(text) + '</textarea></div>',
     async function() {
       const titleInput = overlay.querySelector('#gitNoteTitle');
       const textInput = overlay.querySelector('#gitNoteText');
       const noteTitle = (titleInput && titleInput.value || '').trim();
       if (!noteTitle) {
-        showToast('Введите заголовок');
+        showToast(t('git:toast.enterNoteTitle'));
         return false;
       }
       await api.addNote(S.projectId, {
@@ -2350,13 +2425,13 @@ function openNote(hash, commitOverride) {
         text: (textInput && textInput.value) || '',
         language: 'markdown'
       });
-      showToast('Заметка создана');
+      showToast(t('git:toast.noteCreated'));
       if (S.ctxRefresh) await S.ctxRefresh();
       return true;
     },
     { subtitle: esc((commit.shortHash || '') + (commit.author ? ' · ' + commit.author : '')),
-      footer: '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn" type="button">Создать заметку</button>' }
+      footer: '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + esc(t('git:note.createButton')) + '</button>' }
   );
 
   const input = overlay.querySelector('#gitNoteTitle');
@@ -2372,18 +2447,18 @@ async function chooseFolder() {
     try {
       selected = await bridge.pickFolder(S.folderPath || '');
     } catch (err) {
-      showToast('Не удалось открыть диалог выбора папки', true);
+      showToast(t('git:error.pickFolderFailed'), true);
       return;
     }
     if (!selected) return;
     try {
       await api.setFolder(S.projectId, selected);
       resetGitState();
-      showToast('Папка проекта обновлена');
+      showToast(t('git:toast.folderUpdated'));
       if (S.ctxRefresh) await S.ctxRefresh();
       else await loadStatus({ silent: true });
     } catch (err) {
-      showToast((err && err.message) || 'Не удалось сохранить папку', true);
+      showToast(getErrorMessage(err, t, t('git:error.folderSaveFailed')), true);
     }
     return;
   }
@@ -2398,15 +2473,15 @@ async function chooseFolder() {
 
 function confirmInit() {
   openConfirm({
-    title: 'Инициализировать репозиторий?',
+    title: t('git:init.title'),
     subtitle: 'git init',
-    body: '<p>В папке проекта появится скрытая папка <code>.git</code>. Существующие файлы не изменятся.</p>' +
-      '<p>NeX Hub не будет делать первый коммит автоматически.</p>',
-    confirm: 'Инициализировать',
+    body: '<p>' + esc(t('git:init.body')) + '</p>' +
+      '<p>' + esc(t('git:init.bodyNote')) + '</p>',
+    confirm: t('git:init.confirm'),
     cls: 'btn-primary',
     action: async function() {
       const result = await api.gitInit(S.projectId);
-      showToast((result && result.message) || 'Репозиторий инициализирован');
+      showToast((result && result.message) || t('git:toast.initialized'));
       await loadStatus({ silent: true });
     }
   });
@@ -2415,15 +2490,15 @@ function confirmInit() {
 function confirmTrust() {
   const folder = String(S.folderPath || '').replace(/\\/g, '/');
   openConfirm({
-    title: 'Доверять этой папке?',
-    body: '<p>Будет выполнена команда:</p>' +
+    title: t('git:trust.title'),
+    body: '<p>' + esc(t('git:trust.commandLead')) + '</p>' +
       '<div class="git-error-box"><code>git config --global --add safe.directory "' + esc(folder) + '"</code></div>' +
-      '<p>Она разрешает Git читать репозиторий от другого пользователя Windows. Другие папки это не затрагивает.</p>',
-    confirm: 'Доверять',
+      '<p>' + esc(t('git:trust.body')) + '</p>',
+    confirm: t('git:trust.confirm'),
     cls: 'btn-primary',
     action: async function() {
       const result = await api.gitTrust(S.projectId);
-      showToast((result && result.message) || 'Папка добавлена в safe.directory');
+      showToast((result && result.message) || t('git:toast.trusted'));
       await loadStatus({ silent: true });
     }
   });
@@ -2432,14 +2507,14 @@ function confirmTrust() {
 function confirmAbort() {
   const op = S.status && S.status.operation ? S.status.operation : 'merge';
   openConfirm({
-    title: 'Прервать ' + operationLabel(op).toLowerCase() + '?',
-    body: '<p>Ветка вернётся к состоянию до операции. Разрешённые вручную фрагменты в конфликтных файлах будут потеряны.</p>' +
-      '<p>Это действие нельзя отменить.</p>',
-    confirm: 'Прервать',
+    title: t('git:abort.title', { operation: operationLabel(op).toLowerCase() }),
+    body: '<p>' + esc(t('git:abort.body')) + '</p>' +
+      '<p>' + esc(t('git:irreversible')) + '</p>',
+    confirm: t('git:action.abort'),
     cls: 'btn-danger',
     action: async function() {
       const result = await api.gitAbort(S.projectId, op);
-      showToast((result && result.message) || 'Операция прервана', true);
+      showToast((result && result.message) || t('git:toast.aborted'), true);
       await loadStatus({ silent: true });
     }
   });
@@ -2448,7 +2523,7 @@ function confirmAbort() {
 async function continueOperation() {
   if (!S.status || !S.status.operation) return;
   if (S.status.conflicts.length) {
-    showToast('Сначала разрешите конфликты', true);
+    showToast(t('git:toast.resolveConflictsFirst'), true);
     return;
   }
 
@@ -2456,9 +2531,9 @@ async function continueOperation() {
   render();
   try {
     const result = await api.gitContinue(S.projectId, S.status.operation);
-    showToast((result && result.message) || 'Операция завершена');
+    showToast((result && result.message) || t('git:toast.operationFinished'));
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось завершить операцию', true);
+    showToast(getErrorMessage(err, t, t('git:error.continueFailed')), true);
   } finally {
     S.busy = '';
     await loadStatus({ silent: true });
@@ -2472,9 +2547,9 @@ async function openFileWithEditor(relPath, editor) {
   if (!relPath) return;
   try {
     const result = await api.openPath(S.projectId, relPath, 'editor', editor || '');
-    showToast((result && result.message) || 'Открыто');
+    showToast((result && result.message) || t('git:toast.opened'));
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось открыть файл', true);
+    showToast(getErrorMessage(err, t, t('git:error.openFileFailed')), true);
   }
 }
 
@@ -2483,16 +2558,16 @@ async function openFolder() {
   render();
   try {
     const result = await api.openPath(S.projectId, '', 'explorer');
-    showToast((result && result.message) || 'Открыто');
+    showToast((result && result.message) || t('git:toast.opened'));
   } catch (err) {
-    showToast((err && err.message) || 'Не удалось открыть папку', true);
+    showToast(getErrorMessage(err, t, t('git:error.openFolderFailed')), true);
   }
 }
 
 function openUrl(url) {
   if (!url) return;
   openExternalLink(url).catch(function() {
-    showToast('Не удалось открыть ссылку', true);
+    showToast(t('git:error.openLinkFailed'), true);
   });
 }
 
@@ -2501,11 +2576,11 @@ function openUrl(url) {
 function openConfirm(options) {
   const body = (options.body || '') +
     '<div class="form-row">' +
-      '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
+      '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.cancel')) + '</button>' +
       '<button class="btn ' + (options.cls || 'btn-primary') + '" id="modalSaveBtn" type="button">' + esc(options.confirm) + '</button>' +
     '</div>';
 
-  openModal(options.title, body, async function() {
+  openModal(esc(options.title), body, async function() {
     await options.action();
     return true;
   }, { subtitle: options.subtitle || '' });
@@ -2522,12 +2597,12 @@ function copyText(text) {
     area.select();
     try { document.execCommand('copy'); } catch (e) { /* ignore */ }
     area.remove();
-    showToast('Скопировано');
+    showToast(t('git:toast.copied'));
   }
 
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(value).then(function() {
-      showToast('Скопировано');
+      showToast(t('git:toast.copied'));
     }).catch(fallback);
   } else {
     fallback();

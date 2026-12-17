@@ -8,6 +8,13 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('nexhubBrowser', {
+  // Язык интерфейса (источник истины — main-процесс)
+  lang: {
+    getState: () => ipcRenderer.invoke('nexhub:lang:state'),
+    setMode: (mode) => ipcRenderer.invoke('nexhub:lang:set-mode', mode),
+    onChanged: (callback) => subscribe('nexhub:lang:changed', callback)
+  },
+
   // Навигация
   navigate: (url) => ipcRenderer.send('browser:navigate', url),
   back: () => ipcRenderer.send('browser:back'),

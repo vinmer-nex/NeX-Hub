@@ -1,0 +1,167 @@
+{
+  "tray.tooltip": {
+    "message": "NeX Hub"
+  },
+  "tray.open": {
+    "message": "Open NeX Hub"
+  },
+  "tray.quickCapture": {
+    "message": "Quick Capture"
+  },
+  "tray.runningScripts": {
+    "message": "Running scripts ({count})"
+  },
+  "tray.scriptFallback": {
+    "message": "Script"
+  },
+  "tray.scriptWithProject": {
+    "message": "{script} · {project}"
+  },
+  "tray.openConsole": {
+    "message": "Open console"
+  },
+  "tray.stop": {
+    "message": "Stop"
+  },
+  "tray.stopAll": {
+    "message": "Stop all scripts"
+  },
+  "tray.settings": {
+    "message": "Settings"
+  },
+  "tray.quit": {
+    "message": "Quit"
+  },
+  "tray.iconLoadFailed": {
+    "message": "Couldn’t load tray icon"
+  },
+  "tray.iconCreateFailed": {
+    "message": "Couldn’t create tray icon: {message}"
+  },
+  "tray.shortcutRegisterFailed": {
+    "message": "Couldn’t register shortcut: {message}"
+  },
+  "tray.shortcutTaken": {
+    "message": "Shortcuts {shortcuts} are taken by other programs"
+  },
+  "quickCapture.saveFailed": {
+    "message": "Couldn’t save"
+  },
+  "updater.error.noVersion": {
+    "message": "There is no published version available for update on GitHub yet."
+  },
+  "updater.error.network": {
+    "message": "No internet connection. Check the network and try again."
+  },
+  "updater.error.checksum": {
+    "message": "The downloaded file is corrupted. Try updating again."
+  },
+  "updater.error.permission": {
+    "message": "Not enough permissions to install the update. Run the app as administrator."
+  },
+  "updater.error.checkFailed": {
+    "message": "Couldn’t check for updates."
+  },
+  "updater.error.moduleUnavailable": {
+    "message": "The update module is unavailable in this build."
+  },
+  "dialog.pickFolder.title": {
+    "message": "Choose a project folder"
+  },
+  "browser.target.system": {
+    "message": "the system browser"
+  },
+  "browser.engine.yandex": {
+    "message": "Yandex"
+  },
+  "browser.window.title": {
+    "message": "NeX Browser"
+  },
+  "browser.window.tabTitle": {
+    "message": "{title} — NeX Browser"
+  },
+  "browser.menu.newTab": {
+    "message": "New tab"
+  },
+  "browser.menu.reload": {
+    "message": "Reload"
+  },
+  "browser.menu.back": {
+    "message": "Back"
+  },
+  "browser.menu.forward": {
+    "message": "Forward"
+  },
+  "browser.menu.copyPageAddress": {
+    "message": "Copy page address"
+  },
+  "browser.menu.duplicateTab": {
+    "message": "Duplicate tab"
+  },
+  "browser.menu.openIn": {
+    "message": "Open in {target}"
+  },
+  "browser.menu.closeTab": {
+    "message": "Close tab"
+  },
+  "browser.menu.closeOtherTabs": {
+    "message": "Close other tabs"
+  },
+  "browser.menu.closeTabsRight": {
+    "message": "Close tabs to the right"
+  },
+  "browser.context.openLinkNewTab": {
+    "message": "Open link in new tab"
+  },
+  "browser.context.openLinkIn": {
+    "message": "Open link in {target}"
+  },
+  "browser.context.copyLinkAddress": {
+    "message": "Copy link address"
+  },
+  "browser.context.copyLinkText": {
+    "message": "Copy link text"
+  },
+  "browser.context.openImageNewTab": {
+    "message": "Open image in new tab"
+  },
+  "browser.context.downloadImage": {
+    "message": "Download image"
+  },
+  "browser.context.copyImage": {
+    "message": "Copy image"
+  },
+  "browser.context.undo": {
+    "message": "Undo"
+  },
+  "browser.context.redo": {
+    "message": "Redo"
+  },
+  "browser.context.cut": {
+    "message": "Cut"
+  },
+  "browser.context.copy": {
+    "message": "Copy"
+  },
+  "browser.context.paste": {
+    "message": "Paste"
+  },
+  "browser.context.selectAll": {
+    "message": "Select all"
+  },
+  "browser.context.searchSelection": {
+    "message": "Search for “{text}”"
+  },
+  "browser.context.openPageIn": {
+    "message": "Open page in {target}"
+  },
+  "browser.context.inspectElement": {
+    "message": "Inspect element"
+  },
+  "browser.suggest.searchIn": {
+    "message": "Search in {engine}"
+  },
+  "browser.suggest.directTitle": {
+    "message": "Go to site"
+  }
+}

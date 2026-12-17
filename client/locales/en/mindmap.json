@@ -1,0 +1,320 @@
+{
+  "status.active": {
+    "message": "Active"
+  },
+  "status.paused": {
+    "message": "Paused"
+  },
+  "status.done": {
+    "message": "Done"
+  },
+  "status.archive": {
+    "message": "Archived"
+  },
+  "priority.p0": {
+    "message": "P0 — Critical"
+  },
+  "priority.p1": {
+    "message": "P1 — High"
+  },
+  "priority.p2": {
+    "message": "P2 — Medium"
+  },
+  "priority.p3": {
+    "message": "P3 — Low"
+  },
+  "priority.p4": {
+    "message": "P4 — Background"
+  },
+  "root.projectFallback": {
+    "message": "Project"
+  },
+  "root.noDescription": {
+    "message": "No description"
+  },
+  "node.heading.expandTitle": {
+    "message": "Expand group"
+  },
+  "node.heading.collapseTitle": {
+    "message": "Collapse group"
+  },
+  "node.group.blocks": {
+    "message": "{count, plural, one {# block} other {# blocks}}"
+  },
+  "node.group.empty": {
+    "message": "Empty group"
+  },
+  "preview.attachments": {
+    "message": "Attachments"
+  },
+  "preview.unknownFile": {
+    "message": "File #{id}"
+  },
+  "preview.group.empty": {
+    "message": "Empty group — drag blocks inside"
+  },
+  "preview.group.count": {
+    "message": "Blocks: {count, number}"
+  },
+  "note.untitled": {
+    "message": "Note"
+  },
+  "note.noTitle": {
+    "message": "Untitled"
+  },
+  "note.attachments": {
+    "message": "{count, plural, one {# file} other {# files}}"
+  },
+  "checklist.done": {
+    "message": "Done"
+  },
+  "checklist.notDone": {
+    "message": "Not done"
+  },
+  "checklist.inProgress": {
+    "message": "Active"
+  },
+  "checklist.metaDone": {
+    "message": "{priority} • done"
+  },
+  "milestone.noDate": {
+    "message": "No date"
+  },
+  "version.label": {
+    "message": "Version {number}"
+  },
+  "version.fallback": {
+    "message": "Version"
+  },
+  "file.onDisk": {
+    "message": "File on disk"
+  },
+  "selection.label": {
+    "message": "selected"
+  },
+  "selection.addToGroup": {
+    "message": "Add to group"
+  },
+  "selection.removeFromGroup": {
+    "message": "Remove from group"
+  },
+  "selection.link": {
+    "message": "Link to…"
+  },
+  "selection.delete": {
+    "message": "Delete"
+  },
+  "selection.cancel": {
+    "message": "Cancel"
+  },
+  "menu.createGroup": {
+    "message": "Create group"
+  },
+  "menu.newNote": {
+    "message": "New note"
+  },
+  "menu.newTask": {
+    "message": "New task"
+  },
+  "menu.newMilestone": {
+    "message": "New milestone"
+  },
+  "menu.newVersion": {
+    "message": "New version"
+  },
+  "menu.addHeading": {
+    "message": "Add heading"
+  },
+  "menu.straightenEdge": {
+    "message": "Straighten link"
+  },
+  "menu.deleteEdge": {
+    "message": "Delete link"
+  },
+  "menu.renameHeading": {
+    "message": "Rename"
+  },
+  "menu.expand": {
+    "message": "Expand"
+  },
+  "menu.collapse": {
+    "message": "Collapse"
+  },
+  "menu.ungroupBlocks": {
+    "message": "Ungroup all blocks"
+  },
+  "menu.deleteHeading": {
+    "message": "Delete heading"
+  },
+  "menu.link": {
+    "message": "Link to…"
+  },
+  "menu.select": {
+    "message": "Select"
+  },
+  "menu.removeFromGroup": {
+    "message": "Remove from group"
+  },
+  "menu.removeFromMap": {
+    "message": "Remove from mind map"
+  },
+  "menu.addToGroup": {
+    "message": "Add to group"
+  },
+  "menu.unlinkNamed": {
+    "message": "Unlink: {name}"
+  },
+  "menu.unlinkEdge": {
+    "message": "Unlink"
+  },
+  "menu.delete": {
+    "message": "Delete"
+  },
+  "modal.cancel": {
+    "message": "Cancel"
+  },
+  "modal.create": {
+    "message": "Create"
+  },
+  "modal.add": {
+    "message": "Add"
+  },
+  "modal.save": {
+    "message": "Save"
+  },
+  "modal.delete": {
+    "message": "Delete"
+  },
+  "modal.nameRequired": {
+    "message": "Enter a name"
+  },
+  "modal.group.nameLabel": {
+    "message": "Group name"
+  },
+  "modal.group.namePlaceholder": {
+    "message": "For example, Checklists"
+  },
+  "modal.group.titleNew": {
+    "message": "New group"
+  },
+  "modal.heading.nameLabel": {
+    "message": "Heading name"
+  },
+  "modal.heading.titleNew": {
+    "message": "New heading"
+  },
+  "modal.heading.titleRename": {
+    "message": "Rename heading"
+  },
+  "modal.delete.title": {
+    "message": "Delete"
+  },
+  "modal.deleteHeading.title": {
+    "message": "Delete heading"
+  },
+  "modal.deleteSelected.body": {
+    "message": "Delete {count, plural, one {# item} other {# items}}?"
+  },
+  "modal.deleteNode.body": {
+    "message": "Delete {type, select, note {note} checklist {task} milestone {milestone} version {version} file {file} other {item}} {name}?"
+  },
+  "modal.deleteHeading.body": {
+    "message": "Delete heading {name}?"
+  },
+  "modal.deleteHeading.warning": {
+    "message": "Blocks ({count, number}) will stay on the mind map."
+  },
+  "toast.grouped": {
+    "message": "In group: {count, number}"
+  },
+  "toast.nothingToDelete": {
+    "message": "Nothing to delete"
+  },
+  "toast.deleteError": {
+    "message": "Couldn’t delete"
+  },
+  "toast.fileRemoved": {
+    "message": "File removed from the mind map"
+  },
+  "toast.allCollapsed": {
+    "message": "All groups collapsed"
+  },
+  "toast.allExpanded": {
+    "message": "All groups expanded"
+  },
+  "toast.layoutReset": {
+    "message": "Layout reset"
+  },
+  "toast.preparingPng": {
+    "message": "Preparing PNG…"
+  },
+  "toast.exportedJson": {
+    "message": "Mind map exported to JSON"
+  },
+  "toast.exportedSvg": {
+    "message": "Mind map exported to SVG"
+  },
+  "toast.exportedPng": {
+    "message": "Mind map exported to PNG"
+  },
+  "toast.exportFailed": {
+    "message": "Couldn’t export mind map"
+  },
+  "search.noMatches": {
+    "message": "No matches"
+  },
+  "search.counter": {
+    "message": "{current, number} of {total, number}"
+  },
+  "hud.minimap.title": {
+    "message": "Minimap — click to jump to that area"
+  },
+  "hud.minimap.show": {
+    "message": "Show minimap"
+  },
+  "hud.minimap.hide": {
+    "message": "Hide minimap"
+  },
+  "hud.fullscreen.enter": {
+    "message": "Enter full screen"
+  },
+  "hud.fullscreen.exit": {
+    "message": "Exit full screen"
+  },
+  "hud.zoom.out": {
+    "message": "Zoom out"
+  },
+  "hud.zoom.in": {
+    "message": "Zoom in"
+  },
+  "hud.zoom.reset": {
+    "message": "Reset zoom"
+  },
+  "menu.export": {
+    "message": "Export"
+  },
+  "menu.collapseAllGroups": {
+    "message": "Collapse all groups"
+  },
+  "menu.expandAllGroups": {
+    "message": "Expand all groups"
+  },
+  "menu.resetLayout": {
+    "message": "Reset layout"
+  },
+  "export.jsonDescription": {
+    "message": "JSON with mind map data"
+  },
+  "export.svgDescription": {
+    "message": "SVG vector image"
+  },
+  "export.pngDescription": {
+    "message": "PNG image"
+  },
+  "error.pngCreate": {
+    "message": "Couldn’t create PNG"
+  },
+  "error.svgRender": {
+    "message": "Couldn’t render SVG"
+  }
+}

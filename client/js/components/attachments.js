@@ -1,6 +1,8 @@
 import api from '../api.js';
 import { openModal } from './modal.js';
 import { svgIcon, escapeHTML, formatFileSize, showToast } from '../utils/dom.js';
+import { t, format } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 // Реестр вложений: { kind:'upload', id, name } | { kind:'path', path, name }
 // Опционально: missing (файл удалён/перемещён), size (для upload).
@@ -26,7 +28,7 @@ export function fileIconName(name) {
 
 function fileTypeLabel(name) {
   var e = extOf(name);
-  return e ? e.toUpperCase() : 'ФАЙЛ';
+  return e ? e.toUpperCase() : t('widgets:attachments.fileTypeFallback');
 }
 
 function normalize(arr) {
@@ -54,17 +56,17 @@ export function parseAttachments(raw) {
 export function attachmentsFieldHTML(prefix, label) {
   return `
     <div class="form-group">
-      <span class="form-label">${label || 'Вложения (файлы проекта)'}</span>
+      <span class="form-label">${escapeHTML(label || t('widgets:attachments.defaultLabel'))}</span>
       <div class="attach-drop" id="${prefix}Drop">
         <div class="attach-list" id="${prefix}List"></div>
-        <div class="attach-drop-hint">${svgIcon('upload', 'sm')} Перетащите файлы сюда или нажмите «Загрузить»</div>
+        <div class="attach-drop-hint">${svgIcon('upload', 'sm')} ${escapeHTML(t('widgets:attachments.dropHint'))}</div>
       </div>
       <div class="attach-controls">
         <select class="form-select" id="${prefix}Upload">
-          <option value="">+ Загруженный файл…</option>
+          <option value="">${escapeHTML(t('widgets:attachments.uploadedFileOption'))}</option>
         </select>
-        <button type="button" class="btn btn-sm btn-secondary" id="${prefix}PickPath">${svgIcon('folder', 'sm')} Из папки</button>
-        <button type="button" class="btn btn-sm btn-secondary" id="${prefix}UploadBtn">${svgIcon('upload', 'sm')} Загрузить</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="${prefix}PickPath">${svgIcon('folder', 'sm')} ${escapeHTML(t('widgets:attachments.fromFolder'))}</button>
+        <button type="button" class="btn btn-sm btn-secondary" id="${prefix}UploadBtn">${svgIcon('upload', 'sm')} ${escapeHTML(t('widgets:attachments.upload'))}</button>
       </div>
       <input type="file" id="${prefix}File" multiple hidden>
     </div>
@@ -130,12 +132,12 @@ function fillUploadSelect(overlay, prefix) {
   var current = sel.value;
   while (sel.options.length > 1) sel.remove(1);
   var files = (overlay._attachProject.files || []).slice().sort(function(a, b) {
-    return String(a.original_name).localeCompare(String(b.original_name), 'ru');
+    return format.compare(String(a.original_name), String(b.original_name));
   });
   if (!files.length) {
     var empty = document.createElement('option');
     empty.value = '';
-    empty.textContent = 'Нет загруженных файлов';
+    empty.textContent = t('widgets:attachments.noUploadedFiles');
     empty.disabled = true;
     sel.appendChild(empty);
   } else {
@@ -153,7 +155,7 @@ async function handleFiles(overlay, prefix, fileList) {
   var files = Array.prototype.slice.call(fileList || []);
   if (!files.length) return;
   var project = overlay._attachProject || {};
-  if (!project.id) { showToast('Проект не определён', true); return; }
+  if (!project.id) { showToast(t('widgets:attachments.projectUndefined'), true); return; }
   var dropZone = overlay.querySelector('#' + prefix + 'Drop');
   if (dropZone) dropZone.classList.add('uploading');
   try {
@@ -165,9 +167,9 @@ async function handleFiles(overlay, prefix, fileList) {
       addAtt(overlay, prefix, { kind: 'upload', id: f.id, name: f.original_name, size: f.size });
     });
     fillUploadSelect(overlay, prefix);
-    showToast(added.length === 1 ? 'Файл загружен' : 'Файлы загружены');
+    showToast(t('widgets:attachments.uploaded', { count: added.length }));
   } catch (err) {
-    showToast(err.message || 'Ошибка загрузки', true);
+    showToast(getErrorMessage(err, t, t('widgets:attachments.uploadFailed')), true);
   } finally {
     if (dropZone) dropZone.classList.remove('uploading');
   }
@@ -207,13 +209,13 @@ function syncPickedRows(overlay, root) {
 }
 
 function attTooltip(a, project) {
-  var parts = [a.kind === 'upload' ? (a.name || ('Файл #' + a.id)) : a.path];
+  var parts = [a.kind === 'upload' ? (a.name || t('widgets:attachments.fileFallback', { id: a.id })) : a.path];
   if (a.kind === 'upload') {
     var f = (project && project.files || []).filter(function(x) { return x.id === a.id; })[0];
     parts.push(fileTypeLabel(f ? f.original_name : a.name));
     if (f && f.size) parts.push(formatFileSize(f.size));
   } else {
-    parts.push('папка проекта');
+    parts.push(t('widgets:attachments.projectFolder'));
   }
   return parts.join(' · ');
 }
@@ -224,17 +226,17 @@ function renderAttList(overlay, prefix) {
   var project = overlay._attachProject || {};
   var list = overlay._attachList || [];
   if (!list.length) {
-    listEl.innerHTML = '<p class="attach-empty">Файлы не прикреплены</p>';
+    listEl.innerHTML = '<p class="attach-empty">' + escapeHTML(t('widgets:attachments.empty')) + '</p>';
     return;
   }
   listEl.innerHTML = list.map(function(a, i) {
-    var name = a.kind === 'upload' ? (a.name || ('Файл #' + a.id)) : (a.name || a.path);
+    var name = a.kind === 'upload' ? (a.name || t('widgets:attachments.fileFallback', { id: a.id })) : (a.name || a.path);
     var icon = fileIconName(name);
     return '<div class="attach-item">' +
       '<span class="attach-item-icon attach-icon-' + icon + '">' + svgIcon(icon, 'sm') + '</span>' +
       '<span class="attach-item-name" title="' + escapeHTML(attTooltip(a, project)) + '">' + escapeHTML(name) + '</span>' +
-      '<span class="attach-item-kind">' + (a.kind === 'upload' ? 'загружен' : 'папка') + '</span>' +
-      '<button type="button" class="attach-item-remove" data-i="' + i + '" title="Убрать">' + svgIcon('x', 'sm') + '</button>' +
+      '<span class="attach-item-kind">' + escapeHTML(a.kind === 'upload' ? t('widgets:attachments.kindUploaded') : t('widgets:attachments.kindFolder')) + '</span>' +
+      '<button type="button" class="attach-item-remove" data-i="' + i + '" title="' + escapeHTML(t('widgets:attachments.remove')) + '">' + svgIcon('x', 'sm') + '</button>' +
     '</div>';
   }).join('');
 
@@ -247,7 +249,7 @@ function renderAttList(overlay, prefix) {
 }
 
 function attTreeHTML(entries) {
-  if (!entries || !entries.length) return '<p class="fp-empty" style="padding:4px 6px">Пусто</p>';
+  if (!entries || !entries.length) return '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(t('widgets:attachments.treeEmpty')) + '</p>';
   return entries.map(function(e) {
     if (e.type === 'dir') {
       return '<div class="att-tree-node">' +
@@ -264,7 +266,7 @@ function attTreeHTML(entries) {
 
 function openAttachPicker(overlay, project, prefix) {
   if (!project || !project.folder_path) {
-    showToast('Папка проекта не выбрана', true);
+    showToast(t('widgets:attachments.folderNotSelected'), true);
     return;
   }
 
@@ -273,11 +275,11 @@ function openAttachPicker(overlay, project, prefix) {
     <div class="attach-picker">
       <div class="attach-picker-path">${svgIcon('folder', 'sm')}<span>${escapeHTML(project.folder_path)}</span></div>
       <div class="attach-tree attach-tree-modal" id="${treeId}"></div>
-      <div class="form-hint">Нажмите на файл, чтобы прикрепить его, и ещё раз — чтобы убрать. Папки можно раскрывать.</div>
+      <div class="form-hint">${escapeHTML(t('widgets:attachments.pickerHint'))}</div>
     </div>
   `;
-  var footer = '<button class="btn btn-primary modal-close-x" type="button">Готово</button>';
-  var pickerOverlay = openModal('Файлы проекта', body, null, { footer: footer, nested: true, size: 'lg' });
+  var footer = '<button class="btn btn-primary modal-close-x" type="button">' + escapeHTML(t('widgets:attachments.done')) + '</button>';
+  var pickerOverlay = openModal(t('widgets:attachments.pickerTitle'), body, null, { footer: footer, nested: true, size: 'lg' });
   var treeEl = pickerOverlay.querySelector('#' + treeId);
 
   loadAttTree(overlay, project, prefix, treeEl, function() {
@@ -287,11 +289,11 @@ function openAttachPicker(overlay, project, prefix) {
 
 async function loadAttTree(overlay, project, prefix, container, onPick) {
   if (!project || !project.folder_path) {
-    container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Папка проекта не выбрана</p>';
+    container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(t('widgets:attachments.folderNotSelected')) + '</p>';
     container.dataset.loaded = '1';
     return;
   }
-  container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Загрузка…</p>';
+  container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(t('widgets:attachments.loading')) + '</p>';
   try {
     const data = await api.getFileTree(project.id, '');
     container.innerHTML = attTreeHTML(data.entries);
@@ -299,7 +301,7 @@ async function loadAttTree(overlay, project, prefix, container, onPick) {
     bindAttTree(overlay, project, prefix, container, onPick);
     syncPickedRows(overlay, container);
   } catch (e) {
-    container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Ошибка</p>';
+    container.innerHTML = '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(getErrorMessage(e, t, t('widgets:attachments.error'))) + '</p>';
   }
 }
 
@@ -332,7 +334,7 @@ function bindAttTree(overlay, project, prefix, root, onPick) {
       children.style.display = '';
       if (arrow) arrow.innerHTML = svgIcon('chevron-down', 'sm');
       if (children.dataset.loaded !== '1') {
-        children.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Загрузка…</p>';
+        children.innerHTML = '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(t('widgets:attachments.loading')) + '</p>';
         try {
           const data = await api.getFileTree(project.id, row.dataset.path);
           children.innerHTML = attTreeHTML(data.entries);
@@ -340,7 +342,7 @@ function bindAttTree(overlay, project, prefix, root, onPick) {
           bindAttTree(overlay, project, prefix, children, onPick);
           syncPickedRows(overlay, children);
         } catch (err) {
-          children.innerHTML = '<p class="fp-empty" style="padding:4px 6px">Ошибка</p>';
+          children.innerHTML = '<p class="fp-empty" style="padding:4px 6px">' + escapeHTML(getErrorMessage(err, t, t('widgets:attachments.error'))) + '</p>';
         }
       }
     });
@@ -355,15 +357,15 @@ export function renderAttachmentChips(attachments, project) {
   return '<div class="attach-chips">' + list.map(function(a) {
     if (a.kind === 'upload') {
       var f = files.filter(function(x) { return x.id === a.id; })[0];
-      var uname = f ? f.original_name : (a.name || ('Файл #' + a.id));
+      var uname = f ? f.original_name : (a.name || t('widgets:attachments.fileFallback', { id: a.id }));
       if (!f || a.missing) {
-        return '<span class="attach-chip missing" title="Файл не найден">' + svgIcon(fileIconName(uname), 'sm') + ' ' + escapeHTML(uname) + '</span>';
+        return '<span class="attach-chip missing" title="' + escapeHTML(t('widgets:attachments.fileNotFound')) + '">' + svgIcon(fileIconName(uname), 'sm') + ' ' + escapeHTML(uname) + '</span>';
       }
       return '<button type="button" class="attach-chip" data-kind="upload" data-url="/uploads/files/' + escapeHTML(f.filename) + '" title="' + escapeHTML(fileTypeLabel(uname) + (f.size ? ' · ' + formatFileSize(f.size) : '')) + '">' + svgIcon(fileIconName(uname), 'sm') + ' ' + escapeHTML(uname) + '</button>';
     }
     var pname = a.name || a.path;
     if (a.missing) {
-      return '<span class="attach-chip missing" title="Файл не найден в папке проекта">' + svgIcon(fileIconName(pname), 'sm') + ' ' + escapeHTML(pname) + '</span>';
+      return '<span class="attach-chip missing" title="' + escapeHTML(t('widgets:attachments.fileNotFoundInFolder')) + '">' + svgIcon(fileIconName(pname), 'sm') + ' ' + escapeHTML(pname) + '</span>';
     }
     return '<button type="button" class="attach-chip" data-kind="path" data-path="' + escapeHTML(a.path) + '" title="' + escapeHTML(a.path) + '">' + svgIcon(fileIconName(pname), 'sm') + ' ' + escapeHTML(pname) + '</button>';
   }).join('') + '</div>';

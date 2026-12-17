@@ -1,0 +1,137 @@
+{
+  "backToProjects": {
+    "message": "Back to projects"
+  },
+  "search.placeholder": {
+    "message": "Search events…"
+  },
+  "nav.prev": {
+    "message": "Previous"
+  },
+  "nav.next": {
+    "message": "Next"
+  },
+  "controls.today": {
+    "message": "Today"
+  },
+  "views.month": {
+    "message": "Month"
+  },
+  "views.week": {
+    "message": "Week"
+  },
+  "views.agenda": {
+    "message": "Agenda"
+  },
+  "views.timeline": {
+    "message": "Timeline"
+  },
+  "viewTitle.agendaSub": {
+    "message": "from {date}"
+  },
+  "viewTitle.timelineSub": {
+    "message": "projects by events"
+  },
+  "viewTitle.monthYear": {
+    "message": "{month} {year}"
+  },
+  "viewTitle.weekRange": {
+    "message": "{start} — {end}"
+  },
+  "types.deadline": {
+    "message": "Deadline"
+  },
+  "types.start": {
+    "message": "Start"
+  },
+  "types.milestone": {
+    "message": "Milestone"
+  },
+  "event.startTitle": {
+    "message": "Start: {projectName}"
+  },
+  "empty.subtitle": {
+    "message": "Add deadlines and milestones to projects — they’ll appear here."
+  },
+  "empty.upcoming": {
+    "message": "No upcoming events"
+  },
+  "empty.events": {
+    "message": "No events"
+  },
+  "countdown.today": {
+    "message": "today"
+  },
+  "countdown.inDays": {
+    "message": "in {days, plural, one {# day} other {# days}}"
+  },
+  "countdown.daysShort": {
+    "message": "{days} days"
+  },
+  "month.overdueDot": {
+    "message": "Has an overdue deadline"
+  },
+  "actions.addEvent": {
+    "message": "Add event"
+  },
+  "month.more": {
+    "message": "+{count, number} more"
+  },
+  "timeline.project": {
+    "message": "Project"
+  },
+  "stats.inMonth": {
+    "message": "events in month"
+  },
+  "stats.overdue": {
+    "message": "overdue"
+  },
+  "stats.until": {
+    "message": "until {title}"
+  },
+  "stats.nearestDeadline": {
+    "message": "nearest deadline"
+  },
+  "sidebar.upcomingTitle": {
+    "message": "Upcoming events"
+  },
+  "filters.title": {
+    "message": "Filters"
+  },
+  "filters.reset": {
+    "message": "Reset"
+  },
+  "filters.projects": {
+    "message": "Projects"
+  },
+  "filters.types": {
+    "message": "Types"
+  },
+  "legend.deadline": {
+    "message": "Deadline (solid pill)"
+  },
+  "legend.milestoneStart": {
+    "message": "Milestone · Start"
+  },
+  "legend.overdue": {
+    "message": "Overdue"
+  },
+  "drawer.empty": {
+    "message": "No events on this day"
+  },
+  "drawer.close": {
+    "message": "Close"
+  },
+  "drawer.subtitle": {
+    "message": "{weekday}, {year} · {count, plural, one {# event} other {# events}}"
+  },
+  "event.overdueBadge": {
+    "message": "overdue"
+  },
+  "toast.moved": {
+    "message": "Moved to {date}"
+  },
+  "errors.moveFailed": {
+    "message": "Couldn’t move event"
+  }
+}

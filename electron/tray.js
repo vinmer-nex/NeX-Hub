@@ -5,6 +5,7 @@ const path = require('path');
 const settings = require('./app-settings');
 const runner = require('./scripts/runner');
 const db = require('./db');
+const i18n = require('./i18n');
 
 const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 const SHORTCUTS = [
@@ -19,8 +20,22 @@ let pendingShow = false;
 let mainWindowGetter = function() { return null; };
 let ensureWindow = function() { return null; };
 let registeredShortcut = null;
-let shortcutError = '';
+// Ошибка хранится как ключ каталога и параметры, а переводится при чтении:
+// после смены языка состояние настроек сразу отдаёт новый текст.
+let shortcutErrorSpec = null;
 let ipcRegistered = false;
+let languageListenerRegistered = false;
+
+function setShortcutError(key, params) {
+  shortcutErrorSpec = key ? { key: key, params: params || {} } : null;
+}
+
+function shortcutErrorText() {
+  if (!shortcutErrorSpec) return '';
+  // До загрузки каталогов i18n.t возвращает ключ; после смены языка
+  // строка пересчитывается при следующем чтении состояния.
+  return i18n.t(shortcutErrorSpec.key, shortcutErrorSpec.params);
+}
 
 function getBool(key, fallback) {
   return settings.getBool(key, fallback);
@@ -83,28 +98,31 @@ function openProject(payload) {
 function buildNativeMenu() {
   const active = runner.getAllActive();
   const items = [
-    { label: 'Открыть NeX Hub', click: showMainWindow },
-    { label: 'Быстрый захват', accelerator: shortcut(), click: showQuickCapture }
+    { label: i18n.t('native:tray.open'), click: showMainWindow },
+    { label: i18n.t('native:tray.quickCapture'), accelerator: shortcut(), click: showQuickCapture }
   ];
 
   if (active.length) {
     items.push({ type: 'separator' });
     items.push({
-      label: 'Запущенные скрипты (' + active.length + ')',
+      label: i18n.t('native:tray.runningScripts', { count: active.length }),
       submenu: active.map(function(run) {
         const project = projectName(run.projectId);
-        const title = (run.scriptName || 'Скрипт') + (project ? ' · ' + project : '');
+        const scriptName = run.scriptName || i18n.t('native:tray.scriptFallback');
+        const title = project
+          ? i18n.t('native:tray.scriptWithProject', { script: scriptName, project: project })
+          : scriptName;
         return {
           label: title,
           submenu: [
             {
-              label: 'Открыть консоль',
+              label: i18n.t('native:tray.openConsole'),
               click: function() {
                 openProject({ view: 'detail', projectId: run.projectId, tab: 'scripts', scriptId: run.scriptId });
               }
             },
             {
-              label: 'Остановить',
+              label: i18n.t('native:tray.stop'),
               click: function() { runner.stop(run.runId); }
             }
           ]
@@ -112,18 +130,18 @@ function buildNativeMenu() {
       })
     });
     items.push({
-      label: 'Остановить все скрипты',
+      label: i18n.t('native:tray.stopAll'),
       click: function() { runner.stopAll(); }
     });
   }
 
   items.push({ type: 'separator' });
   items.push({
-    label: 'Настройки',
+    label: i18n.t('native:tray.settings'),
     click: function() { openProject({ view: 'settings' }); }
   });
   items.push({
-    label: 'Выход',
+    label: i18n.t('native:tray.quit'),
     click: function() {
       app.isQuitting = true;
       app.quit();
@@ -133,11 +151,33 @@ function buildNativeMenu() {
   return Menu.buildFromTemplate(items);
 }
 
+function trayTooltip() {
+  const key = 'native:tray.tooltip';
+  return i18n.has(key) ? i18n.t(key) : 'NeX Hub';
+}
+
+// Меню трея собирается из шаблона при каждом открытии, поэтому после смены
+// языка оно сразу получает новые подписи. Здесь обновляем подсказку значка;
+// сам экземпляр Tray и его обработчики не пересоздаются, состояние не теряется.
+function refreshLanguage() {
+  if (!tray) return;
+  try { tray.setToolTip(trayTooltip()); } catch (e) {}
+}
+
+function registerLanguageListener() {
+  if (languageListenerRegistered) return;
+  languageListenerRegistered = true;
+  i18n.onChange(refreshLanguage);
+  if (typeof i18n.whenReady === 'function') {
+    i18n.whenReady().then(refreshLanguage).catch(function() {});
+  }
+}
+
 function createTray() {
   if (tray) return;
   const icon = trayIcon();
   if (!icon || icon.isEmpty()) {
-    shortcutError = 'Не удалось загрузить иконку трея';
+    setShortcutError('native:tray.iconLoadFailed');
     return;
   }
 
@@ -145,11 +185,11 @@ function createTray() {
     tray = new Tray(icon);
   } catch (e) {
     tray = null;
-    shortcutError = 'Не удалось создать значок в трее: ' + (e.message || e);
+    setShortcutError('native:tray.iconCreateFailed', { message: e.message || e });
     return;
   }
 
-  tray.setToolTip('NeX Hub');
+  tray.setToolTip(trayTooltip());
   tray.on('click', showMainWindow);
   tray.on('double-click', showMainWindow);
   tray.on('right-click', function() {
@@ -176,13 +216,14 @@ function registerShortcut() {
       try { globalShortcut.unregister(registeredShortcut); } catch (e) {}
       registeredShortcut = null;
     }
-    shortcutError = '';
+    setShortcutError(null);
     return;
   }
 
   if (registeredShortcut && globalShortcut.isRegistered(registeredShortcut)) return;
 
-  shortcutError = '';
+  setShortcutError(null);
+  let lastRegisterError = null;
   const candidates = [next].concat(SHORTCUTS.filter(function(item) {
     return item !== next;
   }));
@@ -191,18 +232,25 @@ function registerShortcut() {
     try {
       if (globalShortcut.register(candidate, showQuickCapture)) {
         registeredShortcut = candidate;
-        shortcutError = '';
+        setShortcutError(null);
         // Если основное сочетание занято, тихо переходим на свободное,
         // чтобы быстрый захват работал сразу после установки.
         if (candidate !== next) settings.set('quick_capture_shortcut', candidate);
         return;
       }
     } catch (e) {
-      shortcutError = 'Не удалось назначить сочетание: ' + (e.message || e);
+      lastRegisterError = {
+        key: 'native:tray.shortcutRegisterFailed',
+        params: { message: e.message || e }
+      };
     }
   }
 
-  shortcutError = shortcutError || ('Сочетания ' + SHORTCUTS.join(', ') + ' заняты другими программами');
+  if (lastRegisterError) {
+    setShortcutError(lastRegisterError.key, lastRegisterError.params);
+  } else {
+    setShortcutError('native:tray.shortcutTaken', { shortcuts: SHORTCUTS.join(', ') });
+  }
 }
 
 function positionQuickWindow() {
@@ -311,7 +359,7 @@ function getState() {
     quickCaptureShortcut: shortcut(),
     shortcuts: SHORTCUTS.slice(),
     shortcutRegistered: !!registeredShortcut && globalShortcut.isRegistered(registeredShortcut),
-    shortcutError: shortcutError,
+    shortcutError: shortcutErrorText(),
     trayActive: !!tray
   };
 }
@@ -338,6 +386,34 @@ function configure() {
   registerShortcut();
 }
 
+function quickCaptureErrorPayload(err) {
+  const fallback = i18n.t('native:quickCapture.saveFailed');
+  if (err && typeof err === 'object') {
+    const message = typeof err.message === 'string' && err.message ? err.message : fallback;
+    const payload = {
+      error: typeof err.error === 'string' && err.error ? err.error : message,
+      message
+    };
+    if (typeof err.code === 'string' && err.code) payload.code = err.code;
+    if (err.params && typeof err.params === 'object' && !Array.isArray(err.params)) {
+      payload.params = Object.assign({}, err.params);
+    }
+    if (Array.isArray(err.fieldErrors) && err.fieldErrors.length) {
+      payload.fieldErrors = err.fieldErrors.map(function(item) {
+        return item && typeof item === 'object'
+          ? { field: item.field, code: item.code, params: Object.assign({}, item.params || {}) }
+          : item;
+      });
+    }
+    if (typeof err.hint === 'string' && err.hint) payload.hint = err.hint;
+    if (Array.isArray(err.candidates)) payload.candidates = err.candidates.slice();
+    if (err.detail !== undefined && err.detail !== null) payload.detail = String(err.detail);
+    return payload;
+  }
+  const text = err != null && err !== '' ? String(err) : fallback;
+  return { error: text, message: text };
+}
+
 function registerIpc() {
   if (ipcRegistered) return;
   ipcRegistered = true;
@@ -354,7 +430,7 @@ function registerIpc() {
     try {
       return { ok: true, result: require('./quick-capture').submit(payload) };
     } catch (err) {
-      return { ok: false, error: err && err.message ? err.message : 'Не удалось сохранить' };
+      return { ok: false, error: quickCaptureErrorPayload(err) };
     }
   });
 
@@ -380,6 +456,7 @@ function init(options) {
   if (typeof opts.ensureWindow === 'function') ensureWindow = opts.ensureWindow;
 
   registerIpc();
+  registerLanguageListener();
   configure();
   return getState();
 }

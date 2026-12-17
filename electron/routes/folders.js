@@ -1,11 +1,12 @@
 const { createRouter } = require('../router');
 const controller = require('../controllers/folderController');
+const backend = require('../lib/backend-i18n');
 
 const router = createRouter();
 
 function authMiddleware(req, res, next) {
   if (!req.user || !req.user.id) {
-    return res.status(401).json({ error: 'Требуется авторизация' });
+    return backend.sendErrorCode(res, 'AUTH_REQUIRED');
   }
   next();
 }

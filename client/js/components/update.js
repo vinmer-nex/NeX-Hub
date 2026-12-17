@@ -1,4 +1,6 @@
-import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
+import { svgIcon, escapeHTML, showToast, formatFileSize } from '../utils/dom.js';
+import { t, format, onLanguageChanged } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 // Состояние обновления живёт в модуле, чтобы переживать перерисовки app.render().
 const state = {
@@ -30,23 +32,35 @@ function escapeAttr(value) {
 }
 
 function formatBytes(bytes) {
-  const n = Number(bytes) || 0;
-  if (n < 1024) return n + ' Б';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' КБ';
-  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' МБ';
-  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' ГБ';
+  return formatFileSize(Number(bytes) || 0);
 }
 
 function versionText(version) {
-  return version ? 'версия ' + version : 'новая версия';
+  return version ? t('widgets:update.version', { version }) : t('widgets:update.newVersion');
+}
+
+function targetVersionText(version) {
+  return version ? t('widgets:update.genitiveVersion', { version }) : t('widgets:update.genitiveNewVersion');
+}
+
+function percentText(percent) {
+  return format.formatPercent((Number(percent) || 0) / 100, { maximumFractionDigits: 0 });
 }
 
 function progressLine() {
   if (state.total > 0) {
-    return formatBytes(state.transferred) + ' из ' + formatBytes(state.total) +
-      (state.bytesPerSecond > 0 ? ' · ' + formatBytes(state.bytesPerSecond) + '/с' : '');
+    const base = t('widgets:update.progressOf', {
+      transferred: formatBytes(state.transferred),
+      total: formatBytes(state.total)
+    });
+    return state.bytesPerSecond > 0
+      ? t('widgets:update.progressSpeed', {
+        base,
+        speed: formatBytes(state.bytesPerSecond)
+      })
+      : base;
   }
-  return state.percent + '%';
+  return percentText(state.percent);
 }
 
 function progressBar(idPrefix) {
@@ -57,7 +71,7 @@ function progressBar(idPrefix) {
         '<div class="update-progress-fill" id="' + idPrefix + 'Fill" style="width:' + pct + '%"></div>' +
       '</div>' +
       '<div class="update-progress-meta">' +
-        '<span id="' + idPrefix + 'Percent">' + pct + '%</span>' +
+        '<span id="' + idPrefix + 'Percent">' + escapeHTML(percentText(pct)) + '</span>' +
         '<span id="' + idPrefix + 'Text">' + escapeHTML(progressLine()) + '</span>' +
       '</div>' +
     '</div>';
@@ -88,32 +102,40 @@ function bannerInner() {
 
   if (state.status === 'available') {
     if (state.error) {
-      title = 'Не удалось скачать обновление' + (version ? ' ' + version : '');
+      title = version
+        ? t('widgets:update.banner.downloadErrorVersion', { version })
+        : t('widgets:update.banner.downloadError');
       subtitle = state.error;
       action = '<button class="btn btn-primary btn-sm" data-update-action="download">' +
-        (state.portable ? svgIcon('download', 'sm') + ' Скачать' : svgIcon('refresh', 'sm') + ' Повторить') + '</button>';
+        (state.portable
+          ? svgIcon('download', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.download'))
+          : svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.retry'))) + '</button>';
     } else {
-      title = 'Доступна ' + versionText(version);
+      title = t('widgets:update.banner.available', { versionText: versionText(version) });
       subtitle = state.portable
-        ? 'Portable-версия обновляется вручную — скачайте новый файл.'
-        : 'Нажмите «Обновить» — приложение скачает и установит новую версию.';
+        ? t('widgets:update.banner.portableHint')
+        : t('widgets:update.banner.installHint');
       action = state.portable
-        ? '<button class="btn btn-primary btn-sm" data-update-action="releases">' + svgIcon('download', 'sm') + ' Скачать</button>'
-        : '<button class="btn btn-primary btn-sm" data-update-action="download">' + svgIcon('refresh', 'sm') + ' Обновить</button>';
+        ? '<button class="btn btn-primary btn-sm" data-update-action="releases">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.download')) + '</button>'
+        : '<button class="btn btn-primary btn-sm" data-update-action="download">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.update')) + '</button>';
     }
     dismiss = !state.portable;
   } else if (state.status === 'downloading') {
-    title = 'Загрузка обновления' + (version ? ' ' + version : '');
-    subtitle = 'Приложение продолжит работу — можно не закрывать его.';
+    title = version
+      ? t('widgets:update.banner.downloadingVersion', { version })
+      : t('widgets:update.banner.downloading');
+    subtitle = t('widgets:update.banner.downloadingHint');
     showProgress = true;
   } else if (state.status === 'downloaded') {
-    title = 'Обновление' + (version ? ' ' + version : '') + ' готово';
-    subtitle = 'Приложение перезапустится и откроется уже в новой версии.';
-    action = '<button class="btn btn-primary btn-sm" data-update-action="install">' + svgIcon('refresh', 'sm') + ' Перезапустить</button>';
+    title = version
+      ? t('widgets:update.banner.downloadedVersion', { version })
+      : t('widgets:update.banner.downloaded');
+    subtitle = t('widgets:update.banner.downloadedHint');
+    action = '<button class="btn btn-primary btn-sm" data-update-action="install">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.restart')) + '</button>';
   } else if (state.status === 'error') {
-    title = 'Не удалось обновить до ' + (version ? 'версии ' + version : 'новой версии');
-    subtitle = state.error || 'Попробуйте ещё раз.';
-    action = '<button class="btn btn-secondary btn-sm" data-update-action="check">Повторить</button>';
+    title = t('widgets:update.banner.error', { target: targetVersionText(version) });
+    subtitle = state.error || t('widgets:update.banner.errorHint');
+    action = '<button class="btn btn-secondary btn-sm" data-update-action="check">' + escapeHTML(t('widgets:update.banner.retry')) + '</button>';
     dismiss = true;
   }
 
@@ -127,7 +149,7 @@ function bannerInner() {
   if (showProgress) html += progressBar('updateBanner');
   html += '<div class="update-banner-actions">';
   html += action;
-  if (dismiss) html += '<button class="btn btn-tertiary btn-sm" data-update-action="dismiss">Позже</button>';
+  if (dismiss) html += '<button class="btn btn-tertiary btn-sm" data-update-action="dismiss">' + escapeHTML(t('widgets:update.banner.later')) + '</button>';
   html += '</div>';
   html += '</div>';
   return html;
@@ -157,32 +179,32 @@ function aboutSignature() {
 
 function aboutStatusLine() {
   if (unavailable) {
-    return 'Проверка обновлений доступна только в приложении NeX Hub.';
+    return t('widgets:update.about.unavailable');
   }
   switch (state.status) {
     case 'dev':
-      return 'Проверка обновлений доступна только в собранной версии приложения.';
+      return t('widgets:update.about.dev');
     case 'checking':
-      return 'Проверка обновлений…';
+      return t('widgets:update.about.checking');
     case 'up-to-date':
-      return 'У вас последняя версия.';
+      return t('widgets:update.about.upToDate');
     case 'available':
-      return 'Доступна ' + versionText(state.version) + '.';
+      return t('widgets:update.about.available', { versionText: versionText(state.version) });
     case 'downloading':
-      return 'Идёт загрузка обновления…';
+      return t('widgets:update.about.downloading');
     case 'downloaded':
-      return 'Обновление загружено и готово к установке.';
+      return t('widgets:update.about.downloaded');
     case 'error':
-      return state.error || 'Не удалось проверить обновления.';
+      return state.error || t('widgets:update.about.error');
     default:
-      return 'Проверка ещё не выполнялась.';
+      return t('widgets:update.about.notChecked');
   }
 }
 
 function aboutActions() {
   if (unavailable || state.status === 'dev') {
     if (state.portable) {
-      return '<button class="btn btn-secondary btn-sm" data-update-action="releases">Открыть страницу релизов</button>';
+      return '<button class="btn btn-secondary btn-sm" data-update-action="releases">' + escapeHTML(t('widgets:update.about.openReleases')) + '</button>';
     }
     return '';
   }
@@ -190,24 +212,24 @@ function aboutActions() {
   let html = '<div class="update-actions">';
 
   if (state.status === 'checking') {
-    html += '<button class="btn btn-secondary btn-sm" disabled>' + svgIcon('refresh', 'sm') + ' Проверка…</button>';
+    html += '<button class="btn btn-secondary btn-sm" disabled>' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.about.checkingButton')) + '</button>';
   } else if (state.status === 'available') {
     if (state.portable) {
-      html += '<button class="btn btn-primary btn-sm" data-update-action="releases">' + svgIcon('download', 'sm') + ' Скачать новую версию</button>';
+      html += '<button class="btn btn-primary btn-sm" data-update-action="releases">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('widgets:update.about.downloadNew')) + '</button>';
     } else {
-      html += '<button class="btn btn-primary btn-sm" data-update-action="download">' + svgIcon('refresh', 'sm') + ' Обновить</button>';
+      html += '<button class="btn btn-primary btn-sm" data-update-action="download">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.banner.update')) + '</button>';
     }
-    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' Проверить снова</button>';
+    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.about.checkAgain')) + '</button>';
   } else if (state.status === 'downloading') {
-    html += '<button class="btn btn-secondary btn-sm" disabled>' + svgIcon('download', 'sm') + ' Загрузка…</button>';
+    html += '<button class="btn btn-secondary btn-sm" disabled>' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('widgets:update.about.downloadingButton')) + '</button>';
   } else if (state.status === 'downloaded') {
-    html += '<button class="btn btn-primary btn-sm" data-update-action="install">' + svgIcon('refresh', 'sm') + ' Перезапустить и установить</button>';
+    html += '<button class="btn btn-primary btn-sm" data-update-action="install">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.about.restartAndInstall')) + '</button>';
   } else if (state.status === 'error') {
-    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' Проверить снова</button>';
-    if (state.portable) html += '<button class="btn btn-primary btn-sm" data-update-action="releases">Открыть страницу релизов</button>';
+    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.about.checkAgain')) + '</button>';
+    if (state.portable) html += '<button class="btn btn-primary btn-sm" data-update-action="releases">' + escapeHTML(t('widgets:update.about.openReleases')) + '</button>';
   } else {
-    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' Проверить обновления</button>';
-    if (state.portable) html += '<button class="btn btn-tertiary btn-sm" data-update-action="releases">Страница релизов</button>';
+    html += '<button class="btn btn-secondary btn-sm" data-update-action="check">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('widgets:update.about.checkUpdates')) + '</button>';
+    if (state.portable) html += '<button class="btn btn-tertiary btn-sm" data-update-action="releases">' + escapeHTML(t('widgets:update.about.releasesPage')) + '</button>';
   }
 
   html += '</div>';
@@ -217,7 +239,7 @@ function aboutActions() {
 function aboutContent() {
   let html = '';
 
-  html += '<div class="settings-block-label">Обновления</div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('widgets:update.blockLabel')) + '</div>';
 
   html += '<p class="update-status' + (state.status === 'error' ? ' error' : '') + '" id="aboutUpdateStatus">' +
     escapeHTML(aboutStatusLine()) + '</p>';
@@ -227,7 +249,7 @@ function aboutContent() {
   }
 
   if (state.portable) {
-    html += '<p class="settings-block-hint">Portable-версия не может обновиться автоматически. Скачайте новый файл со страницы релизов и замените старый.</p>';
+    html += '<p class="settings-block-hint">' + escapeHTML(t('widgets:update.about.portableHint')) + '</p>';
   }
 
   if (state.status === 'downloading') html += progressBar('aboutUpdate');
@@ -243,14 +265,13 @@ function aboutContent() {
 
 function checkedLine() {
   if (!state.checkedAt) return '';
-  try {
-    const d = new Date(state.checkedAt);
-    const pad = function(n) { return n < 10 ? '0' + n : String(n); };
-    return 'Последняя проверка: ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear() +
-      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-  } catch (e) {
-    return '';
-  }
+  const value = format.formatDateTime(state.checkedAt, {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    fallback: ''
+  });
+  if (!value) return '';
+  return t('widgets:update.about.checkedAt', { date: value });
 }
 
 export function renderAboutUpdateBlock() {
@@ -276,7 +297,7 @@ function paintProgress(prefix) {
   const percentEl = document.getElementById(prefix + 'Percent');
   const textEl = document.getElementById(prefix + 'Text');
   if (fill) fill.style.width = pct + '%';
-  if (percentEl) percentEl.textContent = pct + '%';
+  if (percentEl) percentEl.textContent = percentText(pct);
   if (textEl) textEl.textContent = progressLine();
   const sub = document.getElementById('updateBannerSub');
   if (sub && prefix === 'updateBanner') sub.textContent = progressLine();
@@ -292,12 +313,12 @@ async function checkNow() {
     const next = await bridge.checkForUpdates();
     if (next) applyState(next);
     if (next && next.status === 'available') dismissedVersion = null;
-    if (next && next.status === 'up-to-date') showToast('У вас последняя версия');
-    else if (next && next.status === 'available') showToast('Доступна ' + versionText(next.version));
-    else if (next && next.status === 'dev') showToast('Проверка доступна только в собранном приложении', true);
-    else if (next && next.status === 'error') showToast(next.error || 'Не удалось проверить обновления', true);
+    if (next && next.status === 'up-to-date') showToast(t('widgets:update.toast.upToDate'));
+    else if (next && next.status === 'available') showToast(t('widgets:update.toast.available', { versionText: versionText(next.version) }));
+    else if (next && next.status === 'dev') showToast(t('widgets:update.toast.devOnly'), true);
+    else if (next && next.status === 'error') showToast(next.error || t('widgets:update.toast.checkFailed'), true);
   } catch (err) {
-    showToast(err.message || 'Не удалось проверить обновления', true);
+    showToast(getErrorMessage(err, t, t('widgets:update.toast.checkFailed')), true);
   }
 }
 
@@ -316,7 +337,7 @@ async function startDownload() {
     const next = await bridge.downloadUpdate();
     if (next) applyState(next);
   } catch (err) {
-    showToast(err.message || 'Не удалось скачать обновление', true);
+    showToast(getErrorMessage(err, t, t('widgets:update.toast.downloadFailed')), true);
   }
 }
 
@@ -325,21 +346,21 @@ async function installNow() {
   if (!bridge) return;
   try {
     const ok = await bridge.installUpdate();
-    if (ok) showToast('Приложение перезапустится для установки');
-    else showToast('Не удалось запустить установку', true);
+    if (ok) showToast(t('widgets:update.toast.restarting'));
+    else showToast(t('widgets:update.toast.installFailed'), true);
   } catch (err) {
-    showToast(err.message || 'Не удалось запустить установку', true);
+    showToast(getErrorMessage(err, t, t('widgets:update.toast.installFailed')), true);
   }
 }
 
 function openReleases() {
   const bridge = api();
   if (!bridge) {
-    showToast('Недоступно вне приложения', true);
+    showToast(t('widgets:update.toast.unavailable'), true);
     return;
   }
   Promise.resolve(bridge.openReleases()).catch(function() {
-    showToast('Не удалось открыть страницу релизов', true);
+    showToast(t('widgets:update.toast.releasesFailed'), true);
   });
 }
 
@@ -390,3 +411,10 @@ export function initUpdates() {
     })
     .catch(function() {});
 }
+
+// Repaint the banner and the About block after a live language switch. Both
+// functions are no-ops when their root element is not mounted.
+onLanguageChanged(function () {
+  paintBanner(true);
+  paintAbout(true);
+});

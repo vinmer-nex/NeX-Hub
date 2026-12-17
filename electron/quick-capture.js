@@ -3,6 +3,7 @@ const settings = require('./app-settings');
 const session = require('./session');
 const content = require('./lib/content');
 const db = require('./db');
+const backend = require('./lib/backend-i18n');
 
 const LAST_PROJECT_KEY = 'quick_capture_last_project_id';
 const LAST_KIND_KEY = 'quick_capture_last_kind';
@@ -58,9 +59,7 @@ function projectCategories(projects) {
 }
 
 function authError() {
-  const err = new Error('Сначала войдите в NeX Hub');
-  err.code = 'AUTH';
-  return err;
+  return backend.backendError('AUTH_REQUIRED');
 }
 
 function getContext() {

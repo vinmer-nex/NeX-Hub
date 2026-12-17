@@ -1,0 +1,686 @@
+{
+  "header.back": {
+    "message": "All projects"
+  },
+  "header.noDescription": {
+    "message": "No description"
+  },
+  "header.favorite": {
+    "message": "Favorite"
+  },
+  "header.pinned": {
+    "message": "Pinned"
+  },
+  "header.pinnedInFolder": {
+    "message": "Pinned in folder"
+  },
+  "header.startDate": {
+    "message": "Start: {date}"
+  },
+  "header.estimatedHours": {
+    "message": "⏱ {hours}h"
+  },
+  "header.favoriteOnInFolder": {
+    "message": "In Favorites (in folder)"
+  },
+  "header.favoriteOn": {
+    "message": "In Favorites"
+  },
+  "header.favoriteOffInFolder": {
+    "message": "Add to Favorites (in folder)"
+  },
+  "header.favoriteOff": {
+    "message": "Add to Favorites"
+  },
+  "tab.notes": {
+    "message": "Notes"
+  },
+  "tab.checklist": {
+    "message": "Checklist"
+  },
+  "tab.milestones": {
+    "message": "Milestones"
+  },
+  "tab.versions": {
+    "message": "Versions"
+  },
+  "tab.photos": {
+    "message": "Photos"
+  },
+  "tab.comments": {
+    "message": "Comments"
+  },
+  "tab.commentsShort": {
+    "message": "Comm."
+  },
+  "tab.activity": {
+    "message": "Log"
+  },
+  "tab.files": {
+    "message": "Files"
+  },
+  "tab.scripts": {
+    "message": "Scripts"
+  },
+  "action.add": {
+    "message": "Add"
+  },
+  "action.delete": {
+    "message": "Delete"
+  },
+  "mindmap.loading": {
+    "message": "Loading Mind Map..."
+  },
+  "mindmap.rootLinks": {
+    "message": "Project links"
+  },
+  "mindmap.rootLinksHidden": {
+    "message": "Links hidden"
+  },
+  "mindmap.menuTitle": {
+    "message": "Mind map actions"
+  },
+  "mindmap.searchPlaceholder": {
+    "message": "Search map blocks"
+  },
+  "toast.projectNotFound": {
+    "message": "Project not found"
+  },
+  "notes.title": {
+    "message": "Notes"
+  },
+  "notes.empty": {
+    "message": "No notes yet."
+  },
+  "notes.searchPlaceholder": {
+    "message": "Search notes"
+  },
+  "notes.noResults": {
+    "message": "No results."
+  },
+  "notes.sort.new": {
+    "message": "Newest first"
+  },
+  "notes.sort.old": {
+    "message": "Oldest first"
+  },
+  "notes.sort.title": {
+    "message": "By title"
+  },
+  "notes.updated": {
+    "message": "Updated {date}"
+  },
+  "notes.createdTitle": {
+    "message": "Created: {date}"
+  },
+  "notes.updatedTitle": {
+    "message": "Updated: {date}"
+  },
+  "notes.untitled": {
+    "message": "Untitled"
+  },
+  "notes.pinnedTitle": {
+    "message": "Pinned"
+  },
+  "notes.expand": {
+    "message": "Show more"
+  },
+  "notes.collapse": {
+    "message": "Collapse"
+  },
+  "checklist.title": {
+    "message": "Checklist"
+  },
+  "checklist.folder": {
+    "message": "Folder"
+  },
+  "checklist.allFolders": {
+    "message": "All folders"
+  },
+  "checklist.uncategorized": {
+    "message": "No folder"
+  },
+  "checklist.searchPlaceholder": {
+    "message": "Search tasks and subtasks"
+  },
+  "checklist.hideDoneTitle": {
+    "message": "Hide completed tasks"
+  },
+  "checklist.hideDone": {
+    "message": "Hide completed"
+  },
+  "checklist.empty": {
+    "message": "Checklist is empty. Create a folder or add your first task."
+  },
+  "checklist.emptyCategory": {
+    "message": "No tasks in this folder yet."
+  },
+  "checklist.noResults": {
+    "message": "No results."
+  },
+  "checklist.categoryMenuHint": {
+    "message": "Right-click for folder actions"
+  },
+  "checklist.categoryAddHint": {
+    "message": "Right-click to add a task"
+  },
+  "checklist.collapseFolder": {
+    "message": "Collapse folder"
+  },
+  "checklist.addToFolder": {
+    "message": "Add task to folder"
+  },
+  "checklist.subtaskActions": {
+    "message": "Subtask actions"
+  },
+  "checklist.taskActions": {
+    "message": "Task actions"
+  },
+  "checklist.subtasksShow": {
+    "message": "Show subtasks"
+  },
+  "checklist.subtasksHide": {
+    "message": "Collapse subtasks"
+  },
+  "menu.addSubtask": {
+    "message": "Add subtask"
+  },
+  "menu.copyText": {
+    "message": "Copy text"
+  },
+  "menu.copyWithSubtasks": {
+    "message": "Copy with subtasks"
+  },
+  "menu.duplicateTask": {
+    "message": "Duplicate task"
+  },
+  "menu.moveToFolder": {
+    "message": "Move to folder"
+  },
+  "menu.markDone": {
+    "message": "Mark as done"
+  },
+  "menu.markUndone": {
+    "message": "Reopen"
+  },
+  "menu.duplicateSubtask": {
+    "message": "Duplicate subtask"
+  },
+  "menu.addTask": {
+    "message": "Add task"
+  },
+  "menu.editFolder": {
+    "message": "Edit folder"
+  },
+  "menu.deleteFolder": {
+    "message": "Delete folder"
+  },
+  "menu.removeFromMap": {
+    "message": "Remove from map"
+  },
+  "menu.addToMap": {
+    "message": "Add to map"
+  },
+  "menu.open": {
+    "message": "Open"
+  },
+  "menu.openInNewTab": {
+    "message": "Open in new tab"
+  },
+  "menu.openInBrowser": {
+    "message": "Open in browser"
+  },
+  "toast.notePinned": {
+    "message": "Note pinned"
+  },
+  "toast.noteUnpinned": {
+    "message": "Note unpinned"
+  },
+  "toast.copiedText": {
+    "message": "Text copied"
+  },
+  "toast.copied": {
+    "message": "Copied"
+  },
+  "toast.copyFailed": {
+    "message": "Couldn’t copy"
+  },
+  "modal.deleteNote.title": {
+    "message": "Delete note"
+  },
+  "modal.deleteNote.body": {
+    "message": "Delete note {name}?"
+  },
+  "toast.folderDeleted": {
+    "message": "Folder deleted, tasks moved"
+  },
+  "modal.deleteFolder.title": {
+    "message": "Delete folder"
+  },
+  "modal.deleteFolder.body": {
+    "message": "Delete folder {name}?"
+  },
+  "modal.deleteFolder.warning": {
+    "message": "Tasks from this folder won’t be deleted; they’ll be moved to “No folder”."
+  },
+  "toast.subtaskDuplicated": {
+    "message": "Subtask duplicated"
+  },
+  "copySuffix": {
+    "message": "(copy)"
+  },
+  "toast.subtaskDeleted": {
+    "message": "Subtask deleted"
+  },
+  "toast.taskDuplicated": {
+    "message": "Task duplicated"
+  },
+  "toast.taskMoved": {
+    "message": "Task moved"
+  },
+  "toast.taskDeleted": {
+    "message": "Task deleted"
+  },
+  "milestones.title": {
+    "message": "Milestones"
+  },
+  "milestones.empty": {
+    "message": "No milestones yet."
+  },
+  "versions.title": {
+    "message": "Versions"
+  },
+  "versions.empty": {
+    "message": "No versions yet."
+  },
+  "versions.add": {
+    "message": "New"
+  },
+  "modal.deleteVersion.title": {
+    "message": "Delete version"
+  },
+  "modal.deleteVersion.body": {
+    "message": "Delete version {name}?"
+  },
+  "toast.versionDeleted": {
+    "message": "Version deleted"
+  },
+  "comments.title": {
+    "message": "Comments"
+  },
+  "comments.empty": {
+    "message": "No comments yet."
+  },
+  "comments.anonymous": {
+    "message": "Anonymous"
+  },
+  "modal.deleteComment.title": {
+    "message": "Delete comment"
+  },
+  "modal.deleteComment.body": {
+    "message": "Delete this comment?"
+  },
+  "toast.commentDeleted": {
+    "message": "Comment deleted"
+  },
+  "photos.title": {
+    "message": "Photos ({count})"
+  },
+  "photos.empty": {
+    "message": "No photos yet."
+  },
+  "photos.alt": {
+    "message": "Photo"
+  },
+  "photoViewer.prev": {
+    "message": "← Back"
+  },
+  "photoViewer.next": {
+    "message": "Next →"
+  },
+  "modal.deletePhoto.title": {
+    "message": "Delete photo"
+  },
+  "modal.deletePhoto.body": {
+    "message": "Delete this photo?"
+  },
+  "toast.photosUploaded": {
+    "message": "Photos uploaded"
+  },
+  "toast.photoDeleted": {
+    "message": "Photo deleted"
+  },
+  "toast.uploadFailed": {
+    "message": "Couldn’t upload"
+  },
+  "toast.filesUploaded": {
+    "message": "Files uploaded"
+  },
+  "activity.title": {
+    "message": "Activity log"
+  },
+  "activity.searchPlaceholder": {
+    "message": "Search log…"
+  },
+  "activity.refreshTitle": {
+    "message": "Refresh log"
+  },
+  "activity.refreshTitleWithStatus": {
+    "message": "Refresh log · {status}"
+  },
+  "activity.updatedRefreshing": {
+    "message": "refreshing…"
+  },
+  "activity.updatedLoading": {
+    "message": "loading…"
+  },
+  "activity.updatedAt": {
+    "message": "updated at {time}"
+  },
+  "activity.loadingMore": {
+    "message": "Loading…"
+  },
+  "activity.type.unknown": {
+    "message": "Event"
+  },
+  "activity.type.created": {
+    "message": "Project created"
+  },
+  "activity.type.edited": {
+    "message": "Project edited"
+  },
+  "activity.type.folder_set": {
+    "message": "Folder selected"
+  },
+  "activity.type.note_add": {
+    "message": "Note added"
+  },
+  "activity.type.note_edit": {
+    "message": "Note edited"
+  },
+  "activity.type.note_delete": {
+    "message": "Note deleted"
+  },
+  "activity.type.version_add": {
+    "message": "New version"
+  },
+  "activity.type.checklist_add": {
+    "message": "Task added"
+  },
+  "activity.type.checklist_toggle": {
+    "message": "Task updated"
+  },
+  "activity.type.checklist_delete": {
+    "message": "Task deleted"
+  },
+  "activity.type.category_add": {
+    "message": "Task folder created"
+  },
+  "activity.type.category_edit": {
+    "message": "Task folder edited"
+  },
+  "activity.type.category_delete": {
+    "message": "Task folder deleted"
+  },
+  "activity.type.milestone_add": {
+    "message": "New milestone"
+  },
+  "activity.type.comment_add": {
+    "message": "Comment"
+  },
+  "activity.type.comment_edit": {
+    "message": "Comment edited"
+  },
+  "activity.type.comment_delete": {
+    "message": "Comment deleted"
+  },
+  "activity.type.photos_add": {
+    "message": "Photos added"
+  },
+  "activity.type.photo_delete": {
+    "message": "Photo deleted"
+  },
+  "activity.type.files_add": {
+    "message": "Files added"
+  },
+  "activity.type.file_delete": {
+    "message": "File deleted"
+  },
+  "activity.type.script_add": {
+    "message": "Script added"
+  },
+  "activity.type.script_edit": {
+    "message": "Script edited"
+  },
+  "activity.type.script_delete": {
+    "message": "Script deleted"
+  },
+  "activity.type.script_run": {
+    "message": "Script started"
+  },
+  "activity.type.script_stop": {
+    "message": "Script stopped"
+  },
+  "activity.type.script_autostart": {
+    "message": "Script started automatically"
+  },
+  "activity.type.trashed": {
+    "message": "Moved to Trash"
+  },
+  "activity.type.restored": {
+    "message": "Restored"
+  },
+  "activity.type.archived": {
+    "message": "Archived"
+  },
+  "activity.type.unarchived": {
+    "message": "Restored from Archive"
+  },
+  "activity.type.deleted_permanent": {
+    "message": "Deleted forever"
+  },
+  "activity.type.import": {
+    "message": "Data import"
+  },
+  "activity.category.all": {
+    "message": "All"
+  },
+  "activity.category.project": {
+    "message": "Project"
+  },
+  "activity.category.notes": {
+    "message": "Notes"
+  },
+  "activity.category.tasks": {
+    "message": "Tasks"
+  },
+  "activity.category.files": {
+    "message": "Files"
+  },
+  "activity.category.scripts": {
+    "message": "Scripts"
+  },
+  "activity.category.comments": {
+    "message": "Comments"
+  },
+  "activity.day.earlier": {
+    "message": "Earlier"
+  },
+  "activity.relative.minutes": {
+    "message": "{count, number} min ago"
+  },
+  "activity.relative.hours": {
+    "message": "{count, number} h ago"
+  },
+  "activity.relative.days": {
+    "message": "{days, plural, one {# day ago} other {# days ago}}"
+  },
+  "activity.relative.yesterday": {
+    "message": "yesterday"
+  },
+  "activity.empty.noResults": {
+    "message": "No results"
+  },
+  "activity.empty.searchHint": {
+    "message": "Try changing your query or resetting the filter"
+  },
+  "activity.empty.reset": {
+    "message": "Reset filters"
+  },
+  "activity.empty.noRecords": {
+    "message": "No records yet"
+  },
+  "activity.empty.noRecordsHint": {
+    "message": "Project actions will appear here"
+  },
+  "activity.error.load": {
+    "message": "Couldn’t load log"
+  },
+  "activity.error.loadMore": {
+    "message": "Couldn’t load older records"
+  },
+  "activity.error.refresh": {
+    "message": "Couldn’t refresh log"
+  },
+  "activity.refreshed": {
+    "message": "Log refreshed: {count, plural, one {# new event} other {# new events}}"
+  },
+  "activity.noNewEvents": {
+    "message": "No new events"
+  },
+  "files.title": {
+    "message": "Project files"
+  },
+  "files.changeFolder": {
+    "message": "Change folder"
+  },
+  "files.chooseFolder": {
+    "message": "Choose folder"
+  },
+  "files.editor": {
+    "message": "Editor"
+  },
+  "files.editorTitle": {
+    "message": "Open in editor"
+  },
+  "files.explorer": {
+    "message": "Explorer"
+  },
+  "files.explorerTitle": {
+    "message": "Open in Explorer"
+  },
+  "files.treeAria": {
+    "message": "Project file tree"
+  },
+  "files.resizeAria": {
+    "message": "Resize file tree"
+  },
+  "files.resizeTitle": {
+    "message": "Drag to resize"
+  },
+  "files.previewHint": {
+    "message": "Select a file in the tree"
+  },
+  "files.noFolder": {
+    "message": "Project folder not selected"
+  },
+  "files.noFolderHint": {
+    "message": "Click “Choose folder” to connect it and see the file tree."
+  },
+  "files.uploaded": {
+    "message": "Uploaded files ({count})"
+  },
+  "files.upload": {
+    "message": "Upload"
+  },
+  "files.emptyUploaded": {
+    "message": "No uploaded files."
+  },
+  "files.treeEmpty": {
+    "message": "Empty"
+  },
+  "files.folderUnavailable": {
+    "message": "Folder unavailable"
+  },
+  "files.retryTitle": {
+    "message": "Click to retry"
+  },
+  "files.tooLarge": {
+    "message": "File is too large to preview ({size})"
+  },
+  "files.previewUnavailable": {
+    "message": "Preview is not available for this file type ({ext})."
+  },
+  "files.openExternal": {
+    "message": "Open it in an external app."
+  },
+  "files.imageFailed": {
+    "message": "Couldn’t load image"
+  },
+  "files.openInBrowserTitle": {
+    "message": "Open in browser"
+  },
+  "files.browser": {
+    "message": "Browser"
+  },
+  "files.onMap": {
+    "message": "On Mind Map"
+  },
+  "files.inNote": {
+    "message": "Mentioned in a note"
+  },
+  "files.inTask": {
+    "message": "Mentioned in a task"
+  },
+  "toast.opened": {
+    "message": "Opened"
+  },
+  "toast.openedInBrowser": {
+    "message": "Opened in browser"
+  },
+  "toast.browserFailed": {
+    "message": "Couldn’t open in browser"
+  },
+  "toast.pickFolderFailed": {
+    "message": "Couldn’t open the folder selection dialog"
+  },
+  "toast.folderUpdated": {
+    "message": "Project folder updated"
+  },
+  "toast.folderSaveFailed": {
+    "message": "Couldn’t save folder"
+  },
+  "modal.deleteFile.title": {
+    "message": "Delete file"
+  },
+  "modal.deleteFile.body": {
+    "message": "Delete file {name}?"
+  },
+  "toast.fileDeleted": {
+    "message": "File deleted"
+  },
+  "toast.fileAddedToMap": {
+    "message": "File added to map"
+  },
+  "toast.fileRemovedFromMap": {
+    "message": "File removed from map"
+  },
+  "ref.fileNotFound": {
+    "message": "File not found"
+  },
+  "ref.noteNotFound": {
+    "message": "Note not found"
+  },
+  "ref.taskNotFound": {
+    "message": "Task not found"
+  },
+  "ref.milestoneNotFound": {
+    "message": "Milestone not found"
+  },
+  "ref.versionNotFound": {
+    "message": "Version not found"
+  },
+  "toast.linkFailed": {
+    "message": "Couldn’t open link"
+  }
+}

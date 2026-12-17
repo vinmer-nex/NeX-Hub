@@ -11,11 +11,20 @@ const refsService = require('../lib/refs');
 const { ensureThumbnail, thumbName } = require('../lib/thumbnails');
 const runner = require('../scripts/runner');
 const { getUploadsDir } = require('../paths');
+const backend = require('../lib/backend-i18n');
 
 function logActivity(userId, projectId, type, detail) {
   db.prepare(
     'INSERT INTO activity_log (user_id, project_id, type, detail) VALUES (?, ?, ?, ?)'
   ).run(userId, projectId, type, detail);
+}
+
+function sendFolderMissing(res) {
+  const body = backend.errorResponse('PROJECT_FOLDER_MISSING');
+  // Compatibility sentinel: older renderer builds check error.message === 'folder_missing'.
+  body.error = 'folder_missing';
+  body.message = backend.translateError('PROJECT_FOLDER_MISSING');
+  return res.status(400).json(body);
 }
 
 // Безопасный разбор JSON-массива из текстовой колонки
@@ -289,38 +298,38 @@ function listDriveEntries() {
 function userPlaces() {
   const out = [];
   const seen = new Set();
-  const push = (name, p) => {
+  const push = (id, p) => {
     if (!p) return;
     try {
       if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) return;
       const key = path.resolve(p).toLowerCase();
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({ name: name, path: p });
+      out.push({ id: id, name: backend.translateBuiltin(id, id), path: p });
     } catch (e) { /* */ }
   };
 
   if (process.platform === 'win32') {
     const home = process.env.USERPROFILE || os.homedir();
-    push('Домашняя папка', home);
-    push('Рабочий стол', path.join(home, 'Desktop'));
-    push('Документы', path.join(home, 'Documents'));
-    push('Загрузки', path.join(home, 'Downloads'));
-    push('Изображения', path.join(home, 'Pictures'));
-    push('Видео', path.join(home, 'Videos'));
-    push('Музыка', path.join(home, 'Music'));
+    push(backend.BUILTIN_IDS.PLACE_HOME, home);
+    push(backend.BUILTIN_IDS.PLACE_DESKTOP, path.join(home, 'Desktop'));
+    push(backend.BUILTIN_IDS.PLACE_DOCUMENTS, path.join(home, 'Documents'));
+    push(backend.BUILTIN_IDS.PLACE_DOWNLOADS, path.join(home, 'Downloads'));
+    push(backend.BUILTIN_IDS.PLACE_PICTURES, path.join(home, 'Pictures'));
+    push(backend.BUILTIN_IDS.PLACE_VIDEOS, path.join(home, 'Videos'));
+    push(backend.BUILTIN_IDS.PLACE_MUSIC, path.join(home, 'Music'));
 
     const oneDrive = process.env.OneDrive || process.env.OneDriveConsumer || process.env.OneDriveCommercial;
     if (oneDrive) {
-      push('Рабочий стол (OneDrive)', path.join(oneDrive, 'Desktop'));
-      push('Документы (OneDrive)', path.join(oneDrive, 'Documents'));
+      push(backend.BUILTIN_IDS.PLACE_DESKTOP_ONEDRIVE, path.join(oneDrive, 'Desktop'));
+      push(backend.BUILTIN_IDS.PLACE_DOCUMENTS_ONEDRIVE, path.join(oneDrive, 'Documents'));
     }
   } else {
     const home = os.homedir();
-    push('Домашняя папка', home);
-    push('Рабочий стол', path.join(home, 'Desktop'));
-    push('Документы', path.join(home, 'Documents'));
-    push('Загрузки', path.join(home, 'Downloads'));
+    push(backend.BUILTIN_IDS.PLACE_HOME, home);
+    push(backend.BUILTIN_IDS.PLACE_DESKTOP, path.join(home, 'Desktop'));
+    push(backend.BUILTIN_IDS.PLACE_DOCUMENTS, path.join(home, 'Documents'));
+    push(backend.BUILTIN_IDS.PLACE_DOWNLOADS, path.join(home, 'Downloads'));
   }
   return out;
 }
@@ -343,7 +352,7 @@ async function browseFs(req, res) {
     let stat;
     try { stat = await fsp.stat(resolved); } catch (e) { stat = null; }
     if (!stat || !stat.isDirectory()) {
-      return res.status(400).json({ error: 'Папка не найдена' });
+      return backend.sendErrorCode(res, 'FS_FOLDER_NOT_FOUND');
     }
 
     const dirs = (await fsp.readdir(resolved, { withFileTypes: true }))
@@ -356,7 +365,7 @@ async function browseFs(req, res) {
     res.json({ path: resolved, parent: parent === resolved ? null : parent, dirs, drives, places });
   } catch (err) {
     console.error('browseFs error:', err);
-    res.status(500).json({ error: 'Не удалось прочитать папку' });
+    backend.sendErrorCode(res, 'FS_FOLDER_READ_FAILED');
   }
 }
 
@@ -364,7 +373,7 @@ async function browseFs(req, res) {
 async function setProjectFolder(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const folderPath = (req.body.folderPath || '').trim();
     if (!folderPath) {
@@ -376,15 +385,15 @@ async function setProjectFolder(req, res) {
     let stat;
     try { stat = await fsp.stat(resolved); } catch (e) { stat = null; }
     if (!stat || !stat.isDirectory()) {
-      return res.status(400).json({ error: 'Папка не существует' });
+      return backend.sendErrorCode(res, 'FS_FOLDER_NOT_EXISTS');
     }
 
     db.prepare('UPDATE projects SET folder_path = ? WHERE id = ?').run(resolved, project.id);
-    logActivity(req.user.id, project.id, 'folder_set', 'Выбрана папка: ' + resolved);
+    logActivity(req.user.id, project.id, 'folder_set', backend.t('events-projects:activity.folderSet', { path: resolved }));
     res.json({ folderPath: resolved });
   } catch (err) {
     console.error('setProjectFolder error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -392,21 +401,21 @@ async function setProjectFolder(req, res) {
 async function getProjectFileTree(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
-    if (!project.folder_path) return res.status(400).json({ error: 'folder_missing' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    if (!project.folder_path) return sendFolderMissing(res);
 
     const root = path.resolve(project.folder_path);
     let rootStat;
     try { rootStat = await fsp.stat(root); } catch (e) { rootStat = null; }
-    if (!rootStat || !rootStat.isDirectory()) return res.status(400).json({ error: 'folder_missing' });
+    if (!rootStat || !rootStat.isDirectory()) return sendFolderMissing(res);
 
     const rel = req.query.path || '';
     const target = resolveInside(root, rel);
-    if (!target) return res.status(400).json({ error: 'Недопустимый путь' });
+    if (!target) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
 
     let stat;
     try { stat = await fsp.stat(target); } catch (e) { stat = null; }
-    if (!stat || !stat.isDirectory()) return res.status(400).json({ error: 'Папка не найдена' });
+    if (!stat || !stat.isDirectory()) return backend.sendErrorCode(res, 'FS_FOLDER_NOT_FOUND');
 
     const dirents = (await fsp.readdir(target, { withFileTypes: true }))
       .filter(e => !(e.isDirectory() && IGNORED_DIRS.has(e.name)))
@@ -436,7 +445,7 @@ async function getProjectFileTree(req, res) {
     res.json({ path: rel, root, entries });
   } catch (err) {
     console.error('getProjectFileTree error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -444,16 +453,16 @@ async function getProjectFileTree(req, res) {
 async function readProjectFile(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
-    if (!project.folder_path) return res.status(400).json({ error: 'Папка не выбрана' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    if (!project.folder_path) return backend.sendErrorCode(res, 'FS_FOLDER_NOT_SELECTED');
 
     const root = path.resolve(project.folder_path);
     const target = resolveInside(root, req.query.path || '');
-    if (!target) return res.status(400).json({ error: 'Недопустимый путь' });
+    if (!target) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
 
     let stat;
     try { stat = await fsp.stat(target); } catch (e) { stat = null; }
-    if (!stat || !stat.isFile()) return res.status(404).json({ error: 'Файл не найден' });
+    if (!stat || !stat.isFile()) return backend.sendErrorCode(res, 'FS_FILE_NOT_FOUND');
 
     const ext = path.extname(target).slice(1).toLowerCase();
 
@@ -476,7 +485,7 @@ async function readProjectFile(req, res) {
     res.json({ type: 'binary', size: stat.size, ext });
   } catch (err) {
     console.error('readProjectFile error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -728,7 +737,7 @@ async function getEditors(req, res) {
     res.json({ editors: await getEditorsCached(force) });
   } catch (err) {
     console.error('getEditors error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -780,8 +789,8 @@ function buildEditorLaunch(cmdPath, targetPath) {
 async function openProjectPath(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
-    if (!project.folder_path) return res.status(400).json({ error: 'Папка не выбрана' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    if (!project.folder_path) return backend.sendErrorCode(res, 'FS_FOLDER_NOT_SELECTED');
 
     const root = path.resolve(project.folder_path);
     const relPath = req.body.path || '';
@@ -789,15 +798,15 @@ async function openProjectPath(req, res) {
 
     if (relPath) {
       const resolved = resolveInside(root, relPath);
-      if (!resolved) return res.status(400).json({ error: 'Недопустимый путь' });
+      if (!resolved) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
       let stat;
       try { stat = fs.statSync(resolved); } catch (e) { stat = null; }
-      if (!stat) return res.status(404).json({ error: 'Путь не найден' });
+      if (!stat) return backend.sendErrorCode(res, 'FS_PATH_NOT_FOUND');
       fsPath = resolved;
     } else {
       let stat;
       try { stat = fs.statSync(root); } catch (e) { stat = null; }
-      if (!stat) return res.status(400).json({ error: 'Папка не найдена' });
+      if (!stat) return backend.sendErrorCode(res, 'FS_FOLDER_NOT_FOUND');
     }
 
     let stat = null;
@@ -808,16 +817,16 @@ async function openProjectPath(req, res) {
     const target = rawTarget === 'explorer' ? 'explorer' : (rawTarget === 'browser' ? 'browser' : 'editor');
 
     if (target === 'browser') {
-      if (!isFile) return res.status(400).json({ error: 'Выберите файл' });
+      if (!isFile) return backend.sendErrorCode(res, 'FS_SELECT_FILE');
       try {
         const url = require('url').pathToFileURL(fsPath).toString();
         if (!require('../browser').openLink(url)) {
-          return res.status(400).json({ error: 'Не удалось открыть в браузере' });
+          return backend.sendErrorCode(res, 'FS_OPEN_BROWSER_FAILED');
         }
       } catch (e) {
-        return res.status(500).json({ error: 'Не удалось открыть в браузере' });
+        return backend.sendErrorCode(res, 'FS_OPEN_BROWSER_FAILED');
       }
-      return res.json({ message: 'Открыто в браузере' });
+      return res.json({ message: backend.t('events-projects:action.openedInBrowser') });
     }
 
     if (target === 'editor') {
@@ -832,7 +841,7 @@ async function openProjectPath(req, res) {
         const match = editors.find(function(e) {
           return e.cmd.toLowerCase() === wanted || e.name.toLowerCase() === wanted;
         });
-        if (!match) return res.status(400).json({ error: 'Редактор не найден' });
+        if (!match) return backend.sendErrorCode(res, 'FS_EDITOR_NOT_FOUND');
         found = match.cmd;
       } else if (editors.length) {
         // Автоопределение: первый доступный
@@ -840,9 +849,7 @@ async function openProjectPath(req, res) {
       }
 
       if (!found) {
-        return res.status(400).json({
-          error: 'Редактор не найден. Установите редактор или укажите EDITOR_CMD в .env'
-        });
+        return backend.sendErrorCode(res, 'FS_EDITOR_MISSING');
       }
 
       const launch = buildEditorLaunch(found, fsPath);
@@ -868,19 +875,19 @@ async function openProjectPath(req, res) {
           child.once('spawn', function() { done(true); });
           child.once('error', function(err) {
             console.error('openProjectPath spawn error:', launch.file, err && err.message);
-            done(false, (err && err.message) || 'неизвестная ошибка');
+            done(false, (err && err.message) || 'unknown error');
           });
         });
 
         if (!started.ok) {
-          return res.status(500).json({ error: 'Не удалось запустить редактор: ' + started.message });
+          return backend.sendErrorCode(res, 'FS_EDITOR_START_FAILED', {}, { detail: started.message });
         }
         try { child.unref(); } catch (e) { /* */ }
       } catch (e) {
         console.error('openProjectPath spawn throw:', e);
-        return res.status(500).json({ error: 'Не удалось запустить редактор' });
+        return backend.sendErrorCode(res, 'FS_EDITOR_START_FAILED');
       }
-      return res.json({ message: 'Открыто: ' + editorLabel(found) });
+      return res.json({ message: backend.t('events-projects:action.openedInEditor', { editor: editorLabel(found) }) });
     }
 
     // Проводник / файловый менеджер
@@ -889,15 +896,15 @@ async function openProjectPath(req, res) {
         shell.showItemInFolder(fsPath);
       } else {
         const openError = await shell.openPath(fsPath);
-        if (openError) return res.status(500).json({ error: openError });
+        if (openError) return backend.sendErrorCode(res, 'FS_OPEN_EXPLORER_FAILED', {}, { detail: openError });
       }
     } catch (e) {
-      return res.status(500).json({ error: 'Не удалось открыть проводник' });
+      return backend.sendErrorCode(res, 'FS_OPEN_EXPLORER_FAILED');
     }
-    return res.json({ message: 'Открыто в проводнике' });
+    return res.json({ message: backend.t('events-projects:action.openedInExplorer') });
   } catch (err) {
     console.error('openProjectPath error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -993,11 +1000,11 @@ function getOne(req, res) {
       'SELECT * FROM projects WHERE id = ? AND user_id = ?'
     ).get(req.params.id, req.user.id);
 
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     res.json({ project: loadProjectDetails(project) });
   } catch (err) {
     console.error('getOne error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1018,7 +1025,7 @@ function exportAll(req, res) {
     });
   } catch (err) {
     console.error('exportAll error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1114,7 +1121,7 @@ function getAll(req, res) {
     res.json({ projects: parsed });
   } catch (err) {
     console.error('getAll error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1170,7 +1177,7 @@ function getBoard(req, res) {
     res.json({ projects });
   } catch (err) {
     console.error('getBoard error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1180,7 +1187,7 @@ function getBoard(req, res) {
 //       'SELECT * FROM projects WHERE id = ? AND user_id = ?'
 //     ).get(req.params.id, req.user.id);
 
-//     if (!project) return res.status(404).json({ error: 'Проект не найден' });
+//     if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
 //     // Подгружаем связанные данные
 //     const notes = db.prepare('SELECT * FROM notes WHERE project_id = ? ORDER BY created_at DESC').all(project.id);
@@ -1226,11 +1233,11 @@ function create(req, res) {
       deadline, startDate, estimatedHours, folderPath, logo, version
     } = req.body;
 
-    if (!name) return res.status(400).json({ error: 'Название обязательно' });
+    if (!name) return backend.sendErrorCode(res, 'PROJECT_NAME_REQUIRED', {}, { field: 'name' });
 
     const initialVersion = (version && String(version).trim()) || '1.0.0';
     if (!/^\d+\.\d+\.\d+$/.test(initialVersion)) {
-      return res.status(400).json({ error: 'Формат версии: 1.2.3' });
+      return backend.sendErrorCode(res, 'PROJECT_VERSION_FORMAT', {}, { field: 'version' });
     }
 
     const id = 'proj_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
@@ -1254,9 +1261,9 @@ function create(req, res) {
 
     // Начальная версия
     const verId = 'ver_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
-    db.prepare('INSERT INTO versions (id, project_id, number, description) VALUES (?, ?, ?, ?)').run(verId, id, initialVersion, 'Начальная');
+    db.prepare('INSERT INTO versions (id, project_id, number, description) VALUES (?, ?, ?, ?)').run(verId, id, initialVersion, backend.BUILTIN_IDS.VERSION_INITIAL);
 
-    logActivity(req.user.id, id, 'created', 'Проект создан');
+    logActivity(req.user.id, id, 'created', backend.t('events-projects:activity.created'));
 
     const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
     res.status(201).json({
@@ -1264,14 +1271,14 @@ function create(req, res) {
     });
   } catch (err) {
     console.error('create error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function update(req, res) {
   try {
     const project = db.prepare('SELECT * FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const {
       name, description, tags, status, priority, color,
@@ -1329,18 +1336,18 @@ function update(req, res) {
     );
 
     if (willArchive && !wasArchived) {
-      logActivity(req.user.id, project.id, 'archived', 'Проект в архиве');
+      logActivity(req.user.id, project.id, 'archived', backend.t('events-projects:activity.archived'));
     } else if (!willArchive && wasArchived) {
-      logActivity(req.user.id, project.id, 'unarchived', 'Проект возвращён из архива');
+      logActivity(req.user.id, project.id, 'unarchived', backend.t('events-projects:activity.unarchived'));
     } else {
-      logActivity(req.user.id, project.id, 'edited', 'Проект изменён');
+      logActivity(req.user.id, project.id, 'edited', backend.t('events-projects:activity.edited'));
     }
 
     const updated = db.prepare('SELECT * FROM projects WHERE id = ?').get(project.id);
     res.json({ project: { ...updated, tags: JSON.parse(updated.tags || '[]'), favorite: !!updated.favorite, pinned: !!updated.pinned } });
   } catch (err) {
     console.error('update error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1348,7 +1355,7 @@ function remove(req, res) {
   try {
     const { permanent } = req.query;
     const project = db.prepare('SELECT * FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     runner.stopProject(project.id);
 
@@ -1374,22 +1381,22 @@ function remove(req, res) {
       });
 
       db.prepare('DELETE FROM projects WHERE id = ?').run(project.id);
-      logActivity(req.user.id, null, 'deleted_permanent', 'Проект удалён навсегда');
-      res.json({ message: 'Удалён навсегда' });
+      logActivity(req.user.id, null, 'deleted_permanent', backend.t('events-projects:activity.deletedPermanent'));
+      res.json({ message: backend.t('events-projects:action.deletedPermanent') });
     } else if (project.deleted_at) {
       // Восстановить из корзины
       db.prepare('UPDATE projects SET deleted_at = NULL WHERE id = ?').run(project.id);
-      logActivity(req.user.id, project.id, 'restored', 'Восстановлен из корзины');
-      res.json({ message: 'Восстановлен' });
+      logActivity(req.user.id, project.id, 'restored', backend.t('events-projects:activity.restored'));
+      res.json({ message: backend.t('events-projects:action.restored') });
     } else {
       // В корзину
       db.prepare('UPDATE projects SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?').run(project.id);
-      logActivity(req.user.id, project.id, 'trashed', 'Проект в корзине');
-      res.json({ message: 'В корзине' });
+      logActivity(req.user.id, project.id, 'trashed', backend.t('events-projects:activity.trashed'));
+      res.json({ message: backend.t('events-projects:action.trashed') });
     }
   } catch (err) {
     console.error('remove error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1398,7 +1405,7 @@ function remove(req, res) {
 function addNote(req, res) {
   try {
     const project = db.prepare('SELECT id, folder_path FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { title, text, language, attachments, pinned, tags, links, note_ids, checklist_ids } = req.body;
     const id = 'note_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
@@ -1413,7 +1420,7 @@ function addNote(req, res) {
         JSON.stringify(clean), isPinned, JSON.stringify(cleanTags), '[]'
       );
       cleanRefs = refsService.setRefs(project.id, 'note', id, { note_ids, checklist_ids, links });
-      logActivity(req.user.id, project.id, 'note_add', `Заметка: ${(title || 'Без заголовка').slice(0, 40)}`);
+      logActivity(req.user.id, project.id, 'note_add', backend.t('events-projects:activity.noteAdd', { title: (title || backend.t('events-projects:activity.noteUntitled')).slice(0, 40) }));
     })();
 
     const note = db.prepare('SELECT * FROM notes WHERE id = ?').get(id);
@@ -1425,14 +1432,14 @@ function addNote(req, res) {
     res.status(201).json({ note });
   } catch (err) {
     console.error('addNote error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function updateNote(req, res) {
   try {
     const note = db.prepare('SELECT n.*, p.folder_path FROM notes n JOIN projects p ON n.project_id = p.id WHERE n.id = ? AND p.user_id = ?').get(req.params.noteId, req.user.id);
-    if (!note) return res.status(404).json({ error: 'Заметка не найдена' });
+    if (!note) return backend.sendErrorCode(res, 'NOTE_NOT_FOUND');
 
     const { title, text, language, attachments, pinned, tags, links, note_ids, checklist_ids } = req.body;
     const clean = attachments !== undefined ? sanitizeAttachments(attachments, { id: note.project_id, folder_path: note.folder_path }) : null;
@@ -1461,7 +1468,7 @@ function updateNote(req, res) {
         note.id
       );
 
-      logActivity(req.user.id, note.project_id, 'note_edit', 'Заметка изменена');
+      logActivity(req.user.id, note.project_id, 'note_edit', backend.t('events-projects:activity.noteEdit'));
     })();
 
     const updated = db.prepare('SELECT * FROM notes WHERE id = ?').get(note.id);
@@ -1474,24 +1481,24 @@ function updateNote(req, res) {
     res.json({ note: updated });
   } catch (err) {
     console.error('updateNote error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deleteNote(req, res) {
   try {
     const note = db.prepare('SELECT n.* FROM notes n JOIN projects p ON n.project_id = p.id WHERE n.id = ? AND p.user_id = ?').get(req.params.noteId, req.user.id);
-    if (!note) return res.status(404).json({ error: 'Заметка не найдена' });
+    if (!note) return backend.sendErrorCode(res, 'NOTE_NOT_FOUND');
 
     db.transaction(() => {
       db.prepare('DELETE FROM notes WHERE id = ?').run(note.id);
       refsService.removeEntityRefs(note.project_id, 'note', note.id);
-      logActivity(req.user.id, note.project_id, 'note_delete', 'Заметка удалена');
+      logActivity(req.user.id, note.project_id, 'note_delete', backend.t('events-projects:activity.noteDelete'));
     })();
-    res.json({ message: 'Удалена' });
+    res.json({ message: backend.t('events-projects:action.deletedFeminine') });
   } catch (err) {
     console.error('deleteNote error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1500,10 +1507,10 @@ function deleteNote(req, res) {
 function addVersion(req, res) {
   try {
     const project = db.prepare('SELECT id, folder_path FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { number, description, attachments, note_ids, checklist_ids } = req.body;
-    if (!number || !/^\d+\.\d+\.\d+$/.test(number)) return res.status(400).json({ error: 'Формат версии: 1.2.3' });
+    if (!number || !/^\d+\.\d+\.\d+$/.test(number)) return backend.sendErrorCode(res, 'PROJECT_VERSION_FORMAT', {}, { field: 'number' });
 
     const clean = sanitizeAttachments(attachments, project);
     const id = 'ver_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
@@ -1515,7 +1522,7 @@ function addVersion(req, res) {
         JSON.stringify(clean), '[]', '[]'
       );
       cleanRefs = refsService.setRefs(project.id, 'version', id, { note_ids, checklist_ids });
-      logActivity(req.user.id, project.id, 'version_add', `Версия ${number}`);
+      logActivity(req.user.id, project.id, 'version_add', backend.t('events-projects:activity.versionAdd', { number }));
     })();
 
     const version = db.prepare('SELECT * FROM versions WHERE id = ?').get(id);
@@ -1524,17 +1531,17 @@ function addVersion(req, res) {
     res.status(201).json({ version });
   } catch (err) {
     console.error('addVersion error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function updateVersion(req, res) {
   try {
     const version = db.prepare('SELECT v.*, p.folder_path FROM versions v JOIN projects p ON v.project_id = p.id WHERE v.id = ? AND p.user_id = ?').get(req.params.versionId, req.user.id);
-    if (!version) return res.status(404).json({ error: 'Версия не найдена' });
+    if (!version) return backend.sendErrorCode(res, 'VERSION_NOT_FOUND');
 
     const { number, description, attachments, note_ids, checklist_ids } = req.body;
-    if (number !== undefined && !/^\d+\.\d+\.\d+$/.test(number)) return res.status(400).json({ error: 'Формат версии: 1.2.3' });
+    if (number !== undefined && !/^\d+\.\d+\.\d+$/.test(number)) return backend.sendErrorCode(res, 'PROJECT_VERSION_FORMAT', {}, { field: 'number' });
 
     const clean = attachments !== undefined
       ? sanitizeAttachments(attachments, { id: version.project_id, folder_path: version.folder_path })
@@ -1561,23 +1568,23 @@ function updateVersion(req, res) {
     res.json({ version: updated });
   } catch (err) {
     console.error('updateVersion error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deleteVersion(req, res) {
   try {
     const version = db.prepare('SELECT v.* FROM versions v JOIN projects p ON v.project_id = p.id WHERE v.id = ? AND p.user_id = ?').get(req.params.versionId, req.user.id);
-    if (!version) return res.status(404).json({ error: 'Версия не найдена' });
+    if (!version) return backend.sendErrorCode(res, 'VERSION_NOT_FOUND');
 
     db.transaction(() => {
       db.prepare('DELETE FROM versions WHERE id = ?').run(version.id);
       refsService.removeRefsForSource(version.project_id, 'version', version.id);
     })();
-    res.json({ message: 'Удалена' });
+    res.json({ message: backend.t('events-projects:action.deletedFeminine') });
   } catch (err) {
     console.error('deleteVersion error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1595,10 +1602,10 @@ function resolveChecklistCategoryId(projectId, rawId) {
 function addChecklistItem(req, res) {
   try {
     const project = db.prepare('SELECT id, folder_path FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { text, priority, attachments, category_id, note_ids, checklist_ids } = req.body;
-    if (!text || !text.trim()) return res.status(400).json({ error: 'Текст задачи обязателен' });
+    if (!text || !text.trim()) return backend.sendErrorCode(res, 'TASK_TEXT_REQUIRED', {}, { field: 'text' });
 
     const maxPos = db.prepare('SELECT MAX(position) as maxPos FROM checklist_items WHERE project_id = ?').get(project.id);
     const position = (maxPos?.maxPos ?? -1) + 1;
@@ -1612,7 +1619,7 @@ function addChecklistItem(req, res) {
       const result = db.prepare('INSERT INTO checklist_items (project_id, text, priority, done, position, attachments, category_id) VALUES (?, ?, ?, 0, ?, ?, ?)').run(project.id, text.trim(), priority || 'p3', position, JSON.stringify(clean), categoryId);
       itemId = result.lastInsertRowid;
       cleanRefs = refsService.setRefs(project.id, 'checklist', itemId, { note_ids, checklist_ids });
-      logActivity(req.user.id, project.id, 'checklist_add', `Задача: ${text.trim()}`);
+      logActivity(req.user.id, project.id, 'checklist_add', backend.t('events-projects:activity.checklistAdd', { text: text.trim() }));
     })();
 
     const item = db.prepare('SELECT * FROM checklist_items WHERE id = ?').get(itemId);
@@ -1621,14 +1628,14 @@ function addChecklistItem(req, res) {
     res.status(201).json({ item });
   } catch (err) {
     console.error('addChecklistItem error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function updateChecklistItem(req, res) {
   try {
     const item = db.prepare('SELECT ci.*, p.folder_path FROM checklist_items ci JOIN projects p ON ci.project_id = p.id WHERE ci.id = ? AND p.user_id = ?').get(req.params.itemId, req.user.id);
-    if (!item) return res.status(404).json({ error: 'Задача не найдена' });
+    if (!item) return backend.sendErrorCode(res, 'TASK_NOT_FOUND');
 
     const { text, priority, done, attachments, category_id, note_ids, checklist_ids } = req.body;
     const proj = { id: item.project_id, folder_path: item.folder_path };
@@ -1651,7 +1658,7 @@ function updateChecklistItem(req, res) {
         item.id
       );
 
-      logActivity(req.user.id, item.project_id, 'checklist_toggle', `Задача: ${item.text}`);
+      logActivity(req.user.id, item.project_id, 'checklist_toggle', backend.t('events-projects:activity.checklistToggle', { text: item.text }));
     })();
 
     const updated = db.prepare('SELECT * FROM checklist_items WHERE id = ?').get(item.id);
@@ -1661,33 +1668,33 @@ function updateChecklistItem(req, res) {
     res.json({ item: updated });
   } catch (err) {
     console.error('updateChecklistItem error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deleteChecklistItem(req, res) {
   try {
     const item = db.prepare('SELECT ci.* FROM checklist_items ci JOIN projects p ON ci.project_id = p.id WHERE ci.id = ? AND p.user_id = ?').get(req.params.itemId, req.user.id);
-    if (!item) return res.status(404).json({ error: 'Задача не найдена' });
+    if (!item) return backend.sendErrorCode(res, 'TASK_NOT_FOUND');
 
     db.transaction(() => {
       db.prepare('DELETE FROM checklist_items WHERE id = ?').run(item.id);
       refsService.removeEntityRefs(item.project_id, 'checklist', item.id);
     })();
-    res.json({ message: 'Удалена' });
+    res.json({ message: backend.t('events-projects:action.deletedFeminine') });
   } catch (err) {
     console.error('deleteChecklistItem error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function addChecklistCategory(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { name, color } = req.body;
-    if (!name || !name.trim()) return res.status(400).json({ error: 'Название категории обязательно' });
+    if (!name || !name.trim()) return backend.sendErrorCode(res, 'CATEGORY_NAME_REQUIRED', {}, { field: 'name' });
 
     const maxPos = db.prepare('SELECT MAX(position) as maxPos FROM checklist_categories WHERE project_id = ?').get(project.id);
     const position = (maxPos?.maxPos ?? -1) + 1;
@@ -1698,7 +1705,7 @@ function addChecklistCategory(req, res) {
     res.status(201).json({ category });
   } catch (err) {
     console.error('addChecklistCategory error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1709,7 +1716,7 @@ function updateChecklistCategory(req, res) {
       JOIN projects p ON cc.project_id = p.id
       WHERE cc.id = ? AND p.user_id = ?
     `).get(req.params.categoryId, req.user.id);
-    if (!category) return res.status(404).json({ error: 'Категория не найдена' });
+    if (!category) return backend.sendErrorCode(res, 'CATEGORY_NOT_FOUND');
 
     const { name, color, position } = req.body;
     const colorValue = color !== undefined && /^#[0-9a-fA-F]{6}$/.test(color) ? color : category.color;
@@ -1723,7 +1730,7 @@ function updateChecklistCategory(req, res) {
     res.json({ category: db.prepare('SELECT * FROM checklist_categories WHERE id = ?').get(category.id) });
   } catch (err) {
     console.error('updateChecklistCategory error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1734,30 +1741,30 @@ function deleteChecklistCategory(req, res) {
       JOIN projects p ON cc.project_id = p.id
       WHERE cc.id = ? AND p.user_id = ?
     `).get(req.params.categoryId, req.user.id);
-    if (!category) return res.status(404).json({ error: 'Категория не найдена' });
+    if (!category) return backend.sendErrorCode(res, 'CATEGORY_NOT_FOUND');
 
     const moved = db.prepare('UPDATE checklist_items SET category_id = NULL WHERE category_id = ? AND project_id = ?').run(category.id, category.project_id);
     db.prepare('DELETE FROM checklist_categories WHERE id = ?').run(category.id);
-    res.json({ message: 'Категория удалена', moved: moved.changes });
+    res.json({ message: backend.t('events-projects:action.categoryDeleted'), moved: moved.changes });
   } catch (err) {
     console.error('deleteChecklistCategory error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function addSubtask(req, res) {
   try {
     const item = db.prepare('SELECT ci.* FROM checklist_items ci JOIN projects p ON ci.project_id = p.id WHERE ci.id = ? AND p.user_id = ?').get(req.params.itemId, req.user.id);
-    if (!item) return res.status(404).json({ error: 'Задача не найдена' });
+    if (!item) return backend.sendErrorCode(res, 'TASK_NOT_FOUND');
 
     const { text } = req.body;
-    if (!text || !text.trim()) return res.status(400).json({ error: 'Текст подзадачи обязателен' });
+    if (!text || !text.trim()) return backend.sendErrorCode(res, 'SUBTASK_TEXT_REQUIRED', {}, { field: 'text' });
 
     const result = db.prepare('INSERT INTO subtasks (checklist_item_id, text, done) VALUES (?, ?, 0)').run(item.id, text.trim());
     res.status(201).json({ subtask: db.prepare('SELECT * FROM subtasks WHERE id = ?').get(result.lastInsertRowid) });
   } catch (err) {
     console.error('addSubtask error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1769,7 +1776,7 @@ function updateSubtask(req, res) {
       JOIN projects p ON ci.project_id = p.id
       WHERE s.id = ? AND p.user_id = ?
     `).get(req.params.subId, req.user.id);
-    if (!subtask) return res.status(404).json({ error: 'Подзадача не найдена' });
+    if (!subtask) return backend.sendErrorCode(res, 'SUBTASK_NOT_FOUND');
 
     const { text, done } = req.body;
     db.prepare('UPDATE subtasks SET text = ?, done = ? WHERE id = ?').run(
@@ -1781,7 +1788,7 @@ function updateSubtask(req, res) {
     res.json({ subtask: db.prepare('SELECT * FROM subtasks WHERE id = ?').get(subtask.id) });
   } catch (err) {
     console.error('updateSubtask error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1793,13 +1800,13 @@ function deleteSubtask(req, res) {
       JOIN projects p ON ci.project_id = p.id
       WHERE s.id = ? AND p.user_id = ?
     `).get(req.params.subId, req.user.id);
-    if (!subtask) return res.status(404).json({ error: 'Подзадача не найдена' });
+    if (!subtask) return backend.sendErrorCode(res, 'SUBTASK_NOT_FOUND');
 
     db.prepare('DELETE FROM subtasks WHERE id = ?').run(subtask.id);
-    res.json({ message: 'Удалена' });
+    res.json({ message: backend.t('events-projects:action.deletedFeminine') });
   } catch (err) {
     console.error('deleteSubtask error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1808,38 +1815,38 @@ function deleteSubtask(req, res) {
 function addMilestone(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { title, date, description } = req.body;
-    if (!title) return res.status(400).json({ error: 'Название обязательно' });
+    if (!title) return backend.sendErrorCode(res, 'MILESTONE_TITLE_REQUIRED', {}, { field: 'title' });
 
     const result = db.prepare('INSERT INTO milestones (project_id, title, date, description, created_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)').run(project.id, title, date || null, description || '');
 
-    logActivity(req.user.id, project.id, 'milestone_add', `Веха: ${title}`);
+    logActivity(req.user.id, project.id, 'milestone_add', backend.t('events-projects:activity.milestoneAdd', { title }));
     res.status(201).json({ milestone: db.prepare('SELECT * FROM milestones WHERE id = ?').get(result.lastInsertRowid) });
   } catch (err) {
     console.error('addMilestone error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deleteMilestone(req, res) {
   try {
     const milestone = db.prepare('SELECT m.* FROM milestones m JOIN projects p ON m.project_id = p.id WHERE m.id = ? AND p.user_id = ?').get(req.params.milestoneId, req.user.id);
-    if (!milestone) return res.status(404).json({ error: 'Веха не найдена' });
+    if (!milestone) return backend.sendErrorCode(res, 'MILESTONE_NOT_FOUND');
 
     db.prepare('DELETE FROM milestones WHERE id = ?').run(milestone.id);
-    res.json({ message: 'Удалена' });
+    res.json({ message: backend.t('events-projects:action.deletedFeminine') });
   } catch (err) {
     console.error('deleteMilestone error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function updateMilestone(req, res) {
   try {
     const milestone = db.prepare('SELECT m.* FROM milestones m JOIN projects p ON m.project_id = p.id WHERE m.id = ? AND p.user_id = ?').get(req.params.milestoneId, req.user.id);
-    if (!milestone) return res.status(404).json({ error: 'Веха не найдена' });
+    if (!milestone) return backend.sendErrorCode(res, 'MILESTONE_NOT_FOUND');
 
     const { title, date, description } = req.body;
     db.prepare('UPDATE milestones SET title = ?, date = ?, description = ? WHERE id = ?').run(
@@ -1852,7 +1859,7 @@ function updateMilestone(req, res) {
     res.json({ milestone: db.prepare('SELECT * FROM milestones WHERE id = ?').get(milestone.id) });
   } catch (err) {
     console.error('updateMilestone error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1861,18 +1868,18 @@ function updateMilestone(req, res) {
 function addComment(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const { author, text } = req.body;
-    if (!text) return res.status(400).json({ error: 'Текст комментария обязателен' });
+    if (!text) return backend.sendErrorCode(res, 'COMMENT_TEXT_REQUIRED', {}, { field: 'text' });
 
-    const result = db.prepare('INSERT INTO comments (project_id, author, text) VALUES (?, ?, ?)').run(project.id, author || req.user.username || 'Аноним', text);
+    const result = db.prepare('INSERT INTO comments (project_id, author, text) VALUES (?, ?, ?)').run(project.id, author || req.user.username || backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS, text);
 
-    logActivity(req.user.id, project.id, 'comment_add', `Комментарий: ${text.slice(0, 50)}`);
+    logActivity(req.user.id, project.id, 'comment_add', backend.t('events-projects:activity.commentAdd', { text: text.slice(0, 50) }));
     res.status(201).json({ comment: db.prepare('SELECT * FROM comments WHERE id = ?').get(result.lastInsertRowid) });
   } catch (err) {
     console.error('addComment error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1881,24 +1888,24 @@ function updateComment(req, res) {
     const comment = db.prepare(
       'SELECT c.* FROM comments c JOIN projects p ON c.project_id = p.id WHERE c.id = ? AND p.user_id = ?'
     ).get(req.params.commentId, req.user.id);
-    if (!comment) return res.status(404).json({ error: 'Комментарий не найден' });
+    if (!comment) return backend.sendErrorCode(res, 'COMMENT_NOT_FOUND');
 
     const { author, text } = req.body;
     if (text !== undefined && !String(text).trim()) {
-      return res.status(400).json({ error: 'Текст комментария обязателен' });
+      return backend.sendErrorCode(res, 'COMMENT_TEXT_REQUIRED', {}, { field: 'text' });
     }
 
     db.prepare('UPDATE comments SET author = ?, text = ? WHERE id = ?').run(
-      author !== undefined ? (String(author).trim() || 'Аноним') : comment.author,
+      author !== undefined ? (String(author).trim() || backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS) : comment.author,
       text !== undefined ? String(text).trim() : comment.text,
       comment.id
     );
 
-    logActivity(req.user.id, comment.project_id, 'comment_edit', 'Комментарий изменён');
+    logActivity(req.user.id, comment.project_id, 'comment_edit', backend.t('events-projects:activity.commentEdit'));
     res.json({ comment: db.prepare('SELECT * FROM comments WHERE id = ?').get(comment.id) });
   } catch (err) {
     console.error('updateComment error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1907,14 +1914,14 @@ function deleteComment(req, res) {
     const comment = db.prepare(
       'SELECT c.* FROM comments c JOIN projects p ON c.project_id = p.id WHERE c.id = ? AND p.user_id = ?'
     ).get(req.params.commentId, req.user.id);
-    if (!comment) return res.status(404).json({ error: 'Комментарий не найден' });
+    if (!comment) return backend.sendErrorCode(res, 'COMMENT_NOT_FOUND');
 
     db.prepare('DELETE FROM comments WHERE id = ?').run(comment.id);
-    logActivity(req.user.id, comment.project_id, 'comment_delete', 'Комментарий удалён');
-    res.json({ message: 'Удалён' });
+    logActivity(req.user.id, comment.project_id, 'comment_delete', backend.t('events-projects:activity.commentDelete'));
+    res.json({ message: backend.t('events-projects:action.deletedMasculine') });
   } catch (err) {
     console.error('deleteComment error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1923,10 +1930,10 @@ function deleteComment(req, res) {
 function addPhotos(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ error: 'Файлы не загружены' });
+      return backend.sendErrorCode(res, 'FILES_NOT_UPLOADED');
     }
 
     const insertPhoto = db.prepare('INSERT INTO photos (project_id, filename, original_name, width, height, size) VALUES (?, ?, ?, ?, ?, ?)');
@@ -1937,7 +1944,7 @@ function addPhotos(req, res) {
       addedPhotos.push(db.prepare('SELECT * FROM photos WHERE id = ?').get(result.lastInsertRowid));
     });
 
-    logActivity(req.user.id, project.id, 'photos_add', `Добавлено ${req.files.length} фото`);
+    logActivity(req.user.id, project.id, 'photos_add', backend.t('events-projects:activity.photosAdd', { count: req.files.length }));
     res.status(201).json({ photos: addedPhotos });
 
     const filenames = req.files.map(file => file.filename);
@@ -1949,14 +1956,14 @@ function addPhotos(req, res) {
     });
   } catch (err) {
     console.error('addPhotos error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deletePhoto(req, res) {
   try {
     const photo = db.prepare('SELECT ph.* FROM photos ph JOIN projects p ON ph.project_id = p.id WHERE ph.id = ? AND p.user_id = ?').get(req.params.photoId, req.user.id);
-    if (!photo) return res.status(404).json({ error: 'Фото не найдено' });
+    if (!photo) return backend.sendErrorCode(res, 'PHOTO_NOT_FOUND');
 
     // Удаляем файл с диска
     const filePath = path.join(getUploadsDir(), 'photos', photo.filename);
@@ -1968,11 +1975,11 @@ function deletePhoto(req, res) {
     }
 
     db.prepare('DELETE FROM photos WHERE id = ?').run(photo.id);
-    logActivity(req.user.id, photo.project_id, 'photo_delete', 'Фото удалено');
-    res.json({ message: 'Удалено' });
+    logActivity(req.user.id, photo.project_id, 'photo_delete', backend.t('events-projects:activity.photoDelete'));
+    res.json({ message: backend.t('events-projects:action.deletedNeuter') });
   } catch (err) {
     console.error('deletePhoto error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -1981,10 +1988,10 @@ function deletePhoto(req, res) {
 function addFiles(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ error: 'Файлы не загружены' });
+      return backend.sendErrorCode(res, 'FILES_NOT_UPLOADED');
     }
 
     const insertFile = db.prepare('INSERT INTO files (project_id, filename, original_name, type, size) VALUES (?, ?, ?, ?, ?)');
@@ -1996,28 +2003,28 @@ function addFiles(req, res) {
       addedFiles.push(db.prepare('SELECT * FROM files WHERE id = ?').get(result.lastInsertRowid));
     });
 
-    logActivity(req.user.id, project.id, 'files_add', `Добавлено ${req.files.length} файлов`);
+    logActivity(req.user.id, project.id, 'files_add', backend.t('events-projects:activity.filesAdd', { count: req.files.length }));
     res.status(201).json({ files: addedFiles });
   } catch (err) {
     console.error('addFiles error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
 function deleteFile(req, res) {
   try {
     const file = db.prepare('SELECT f.* FROM files f JOIN projects p ON f.project_id = p.id WHERE f.id = ? AND p.user_id = ?').get(req.params.fileId, req.user.id);
-    if (!file) return res.status(404).json({ error: 'Файл не найден' });
+    if (!file) return backend.sendErrorCode(res, 'FILE_NOT_FOUND');
 
     const filePath = path.join(getUploadsDir(), 'files', file.filename);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 
     db.prepare('DELETE FROM files WHERE id = ?').run(file.id);
-    logActivity(req.user.id, file.project_id, 'file_delete', 'Файл удалён');
-    res.json({ message: 'Удалён' });
+    logActivity(req.user.id, file.project_id, 'file_delete', backend.t('events-projects:activity.fileDelete'));
+    res.json({ message: backend.t('events-projects:action.deletedMasculine') });
   } catch (err) {
     console.error('deleteFile error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -2026,7 +2033,7 @@ function deleteFile(req, res) {
 function getActivity(req, res) {
   try {
     const project = db.prepare('SELECT id FROM projects WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     let limit = parseInt(req.query.limit, 10);
     if (!Number.isFinite(limit) || limit < 1) limit = 50;
@@ -2074,11 +2081,12 @@ function getActivity(req, res) {
     // Раньше текст задачи в логе обрезался до 40 символов. Для старых записей
     // восстанавливаем полный текст по текущим задачам проекта, если префикс
     // однозначно указывает на одну задачу.
+    const legacyTaskPrefix = backend.t('events-projects:activity.taskPrefix', {}, 'ru') + ': ';
     const legacyRows = activity.filter(function(row) {
       return (row.type === 'checklist_add' || row.type === 'checklist_toggle') &&
         typeof row.detail === 'string' &&
-        row.detail.indexOf('Задача: ') === 0 &&
-        row.detail.length === 48;
+        row.detail.indexOf(legacyTaskPrefix) === 0 &&
+        row.detail.length === legacyTaskPrefix.length + 40;
     });
     if (legacyRows.length) {
       const findTask = db.prepare(
@@ -2086,13 +2094,13 @@ function getActivity(req, res) {
       );
       const resolved = {};
       legacyRows.forEach(function(row) {
-        const prefix = row.detail.slice('Задача: '.length);
+        const prefix = row.detail.slice(legacyTaskPrefix.length);
         if (!(prefix in resolved)) {
           const matches = findTask.all(project.id, prefix);
           resolved[prefix] = matches.length === 1 ? matches[0].text : null;
         }
         const full = resolved[prefix];
-        if (full && full.length > prefix.length) row.detail = 'Задача: ' + full;
+        if (full && full.length > prefix.length) row.detail = legacyTaskPrefix + full;
       });
     }
 
@@ -2109,7 +2117,7 @@ function getActivity(req, res) {
     res.json({ activity, hasMore, total, typeCounts });
   } catch (err) {
     console.error('getActivity error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -2132,7 +2140,7 @@ function getRecentActivity(req, res) {
     res.json({ activity });
   } catch (err) {
     console.error('getRecentActivity error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -2149,7 +2157,7 @@ function getLastActivity(req, res) {
     res.json({ activity });
   } catch (err) {
     console.error('getLastActivity error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -2187,7 +2195,7 @@ function importProjects(req, res) {
   try {
     const { projects } = req.body;
     if (!projects || !Array.isArray(projects)) {
-      return res.status(400).json({ error: 'Массив projects обязателен' });
+      return backend.sendErrorCode(res, 'PROJECT_IMPORT_LIST_REQUIRED', {}, { field: 'projects' });
     }
 
     let imported = 0;
@@ -2260,14 +2268,14 @@ function importProjects(req, res) {
     projects.forEach(p => {
       try {
         if (p.id === undefined || p.id === null || p.id === '') {
-          throw new Error('У проекта отсутствует id');
+          throw backend.backendError('PROJECT_IMPORT_MISSING_ID');
         }
 
         const sourceId = String(p.id);
         const targetId = importProjectId(sourceId, req.user.id);
         if (targetId !== sourceId) {
           renamed++;
-          renamedProjects.push({ name: p.name || 'Без названия', originalId: sourceId, newId: targetId });
+          renamedProjects.push({ name: p.name || backend.t('events-projects:import.untitledProject'), originalId: sourceId, newId: targetId });
         }
         p.id = targetId;
 
@@ -2275,7 +2283,7 @@ function importProjects(req, res) {
         // Вставляем или обновляем проект
         insertProject.run(
           p.id, req.user.id,
-          p.name || 'Без названия',
+          p.name || backend.t('events-projects:import.untitledProject'),
           p.description || '',
           p.logo || null,
           JSON.stringify(p.tags || []),
@@ -2350,7 +2358,7 @@ function importProjects(req, res) {
                 versionId,
                 p.id,
                 v.number || '1.0.0',
-                v.description || '',
+                backend.migrateBuiltinValue(v.description || '', 'version.initial'),
                 v.date || new Date().toISOString(),
                 JSON.stringify(Array.isArray(v.attachments) ? v.attachments : []),
                 '[]',
@@ -2373,7 +2381,7 @@ function importProjects(req, res) {
           sourceCategories.forEach((c, idx) => {
             try {
               const colorValue = /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : '#2f6df6';
-              const result = insertChecklistCategory.run(p.id, c.name || 'Без названия', colorValue, idx);
+              const result = insertChecklistCategory.run(p.id, c.name || backend.t('events-projects:import.untitledProject'), colorValue, idx);
               if (c.id !== undefined && c.id !== null) categoryMap[String(c.id)] = result.lastInsertRowid;
             } catch (e) { throw e; }
           });
@@ -2458,7 +2466,9 @@ function importProjects(req, res) {
             try {
               insertComment.run(
                 p.id,
-                c.author || 'Аноним',
+                c.author
+                  ? backend.migrateBuiltinValue(String(c.author), 'comment.authorAnonymous')
+                  : backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS,
                 c.text || '',
                 c.createdAt || c.created_at || new Date().toISOString()
               );
@@ -2479,7 +2489,7 @@ function importProjects(req, res) {
               insertScript.run(
                 scriptId,
                 p.id,
-                s.name || 'Скрипт',
+                s.name || backend.t('events-projects:import.scriptName'),
                 s.command || '',
                 s.workdir || '',
                 s.shell || '',
@@ -2515,14 +2525,23 @@ function importProjects(req, res) {
         imported++;
       } catch (e) {
         failed++;
-        errors.push({ name: p.name || 'Без названия', error: e.message });
+        const errCode = e && typeof e.code === 'string' && backend.ERROR_DEFINITIONS[e.code] ? e.code : 'SERVER_ERROR';
+        const errParams = e && e.params ? backend.sanitizeParams(e.params) : {};
+        errors.push({
+          name: p.name || backend.t('events-projects:import.untitledProject'),
+          error: backend.translateError(errCode, errParams),
+          code: errCode,
+          params: errParams
+        });
         console.error('Import project error:', p.name, e.message);
       }
     });
 
-    logActivity(req.user.id, null, 'import', 'Импортировано ' + imported + ' проектов');
+    logActivity(req.user.id, null, 'import', backend.t('events-projects:activity.import', { count: imported }));
     res.json({
-      message: 'Импортировано ' + imported + ' проектов' + (failed ? ', ошибок: ' + failed : ''),
+      message: failed
+        ? backend.t('events-projects:action.importedWithErrors', { count: imported, failed })
+        : backend.t('events-projects:action.imported', { count: imported }),
       imported,
       failed,
       renamed,
@@ -2531,7 +2550,7 @@ function importProjects(req, res) {
     });
   } catch (err) {
     console.error('importProjects error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    backend.sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 

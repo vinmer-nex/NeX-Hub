@@ -1,0 +1,197 @@
+{
+  "field.autoLockMinutes": {
+    "message": "Автоблокировка, мин"
+  },
+  "field.avatar": {
+    "message": "Аватар"
+  },
+  "field.branch": {
+    "message": "Ветка"
+  },
+  "field.categoryId": {
+    "message": "Папка"
+  },
+  "field.color": {
+    "message": "Цвет"
+  },
+  "field.command": {
+    "message": "Команда"
+  },
+  "field.currentPassword": {
+    "message": "Текущий пароль"
+  },
+  "field.date": {
+    "message": "Дата"
+  },
+  "field.env": {
+    "message": "Переменные окружения"
+  },
+  "field.estimatedHours": {
+    "message": "Оценка, ч"
+  },
+  "field.hash": {
+    "message": "Хеш"
+  },
+  "field.id": {
+    "message": "ID"
+  },
+  "field.message": {
+    "message": "Сообщение"
+  },
+  "field.name": {
+    "message": "Название"
+  },
+  "field.newPassword": {
+    "message": "Новый пароль"
+  },
+  "field.noteId": {
+    "message": "Заметка"
+  },
+  "field.number": {
+    "message": "Номер"
+  },
+  "field.operation": {
+    "message": "Операция"
+  },
+  "field.order": {
+    "message": "Порядок"
+  },
+  "field.password": {
+    "message": "Пароль"
+  },
+  "field.pin": {
+    "message": "PIN-код"
+  },
+  "field.port": {
+    "message": "Порт"
+  },
+  "field.position": {
+    "message": "Позиция"
+  },
+  "field.priority": {
+    "message": "Приоритет"
+  },
+  "field.projectId": {
+    "message": "Проект"
+  },
+  "field.projects": {
+    "message": "Проекты"
+  },
+  "field.recoveryCode": {
+    "message": "Код восстановления"
+  },
+  "field.scripts": {
+    "message": "Скрипты"
+  },
+  "field.shell": {
+    "message": "Оболочка"
+  },
+  "field.status": {
+    "message": "Статус"
+  },
+  "field.target": {
+    "message": "Цель"
+  },
+  "field.taskId": {
+    "message": "Задача"
+  },
+  "field.text": {
+    "message": "Текст"
+  },
+  "field.title": {
+    "message": "Заголовок"
+  },
+  "field.username": {
+    "message": "Имя пользователя"
+  },
+  "field.version": {
+    "message": "Версия"
+  },
+  "field.workdir": {
+    "message": "Рабочая папка"
+  },
+  "field.arguments": {
+    "message": "Аргументы"
+  },
+  "fieldError": {
+    "message": "Ошибка поля"
+  },
+  "details": {
+    "message": "Подробнее"
+  },
+  "hint": {
+    "message": "Подсказка"
+  },
+  "candidates": {
+    "message": "Варианты"
+  },
+  "technicalDetail": {
+    "message": "Технические подробности"
+  },
+  "client.notElectron": {
+    "message": "Приложение запущено вне Electron"
+  },
+  "client.serverError": {
+    "message": "Ошибка сервера"
+  },
+  "client.fileReadFailed": {
+    "message": "Не удалось прочитать файл"
+  },
+  "client.fileNotSelected": {
+    "message": "Файл не выбран"
+  },
+  "client.genericError": {
+    "message": "Ошибка"
+  },
+  "lock.title": {
+    "message": "Приложение заблокировано"
+  },
+  "lock.enterPinToContinue": {
+    "message": "Введите PIN для продолжения"
+  },
+  "lock.enterPin": {
+    "message": "Введите PIN"
+  },
+  "lock.unlock": {
+    "message": "Разблокировать"
+  },
+  "security.title": {
+    "message": "Подтверждение"
+  },
+  "security.continuePassword": {
+    "message": "Для продолжения введите пароль"
+  },
+  "security.confirm": {
+    "message": "Подтвердить"
+  },
+  "folderPicker.title": {
+    "message": "Выбор папки проекта"
+  },
+  "folderPicker.up": {
+    "message": "Вверх"
+  },
+  "folderPicker.pathPlaceholder": {
+    "message": "Введите путь, например C:\\Projects"
+  },
+  "folderPicker.go": {
+    "message": "Перейти"
+  },
+  "folderPicker.select": {
+    "message": "Выбрать эту папку"
+  },
+  "folderPicker.choose": {
+    "message": "Выберите папку"
+  },
+  "folderPicker.selected": {
+    "message": "Папка выбрана"
+  },
+  "folderPicker.quickAccess": {
+    "message": "Быстрый доступ"
+  },
+  "folderPicker.computer": {
+    "message": "Компьютер"
+  },
+  "folderPicker.noSubfolders": {
+    "message": "Нет подпапок"
+  }
+}

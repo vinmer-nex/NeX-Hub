@@ -1,0 +1,278 @@
+{
+  "greeting.night": {
+    "message": "Good night"
+  },
+  "greeting.morning": {
+    "message": "Good morning"
+  },
+  "greeting.day": {
+    "message": "Good afternoon"
+  },
+  "greeting.evening": {
+    "message": "Good evening"
+  },
+  "greetingLine": {
+    "message": "{greeting}, {username} · {date}"
+  },
+  "userFallback": {
+    "message": "user"
+  },
+  "page.back": {
+    "message": "Back to projects"
+  },
+  "page.title": {
+    "message": "Dashboard"
+  },
+  "page.refresh": {
+    "message": "Refresh"
+  },
+  "status.active": {
+    "message": "Active"
+  },
+  "status.paused": {
+    "message": "Paused"
+  },
+  "status.done": {
+    "message": "Done"
+  },
+  "status.archive": {
+    "message": "Archived"
+  },
+  "empty.title": {
+    "message": "No projects yet"
+  },
+  "empty.subtitle": {
+    "message": "Create your first project to see statistics, deadlines, and activity."
+  },
+  "actions.createProject": {
+    "message": "Create project"
+  },
+  "empty.allArchived.title": {
+    "message": "All projects are archived"
+  },
+  "empty.allArchived.subtitle": {
+    "message": "There are no active projects. Check the Archive or create a new project."
+  },
+  "empty.allArchived.openArchive": {
+    "message": "Open Archive"
+  },
+  "stats.projectsTitle": {
+    "message": "Projects"
+  },
+  "stats.tasksTitle": {
+    "message": "Tasks"
+  },
+  "stats.filesTitle": {
+    "message": "Photos and files"
+  },
+  "stats.overdueTitle": {
+    "message": "Overdue"
+  },
+  "stats.projectsSummary": {
+    "message": "{active} active · {done} done · {overdue} overdue"
+  },
+  "stats.tasksPercent": {
+    "message": "{percent} done"
+  },
+  "stats.noData": {
+    "message": "no data"
+  },
+  "stats.filesSummary": {
+    "message": "{photos, plural, one {# photo} other {# photos}} · {files, plural, one {# file} other {# files}}"
+  },
+  "stats.storageTitle": {
+    "message": "Storage"
+  },
+  "stats.storageHint": {
+    "message": "No files or photos uploaded yet."
+  },
+  "storage.photos": {
+    "message": "Photos"
+  },
+  "storage.files": {
+    "message": "Files"
+  },
+  "storage.bytes": {
+    "message": "{size} B"
+  },
+  "storage.kb": {
+    "message": "{size} KB"
+  },
+  "storage.mb": {
+    "message": "{size} MB"
+  },
+  "storage.gb": {
+    "message": "{size} GB"
+  },
+  "stats.overdueAttention": {
+    "message": "needs attention · click to open list"
+  },
+  "stats.overdueCalm": {
+    "message": "all under control"
+  },
+  "stats.byStatus": {
+    "message": "Projects by status"
+  },
+  "stats.priorities": {
+    "message": "Priorities"
+  },
+  "stats.priorityFilterHint": {
+    "message": "Click to filter projects by priority"
+  },
+  "legend.showStatus": {
+    "message": "Show “{status}”"
+  },
+  "priorityFilter.show": {
+    "message": "Show projects with priority {priority}"
+  },
+  "donut.projects": {
+    "message": "{count, plural, one {project} other {projects}}"
+  },
+  "quick.title": {
+    "message": "Quick actions"
+  },
+  "quick.openKanban": {
+    "message": "Open Kanban"
+  },
+  "quick.openCalendar": {
+    "message": "Open calendar"
+  },
+  "deadlines.title": {
+    "message": "Deadlines and milestones"
+  },
+  "deadlines.empty": {
+    "message": "No deadlines in the next 2 weeks."
+  },
+  "deadlines.deadline": {
+    "message": "deadline"
+  },
+  "deadlines.milestone": {
+    "message": "milestone"
+  },
+  "deadlines.overdueBy": {
+    "message": "overdue by {days, plural, one {# day} other {# days}}"
+  },
+  "deadlines.today": {
+    "message": "today"
+  },
+  "deadlines.tomorrow": {
+    "message": "tomorrow"
+  },
+  "deadlines.inDays": {
+    "message": "in {days, plural, one {# day} other {# days}}"
+  },
+  "months.title": {
+    "message": "Projects created"
+  },
+  "months.hint": {
+    "message": "Over the last 6 months"
+  },
+  "months.barTitle": {
+    "message": "{month}: {count}"
+  },
+  "activity.title": {
+    "message": "Recent activity"
+  },
+  "activity.empty": {
+    "message": "Activity will appear here as you work on projects."
+  },
+  "activity.noProject": {
+    "message": "No project"
+  },
+  "activity.unknownType": {
+    "message": "event"
+  },
+  "activity.type.created": {
+    "message": "project created"
+  },
+  "activity.type.edited": {
+    "message": "project edited"
+  },
+  "activity.type.folder_set": {
+    "message": "folder selected"
+  },
+  "activity.type.trashed": {
+    "message": "moved to Trash"
+  },
+  "activity.type.restored": {
+    "message": "restored from Trash"
+  },
+  "activity.type.archived": {
+    "message": "moved to Archive"
+  },
+  "activity.type.unarchived": {
+    "message": "restored from Archive"
+  },
+  "activity.type.deleted_permanent": {
+    "message": "deleted forever"
+  },
+  "activity.type.note_add": {
+    "message": "note added"
+  },
+  "activity.type.note_edit": {
+    "message": "note edited"
+  },
+  "activity.type.note_delete": {
+    "message": "note deleted"
+  },
+  "activity.type.version_add": {
+    "message": "version added"
+  },
+  "activity.type.checklist_add": {
+    "message": "task added"
+  },
+  "activity.type.checklist_toggle": {
+    "message": "task changed"
+  },
+  "activity.type.checklist_delete": {
+    "message": "task deleted"
+  },
+  "activity.type.category_add": {
+    "message": "task folder created"
+  },
+  "activity.type.category_edit": {
+    "message": "task folder edited"
+  },
+  "activity.type.category_delete": {
+    "message": "task folder deleted"
+  },
+  "activity.type.milestone_add": {
+    "message": "milestone added"
+  },
+  "activity.type.comment_add": {
+    "message": "comment added"
+  },
+  "activity.type.photos_add": {
+    "message": "photos uploaded"
+  },
+  "activity.type.photo_delete": {
+    "message": "photo deleted"
+  },
+  "activity.type.files_add": {
+    "message": "files uploaded"
+  },
+  "activity.type.file_delete": {
+    "message": "file deleted"
+  },
+  "activity.type.script_add": {
+    "message": "script added"
+  },
+  "activity.type.script_edit": {
+    "message": "script edited"
+  },
+  "activity.type.script_delete": {
+    "message": "script deleted"
+  },
+  "activity.type.script_run": {
+    "message": "script started"
+  },
+  "activity.type.script_stop": {
+    "message": "script stopped"
+  },
+  "activity.type.script_autostart": {
+    "message": "script autostart"
+  },
+  "activity.type.import": {
+    "message": "projects imported"
+  }
+}

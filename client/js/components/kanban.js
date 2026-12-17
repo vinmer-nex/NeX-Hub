@@ -1,8 +1,9 @@
 import store from '../store.js';
 import CONFIG from '../config.js';
 import api from '../api.js';
-import { svgIcon, escapeHTML, showToast, formatDate, projectAvatar } from '../utils/dom.js';
+import { svgIcon, escapeHTML, showToast, projectAvatar } from '../utils/dom.js';
 import { highlightText } from '../utils/format.js';
+import { t, format, onLanguageChanged } from '../i18n/runtime.mjs';
 
 // ===== Локальное состояние доски (живёт, пока открыта вкладка) =====
 var kb = {
@@ -19,6 +20,44 @@ var kb = {
 var STALE_DAYS = 14;
 var BOARD_STATUSES = ['active', 'paused', 'done'];
 
+// Стабильные значения → ключи каталога. Русские подписи не берутся из данных
+// (CONFIG.STATUS_LABELS/PRIORITY_LABELS остаются для ещё не мигрированных экранов).
+var STATUS_KEYS = {
+  active: 'kanban:status.active',
+  paused: 'kanban:status.paused',
+  done: 'kanban:status.done',
+  archive: 'kanban:status.archive'
+};
+var PRIORITY_KEYS = {
+  p0: 'kanban:priority.p0',
+  p1: 'kanban:priority.p1',
+  p2: 'kanban:priority.p2',
+  p3: 'kanban:priority.p3',
+  p4: 'kanban:priority.p4'
+};
+
+function statusLabel(status) {
+  var key = STATUS_KEYS[status];
+  return key ? t(key) : (status || '');
+}
+
+function priorityLabel(priority) {
+  var key = PRIORITY_KEYS[priority];
+  return key ? t(key) : (priority || '');
+}
+
+// Превью проекта — часть экрана Kanban. Смена языка перерисовывает экран
+// целиком, поэтому открытую панель переоткрываем после отрисовки. Слушатель
+// регистрируется на уровне модуля, то есть раньше перерисовки в app.js.
+onLanguageChanged(function () {
+  var visible = Boolean(kb.openPeekId) &&
+    typeof document !== 'undefined' &&
+    Boolean(document.getElementById('kbPeek'));
+  kb._reopenPeek = visible;
+  // Панель могли закрыть или уйти с экрана — не открываем её «из прошлого».
+  if (!visible) kb.openPeekId = null;
+});
+
 export async function renderKanban() {
   await Promise.all([loadBoard(), loadActivity()]);
 
@@ -27,6 +66,10 @@ export async function renderKanban() {
   setTimeout(function () {
     bindShellEvents();
     renderBoard();
+    if (kb._reopenPeek) {
+      kb._reopenPeek = false;
+      restorePeek();
+    }
   }, 0);
 
   return html;
@@ -82,6 +125,47 @@ function parseTs(ts) {
   return Date.parse(ts);
 }
 
+// Даты и относительное время — через ядро i18n (`format`), без toLocaleString.
+// SQLite отдаёт timestamp без зоны; считаем его UTC, как это делает dom.js.
+function timestampIso(value) {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'number') {
+    var numeric = new Date(value);
+    return isNaN(numeric.getTime()) ? '' : numeric.toISOString();
+  }
+  var text = String(value);
+  if (text.indexOf('T') === -1 && text.indexOf(' ') !== -1) {
+    return text.replace(' ', 'T') + 'Z';
+  }
+  return text;
+}
+
+function formatDateShort(value) {
+  var iso = timestampIso(value);
+  if (!iso) return '';
+  var time = Date.parse(iso);
+  if (isNaN(time)) return String(value);
+  var sameYear = new Date(time).getFullYear() === new Date().getFullYear();
+  return format.formatDate(iso, {
+    day: 'numeric',
+    month: 'short',
+    year: sameYear ? undefined : 'numeric'
+  });
+}
+
+function formatCreated(value) {
+  var iso = timestampIso(value);
+  if (!iso) return '';
+  var time = Date.parse(iso);
+  if (isNaN(time)) return String(value);
+  var diff = Date.now() - time;
+  if (diff < 0) diff = 0;
+  if (diff < 7 * 86400000) {
+    return format.formatRelativeTime(iso, { numeric: 'auto', style: 'short' });
+  }
+  return formatDateShort(iso);
+}
+
 function allProjects() {
   return store.projects.filter(function (p) { return !p.deleted_at && p.status !== 'archive'; });
 }
@@ -95,7 +179,7 @@ function getFiltered() {
     list = list.filter(function (p) {
       if ((p.name || '').toLowerCase().indexOf(q) !== -1) return true;
       if ((p.description || '').toLowerCase().indexOf(q) !== -1) return true;
-      return (p.tags || []).some(function (t) { return String(t).toLowerCase().indexOf(q) !== -1; });
+      return (p.tags || []).some(function (tag) { return String(tag).toLowerCase().indexOf(q) !== -1; });
     });
   }
   return list;
@@ -121,12 +205,21 @@ function dueChip(p) {
   var days = Math.round((d - today) / 86400000);
   var cls = '';
   var label;
-  if (days < 0) { cls = 'over'; label = 'просрочено'; }
-  else if (days === 0) { cls = 'today'; label = 'сегодня'; }
-  else if (days <= 3) { cls = 'soon'; label = 'через ' + days + ' дн.'; }
-  else label = d.toLocaleDateString('ru', { day: 'numeric', month: 'short' });
-  return '<span class="kb-due ' + cls + '" title="Дедлайн: ' + escapeHTML(formatDate(p.deadline)) + '">' +
-    svgIcon('clock', 'sm') + label + '</span>';
+  if (days < 0) {
+    cls = 'over';
+    label = t('kanban:card.deadline.overdue');
+  } else if (days === 0) {
+    cls = 'today';
+    label = t('kanban:card.deadline.today');
+  } else if (days <= 3) {
+    cls = 'soon';
+    label = t('kanban:card.deadline.inDays', { days: days });
+  } else {
+    label = format.formatDateOnly(p.deadline, { day: 'numeric', month: 'short' });
+  }
+  var title = t('kanban:card.deadline.title', { date: formatDateShort(p.deadline) });
+  return '<span class="kb-due ' + cls + '" title="' + escapeHTML(title) + '">' +
+    svgIcon('clock', 'sm') + escapeHTML(label) + '</span>';
 }
 
 function isStale(p) {
@@ -152,16 +245,16 @@ function shellHTML() {
   return `
     <div class="kb-page">
       <button class="detail-back" id="btnBackToList">
-        ${svgIcon('chevron-left', 'sm')} К проектам
+        ${svgIcon('chevron-left', 'sm')} ${escapeHTML(t('kanban:page.back'))}
       </button>
       <div class="kb-head">
         <div>
-          <h2 class="kb-title">${svgIcon('columns')} Kanban</h2>
+          <h2 class="kb-title">${svgIcon('columns')} ${escapeHTML(t('kanban:page.title'))}</h2>
           <div class="kb-sub" id="kbSub"></div>
         </div>
         <div class="kb-head-actions">
-          <button class="btn btn-secondary btn-sm" id="kbUndo">${svgIcon('undo', 'sm')} Отменить</button>
-          <button class="btn btn-primary btn-sm" id="kbCreate">${svgIcon('plus', 'sm')} Проект</button>
+          <button class="btn btn-secondary btn-sm" id="kbUndo">${svgIcon('undo', 'sm')} ${escapeHTML(t('kanban:page.undo'))}</button>
+          <button class="btn btn-primary btn-sm" id="kbCreate">${svgIcon('plus', 'sm')} ${escapeHTML(t('terms:project'))}</button>
         </div>
       </div>
 
@@ -170,16 +263,16 @@ function shellHTML() {
       <div class="kb-toolbar">
         <div class="search-wrapper">
           <span class="search-icon">${svgIcon('search', 'sm')}</span>
-          <input class="search-input" type="text" id="kbSearch" placeholder="Поиск по карточкам..." value="${escapeHTML(kb.query)}">
+          <input class="search-input" type="text" id="kbSearch" placeholder="${escapeHTML(t('kanban:filters.search'))}" value="${escapeHTML(kb.query)}">
         </div>
         <div class="kb-chips" id="kbChips"></div>
-        <button class="view-btn ${kb.favorite ? 'active' : ''}" id="kbFav">${svgIcon(kb.favorite ? 'star-filled' : 'star', 'sm')} Избранное</button>
+        <button class="view-btn ${kb.favorite ? 'active' : ''}" id="kbFav">${svgIcon(kb.favorite ? 'star-filled' : 'star', 'sm')} ${escapeHTML(t('kanban:filters.favorite'))}</button>
         <div class="kb-toolbar-right">
-          <label class="kb-group-label">Группировка</label>
+          <label class="kb-group-label">${escapeHTML(t('kanban:filters.group'))}</label>
           <select class="form-select kb-group" id="kbGroup">
-            <option value="status"${kb.group === 'status' ? ' selected' : ''}>По статусу</option>
-            <option value="priority"${kb.group === 'priority' ? ' selected' : ''}>По приоритету</option>
-            <option value="tag"${kb.group === 'tag' ? ' selected' : ''}>По тегу</option>
+            <option value="status"${kb.group === 'status' ? ' selected' : ''}>${escapeHTML(t('kanban:filters.groupByStatus'))}</option>
+            <option value="priority"${kb.group === 'priority' ? ' selected' : ''}>${escapeHTML(t('kanban:filters.groupByPriority'))}</option>
+            <option value="tag"${kb.group === 'tag' ? ' selected' : ''}>${escapeHTML(t('kanban:filters.groupByTag'))}</option>
           </select>
         </div>
       </div>
@@ -203,7 +296,7 @@ function overviewHTML() {
 
   var legend = counts.map(function (c) {
     return '<span class="kb-legend-item"><i class="kb-seg-dot kb-seg-' + c.st + '"></i>' +
-      CONFIG.STATUS_LABELS[c.st] + ' · ' + c.n + '</span>';
+      escapeHTML(statusLabel(c.st)) + ' · ' + format.formatNumber(c.n) + '</span>';
   }).join('');
 
   var tasksTotal = 0, tasksDone = 0, overdue = 0, stale = 0, doneProjects = 0;
@@ -223,15 +316,15 @@ function overviewHTML() {
 
   return `
     <div class="kb-panel">
-      <h4>Распределение по статусам</h4>
+      <h4>${escapeHTML(t('kanban:overview.byStatus'))}</h4>
       <div class="kb-seg">${seg}</div>
       <div class="kb-legend">${legend}</div>
     </div>
     <div class="kb-panel kb-kpis">
-      <div class="kb-kpi"><b>${pct}%</b><span>Задач выполнено (${tasksDone}/${tasksTotal})</span></div>
-      <div class="kb-kpi"><b class="txt-danger">${overdue}</b><span>Просрочено</span></div>
-      <div class="kb-kpi"><b class="txt-warning">${stale}</b><span>Застой &gt;${STALE_DAYS} дн.</span></div>
-      <div class="kb-kpi"><b class="txt-success">${doneProjects}</b><span>Завершено проектов</span></div>
+      <div class="kb-kpi"><b>${format.formatPercent(pct / 100, { maximumFractionDigits: 0 })}</b><span>${escapeHTML(t('kanban:overview.tasksDone', { done: tasksDone, total: tasksTotal }))}</span></div>
+      <div class="kb-kpi"><b class="txt-danger">${format.formatNumber(overdue)}</b><span>${escapeHTML(t('kanban:overview.overdue'))}</span></div>
+      <div class="kb-kpi"><b class="txt-warning">${format.formatNumber(stale)}</b><span>${escapeHTML(t('kanban:overview.staleKpi', { days: STALE_DAYS }))}</span></div>
+      <div class="kb-kpi"><b class="txt-success">${format.formatNumber(doneProjects)}</b><span>${escapeHTML(t('kanban:overview.doneProjects'))}</span></div>
     </div>
   `;
 }
@@ -249,14 +342,14 @@ function cardHTML(p, opts) {
   var stale = isStale(p);
   var draggable = !(opts && opts.noDrag);
   var logo = projectAvatar(p);
-  var tags = (p.tags || []).slice(0, 2).map(function (t) {
-    return '<span class="kb-tag">' + escapeHTML(t) + '</span>';
+  var tags = (p.tags || []).slice(0, 2).map(function (tag) {
+    return '<span class="kb-tag">' + escapeHTML(tag) + '</span>';
   }).join('');
-  var moreTags = (p.tags || []).length > 2 ? '<span class="kb-tag">+' + (p.tags.length - 2) + '</span>' : '';
+  var moreTags = (p.tags || []).length > 2 ? '<span class="kb-tag">+' + format.formatNumber(p.tags.length - 2) + '</span>' : '';
 
   var prog = cs.total ? `
     <div class="kb-prog">
-      <div class="kb-prog-lbl"><span>${svgIcon('check', 'sm')} Задачи</span><span>${cs.done}/${cs.total}</span></div>
+      <div class="kb-prog-lbl"><span>${svgIcon('check', 'sm')} ${escapeHTML(t('kanban:card.tasks'))}</span><span>${format.formatNumber(cs.done)}/${format.formatNumber(cs.total)}</span></div>
       <div class="kb-bar"><i style="width:${cs.pct}%;background:${cs.pct === 100 ? 'var(--green)' : 'var(--accent)'}"></i></div>
     </div>` : '';
 
@@ -268,14 +361,14 @@ function cardHTML(p, opts) {
 
   var meta = `
     <div class="kb-meta">
-      <span class="kb-m"><span>${svgIcon('note', 'sm')}</span>${notesCount}</span>
-      <span class="kb-m"><span>${svgIcon('file', 'sm')}</span>${filesCount}</span>
-      <span class="kb-m"><span>${svgIcon('image', 'sm')}</span>${photosCount}</span>
-      <span class="kb-m"><span>${svgIcon('message-square', 'sm')}</span>${commentsCount}</span>
-      ${p.estimated_hours ? '<span class="kb-m"><span>' + svgIcon('clock', 'sm') + '</span>' + p.estimated_hours + 'ч</span>' : ''}
+      <span class="kb-m"><span>${svgIcon('note', 'sm')}</span>${format.formatNumber(notesCount)}</span>
+      <span class="kb-m"><span>${svgIcon('file', 'sm')}</span>${format.formatNumber(filesCount)}</span>
+      <span class="kb-m"><span>${svgIcon('image', 'sm')}</span>${format.formatNumber(photosCount)}</span>
+      <span class="kb-m"><span>${svgIcon('message-square', 'sm')}</span>${format.formatNumber(commentsCount)}</span>
+      ${p.estimated_hours ? '<span class="kb-m"><span>' + svgIcon('clock', 'sm') + '</span>' + escapeHTML(t('kanban:card.hours', { hours: format.formatNumber(p.estimated_hours) })) + '</span>' : ''}
     </div>`;
 
-  var staleBadge = stale ? '<span class="kb-stale">' + svgIcon('alert', 'sm') + 'застой</span>' : '';
+  var staleBadge = stale ? '<span class="kb-stale">' + svgIcon('alert', 'sm') + escapeHTML(t('kanban:card.stale')) + '</span>' : '';
   var due = dueChip(p);
   var rowEnd = (due || staleBadge)
     ? '<span class="kb-row-end">' + due + staleBadge + '</span>'
@@ -287,10 +380,10 @@ function cardHTML(p, opts) {
       <div class="kb-card-top">
         <div class="kb-logo" style="background:${p.color || 'var(--accent)'}">${logo}</div>
         <div class="kb-card-main">
-          <div class="kb-card-title">${highlightText(p.name || 'Без названия', kb.query)}</div>
+          <div class="kb-card-title">${highlightText(p.name || t('kanban:card.untitled'), kb.query)}</div>
           ${p.description ? '<div class="kb-card-desc">' + highlightText(p.description, kb.query) + '</div>' : ''}
         </div>
-        <button class="kb-star${p.favorite ? ' on' : ''}" data-fav="${p.id}" title="В избранное">
+        <button class="kb-star${p.favorite ? ' on' : ''}" data-fav="${p.id}" title="${escapeHTML(t('kanban:card.favoriteToggle'))}">
           ${svgIcon(p.favorite ? 'star-filled' : 'star', 'sm')}
         </button>
       </div>
@@ -307,27 +400,28 @@ function cardHTML(p, opts) {
 }
 
 function columnHTML(status, projects) {
-  var label = CONFIG.STATUS_LABELS[status];
+  var label = statusLabel(status);
   var isCollapsed = !!kb.collapsed[status];
   var totalHours = projects.reduce(function (a, p) { return a + (Number(p.estimated_hours) || 0); }, 0);
 
   var body = projects.length
     ? projects.map(function (p) { return cardHTML(p); }).join('')
-    : '<div class="kb-empty">Пусто</div>';
+    : '<div class="kb-empty">' + escapeHTML(t('kanban:empty')) + '</div>';
+  var toggleTitle = isCollapsed ? t('kanban:column.expand') : t('kanban:column.collapse');
 
   return `
     <div class="kanban-column${isCollapsed ? ' collapsed' : ''}" data-status="${status}">
       <div class="kb-colhead">
         <span class="kb-col-dot" style="background:var(--kb-' + status + ')"></span>
-        <h3>${label}</h3>
-        <span class="kb-count">${projects.length}</span>
-        <button class="kb-colbtn" data-toggle="${status}" title="${isCollapsed ? 'Развернуть' : 'Свернуть'}">
+        <h3>${escapeHTML(label)}</h3>
+        <span class="kb-count">${format.formatNumber(projects.length)}</span>
+        <button class="kb-colbtn" data-toggle="${status}" title="${escapeHTML(toggleTitle)}">
           ${svgIcon(isCollapsed ? 'expand' : 'collapse', 'sm')}
         </button>
       </div>
       <div class="kanban-cards" data-drop="${status}">${body}</div>
-      <button class="kb-add" data-add="${status}">${svgIcon('plus', 'sm')} Добавить</button>
-      ${!isCollapsed && projects.length ? '<div class="kb-colfoot">Суммарно ≈ ' + totalHours + 'ч</div>' : ''}
+      <button class="kb-add" data-add="${status}">${svgIcon('plus', 'sm')} ${escapeHTML(t('kanban:column.add'))}</button>
+      ${!isCollapsed && projects.length ? '<div class="kb-colfoot">' + escapeHTML(t('kanban:column.totalHours', { hours: format.formatNumber(totalHours) })) + '</div>' : ''}
     </div>
   `;
 }
@@ -345,27 +439,27 @@ function boardHTML() {
     var order = CONFIG.PRIORITIES;
     return order.map(function (pr) {
       var items = list.filter(function (p) { return p.priority === pr; });
-      return laneHTML(CONFIG.PRIORITY_LABELS[pr], 'var(--' + pr + ')', items);
+      return laneHTML(priorityLabel(pr), 'var(--' + pr + ')', items);
     }).join('');
   }
 
   // по тегу
   var tags = {};
   list.forEach(function (p) {
-    (p.tags || []).forEach(function (t) { tags[t] = true; });
+    (p.tags || []).forEach(function (tag) { tags[tag] = true; });
   });
   var tagList = Object.keys(tags).sort();
   if (!tagList.length) return '<div class="kanban-board">' + BOARD_STATUSES.map(function (st) { return columnHTML(st, []); }).join('') + '</div>';
 
-  return tagList.map(function (t) {
-    return laneHTML('#' + t, 'var(--purple)', list.filter(function (p) { return (p.tags || []).indexOf(t) !== -1; }));
+  return tagList.map(function (tag) {
+    return laneHTML('#' + tag, 'var(--purple)', list.filter(function (p) { return (p.tags || []).indexOf(tag) !== -1; }));
   }).join('');
 }
 
 function laneHTML(title, dotColor, items) {
   var body = items.length
     ? '<div class="kb-lane-cards">' + items.map(function (p) { return cardHTML(p, { noDrag: true }); }).join('') + '</div>'
-    : '<div class="kb-lane-cards"><div class="kb-empty">Пусто</div></div>';
+    : '<div class="kb-lane-cards"><div class="kb-empty">' + escapeHTML(t('kanban:empty')) + '</div></div>';
 
   return `
     <div class="kb-lane">
@@ -401,8 +495,8 @@ function renderBoard() {
     var list = allProjects();
     var shown = getFiltered().length;
     sub.textContent = shown === list.length
-      ? list.length + ' проектов'
-      : shown + ' из ' + list.length + ' проектов';
+      ? t('kanban:subtitle.total', { count: list.length })
+      : t('kanban:subtitle.filtered', { shown: shown, total: list.length });
   }
 
   board.innerHTML = boardHTML();
@@ -442,7 +536,7 @@ function bindShellEvents() {
     fav.addEventListener('click', function () {
       kb.favorite = !kb.favorite;
       fav.classList.toggle('active', kb.favorite);
-      fav.innerHTML = svgIcon(kb.favorite ? 'star-filled' : 'star', 'sm') + ' Избранное';
+      fav.innerHTML = svgIcon(kb.favorite ? 'star-filled' : 'star', 'sm') + ' ' + escapeHTML(t('kanban:filters.favorite'));
       renderBoard();
     });
   }
@@ -527,7 +621,7 @@ function bindBoardEvents() {
         await app.loadProjects();
         app.render();
       });
-      showToast('Создание в «' + CONFIG.STATUS_LABELS[st] + '»');
+      showToast(t('kanban:toast.creatingIn', { status: statusLabel(st) }));
     });
   });
 
@@ -572,16 +666,16 @@ async function moveProject(id, status) {
   renderBoard();
   try {
     await api.updateProject(id, { status: status });
-    showToast('Статус: ' + CONFIG.STATUS_LABELS[status]);
+    showToast(t('kanban:toast.statusChanged', { status: statusLabel(status) }));
   } catch (err) {
     p.status = from;
     renderBoard();
-    showToast('Ошибка изменения статуса', true);
+    showToast(t('kanban:toast.statusError'), true);
   }
 }
 
 async function undoMove() {
-  if (!kb.lastMove) { showToast('Нечего отменять'); return; }
+  if (!kb.lastMove) { showToast(t('kanban:toast.nothingToUndo')); return; }
   var mv = kb.lastMove;
   kb.lastMove = null;
   var p = findProject(mv.id);
@@ -590,11 +684,11 @@ async function undoMove() {
   renderBoard();
   try {
     await api.updateProject(mv.id, { status: mv.from });
-    showToast('Перемещение отменено');
+    showToast(t('kanban:toast.moveUndone'));
   } catch (err) {
     if (p) p.status = prev;
     renderBoard();
-    showToast('Не удалось отменить', true);
+    showToast(t('kanban:toast.undoFailed'), true);
   }
 }
 
@@ -610,7 +704,7 @@ async function toggleFavorite(id) {
   } catch (err) {
     p.favorite = !next;
     renderBoard();
-    showToast('Не удалось обновить', true);
+    showToast(t('kanban:toast.favoriteFailed'), true);
   }
 }
 
@@ -621,6 +715,8 @@ async function toggleFavorite(id) {
 function closePeek() {
   var scrim = document.getElementById('kbScrim');
   var peek = document.getElementById('kbPeek');
+  kb.openPeekId = null;
+  kb._reopenPeek = false;
   if (kb._esc) {
     document.removeEventListener('keydown', kb._esc, true);
     kb._esc = null;
@@ -635,9 +731,24 @@ function closePeek() {
   }, 260);
 }
 
+// После перерисовки экрана (например, при смене языка) открытое превью
+// восстанавливается на новом языке, а не теряется.
+function restorePeek() {
+  if (!kb.openPeekId) return;
+  var id = kb.openPeekId;
+  if (!findProject(id)) {
+    kb.openPeekId = null;
+    return;
+  }
+  Promise.resolve(openPeek(id)).catch(function (error) {
+    console.error('kanban peek restore failed:', error);
+  });
+}
+
 async function openPeek(id) {
   var p = findProject(id);
   if (!p) return;
+  kb.openPeekId = p.id;
 
   // Мгновенно убираем предыдущую панель (без анимации)
   var oldScrim = document.getElementById('kbScrim');
@@ -699,41 +810,41 @@ async function openPeek(id) {
     <div class="kb-peek-head">
       <div class="kb-peek-logo" style="background:${p.color || 'var(--accent)'}">${projectAvatar(p)}</div>
       <div class="kb-peek-titles">
-        <h2>${escapeHTML(p.name || 'Без названия')}</h2>
+        <h2>${escapeHTML(p.name || t('kanban:card.untitled'))}</h2>
         <p>${escapeHTML(p.description || '')}</p>
       </div>
-      <button class="kb-peek-close" id="kbPeekClose">${svgIcon('x', 'sm')}</button>
+      <button class="kb-peek-close" id="kbPeekClose" aria-label="${escapeHTML(t('kanban:peek.close'))}">${svgIcon('x', 'sm')}</button>
     </div>
     <div class="kb-peek-body">
       <div class="kb-peek-sec">
-        <h5>Прогресс</h5>
-        <div class="kb-prog-lbl"><span>Задачи</span><span>${cs.done}/${cs.total} · ${cs.pct}%</span></div>
+        <h5>${escapeHTML(t('kanban:peek.progress'))}</h5>
+        <div class="kb-prog-lbl"><span>${escapeHTML(t('kanban:card.tasks'))}</span><span>${format.formatNumber(cs.done)}/${format.formatNumber(cs.total)} · ${format.formatPercent(cs.pct / 100, { maximumFractionDigits: 0 })}</span></div>
         <div class="kb-bar"><i style="width:${cs.pct}%"></i></div>
       </div>
       <div class="kb-peek-sec">
-        <h5>Детали</h5>
-        <div class="kb-kv"><span>Статус</span><span>${CONFIG.STATUS_LABELS[p.status] || p.status}</span></div>
-        <div class="kb-kv"><span>Приоритет</span><span>${p.priority ? p.priority.toUpperCase() : '—'}</span></div>
-        <div class="kb-kv"><span>Оценка</span><span>${p.estimated_hours ? p.estimated_hours + ' ч' : '—'}</span></div>
-        <div class="kb-kv"><span>Дедлайн</span><span>${p.deadline ? escapeHTML(formatDate(p.deadline)) : '—'}</span></div>
-        ${p.latestVersion ? '<div class="kb-kv"><span>Версия</span><span>v' + escapeHTML(p.latestVersion) + '</span></div>' : ''}
-        <div class="kb-kv"><span>Создан</span><span>${escapeHTML(formatDate(p.created_at))}</span></div>
+        <h5>${escapeHTML(t('kanban:peek.details'))}</h5>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.status'))}</span><span>${escapeHTML(statusLabel(p.status))}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.priority'))}</span><span>${p.priority ? escapeHTML(p.priority.toUpperCase()) : '—'}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.estimate'))}</span><span>${p.estimated_hours ? escapeHTML(t('kanban:peek.estimateHours', { hours: format.formatNumber(p.estimated_hours) })) : '—'}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('terms:deadline'))}</span><span>${p.deadline ? escapeHTML(formatDateShort(p.deadline)) : '—'}</span></div>
+        ${p.latestVersion ? '<div class="kb-kv"><span>' + escapeHTML(t('kanban:peek.version')) + '</span><span>v' + escapeHTML(p.latestVersion) + '</span></div>' : ''}
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.created'))}</span><span>${escapeHTML(formatCreated(p.created_at))}</span></div>
       </div>
       <div class="kb-peek-sec">
-        <h5>Чеклист</h5>
-        ${checklist || '<p class="kb-peek-empty">Пусто</p>'}
+        <h5>${escapeHTML(t('kanban:peek.checklist'))}</h5>
+        ${checklist || '<p class="kb-peek-empty">' + escapeHTML(t('kanban:empty')) + '</p>'}
       </div>
       <div class="kb-peek-sec">
-        <h5>Активность</h5>
-        <div class="kb-kv"><span>Заметки</span><span>${notesCount}</span></div>
-        <div class="kb-kv"><span>Файлы</span><span>${filesCount}</span></div>
-        <div class="kb-kv"><span>Фото</span><span>${photosCount}</span></div>
-        <div class="kb-kv"><span>Комментарии</span><span>${commentsCount}</span></div>
+        <h5>${escapeHTML(t('kanban:peek.activity'))}</h5>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.notes'))}</span><span>${format.formatNumber(notesCount)}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.files'))}</span><span>${format.formatNumber(filesCount)}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.photos'))}</span><span>${format.formatNumber(photosCount)}</span></div>
+        <div class="kb-kv"><span>${escapeHTML(t('kanban:peek.comments'))}</span><span>${format.formatNumber(commentsCount)}</span></div>
       </div>
     </div>
     <div class="kb-peek-foot">
-      <button class="btn btn-primary" id="kbPeekOpen" style="flex:1">${svgIcon('external-link', 'sm')} Открыть проект</button>
-      <button class="btn btn-secondary" id="kbPeekClose2">Закрыть</button>
+      <button class="btn btn-primary" id="kbPeekOpen" style="flex:1">${svgIcon('external-link', 'sm')} ${escapeHTML(t('kanban:peek.open'))}</button>
+      <button class="btn btn-secondary" id="kbPeekClose2">${escapeHTML(t('kanban:peek.close'))}</button>
     </div>
   `;
 

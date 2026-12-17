@@ -1,6 +1,8 @@
 import store from './store.js';
 import auth from './auth.js';
 import { showToast } from './utils/dom.js';
+import { t } from './i18n/runtime.mjs';
+import { getErrorMessage } from './utils/errors.mjs';
 
 const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'];
 
@@ -74,27 +76,27 @@ export async function unlock(pin) {
 export function requirePassword(label) {
   if (!store.protectDangerous) return Promise.resolve(true);
 
-  const text = label || 'Для продолжения введите пароль';
+  const text = label || t('errors-ui:security.continuePassword');
 
   return import('./components/modal.js').then(function(m) {
     return new Promise(function(resolve) {
       const body =
         '<p class="settings-block-hint" style="margin-bottom:14px">' + text + '</p>' +
-        '<div class="form-group"><span class="form-label">Пароль аккаунта</span>' +
-        '<input class="form-input" type="password" id="dangerPw" placeholder="Введите пароль"></div>';
+        '<div class="form-group"><span class="form-label">' + t('settings:security.accountPassword') + '</span>' +
+        '<input class="form-input" type="password" id="dangerPw" placeholder="' + t('settings:form.passwordPlaceholder') + '"></div>';
       const footer =
-        '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-        '<button class="btn btn-primary" id="modalSaveBtn" type="button">Подтвердить</button>';
+        '<button class="btn btn-secondary modal-close-x" type="button">' + t('common:actions.cancel') + '</button>' +
+        '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + t('errors-ui:security.confirm') + '</button>';
 
-      const overlay = m.openModal('Подтверждение', body, async function(el) {
+      const overlay = m.openModal(t('errors-ui:security.title'), body, async function(el) {
         const pw = el.querySelector('#dangerPw').value;
-        if (!pw) { showToast('Введите пароль', true); return false; }
+        if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
         try {
           await auth.verifyPassword(pw);
           resolve(true);
           return true;
         } catch (err) {
-          showToast(err.message || 'Неверный пароль', true);
+          showToast(getErrorMessage(err, t, t('errors:auth.invalid_password')), true);
           return false;
         }
       }, { footer: footer });

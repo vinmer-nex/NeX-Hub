@@ -1,0 +1,6 @@
+{
+  "update.available.title": { "message": "NeX Hub update available" },
+  "update.available.bodyVersion": { "message": "Version {version} is ready to install." },
+  "update.available.body": { "message": "A new version is now available." },
+  "fallback.title": { "message": "Notification" }
+}

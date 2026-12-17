@@ -1,0 +1,9 @@
+{
+  "dup": { "message": "Первый" },
+  "dup": { "message": "Второй" },
+  "empty": { "message": "   " },
+  "badIcu": { "message": "{count, plural, one {один}" },
+  "ok": { "message": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}" },
+  "nested": { "message": "{kind, select, folder {Папка {count, plural, one {# файл} other {# файлов}}} other {Другое}}" },
+  "brokenDesc": { "message": "Текст", "description": "  " }
+}

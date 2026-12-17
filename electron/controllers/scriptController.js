@@ -5,6 +5,7 @@ const runner = require('../scripts/runner');
 const discover = require('../scripts/discover');
 const shells = require('../lib/shells');
 const session = require('../session');
+const backend = require('../lib/backend-i18n');
 
 const MAX_NAME = 80;
 const MAX_COMMAND = 4000;
@@ -65,15 +66,11 @@ function sanitizeWorkdir(value) {
   const raw = String(value == null ? '' : value).trim().replace(/\\/g, '/');
   if (!raw || raw === '.') return '';
   if (path.isAbsolute(raw) || /^[A-Za-z]:/.test(raw)) {
-    const err = new Error('Рабочая папка должна быть относительной');
-    err.code = 'VALIDATION';
-    throw err;
+    throw backend.backendError('SCRIPT_WORKDIR_NOT_RELATIVE', {}, { field: 'workdir' });
   }
   const parts = raw.split('/').filter(function(part) { return part && part !== '.'; });
   if (parts.indexOf('..') !== -1) {
-    const err = new Error('Рабочая папка не может выходить за пределы проекта');
-    err.code = 'VALIDATION';
-    throw err;
+    throw backend.backendError('SCRIPT_WORKDIR_OUTSIDE', {}, { field: 'workdir' });
   }
   return parts.join('/');
 }
@@ -82,9 +79,7 @@ function sanitizeShell(value) {
   const shell = String(value == null ? '' : value).trim();
   if (!shell) return '';
   if (!shells.isKnownShellId(shell)) {
-    const err = new Error('Неизвестная оболочка');
-    err.code = 'VALIDATION';
-    throw err;
+    throw backend.backendError('SCRIPT_SHELL_UNKNOWN', {}, { field: 'shell' });
   }
   return shell;
 }
@@ -95,9 +90,7 @@ function sanitizeEnv(value) {
   const keys = Object.keys(source).slice(0, MAX_ENV_KEYS);
   for (const key of keys) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-      const err = new Error('Некорректное имя переменной окружения: ' + key);
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_ENV_KEY_INVALID', { key: key }, { field: 'env' });
     }
     const raw = source[key];
     if (raw === null || raw === undefined) continue;
@@ -112,23 +105,13 @@ function boolValue(value, fallback) {
 }
 
 function sendError(res, err) {
-  const code = err && err.code;
-  if (code === 'ALREADY_RUNNING') {
-    return res.status(409).json({ error: err.message, runId: err.runId || null });
-  }
-  if (code === 'FOLDER_MISSING' || code === 'INVALID_WORKDIR' || code === 'INVALID_COMMAND' ||
-      code === 'SHELL_MISSING' || code === 'VALIDATION' || code === 'SPAWN_FAILED' ||
-      code === 'STOP_TIMEOUT') {
-    return res.status(400).json({ error: err.message });
-  }
-  console.error('script error:', err);
-  return res.status(500).json({ error: 'Ошибка сервера' });
+  return backend.sendCaughtError(res, err, { logLabel: 'script error:' });
 }
 
 function list(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const rows = db.prepare(
       'SELECT * FROM project_scripts WHERE project_id = ? ORDER BY position ASC, created_at ASC'
@@ -152,10 +135,10 @@ function getExistingCommandKeys(projectId) {
 function discoverCommands(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     if (!project.folder_path) {
-      return res.status(400).json({ error: 'Сначала выберите папку проекта во вкладке «Файлы»' });
+      return backend.sendErrorCode(res, 'SCRIPT_FOLDER_NOT_SELECTED');
     }
 
     const result = discover.scanFolder(project.folder_path);
@@ -180,23 +163,17 @@ function discoverCommands(req, res) {
 function importMany(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const input = req.body && Array.isArray(req.body.scripts) ? req.body.scripts : null;
     if (!input) {
-      const err = new Error('Не передан список команд');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_LIST_REQUIRED', {}, { field: 'scripts' });
     }
     if (!input.length) {
-      const err = new Error('Выберите хотя бы одну команду');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_SELECT_AT_LEAST_ONE', {}, { field: 'scripts' });
     }
     if (input.length > MAX_IMPORT) {
-      const err = new Error('За один раз можно импортировать не более ' + MAX_IMPORT + ' команд');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_IMPORT_LIMIT', { max: MAX_IMPORT }, { field: 'scripts' });
     }
 
     const existing = getExistingCommandKeys(project.id);
@@ -251,7 +228,7 @@ function importMany(req, res) {
     })();
 
     if (createdIds.length) {
-      logActivity(req.user.id, project.id, 'script_add', 'Импортировано команд: ' + createdIds.length);
+      logActivity(req.user.id, project.id, 'script_add', backend.t('events-scripts:activity.imported', { count: createdIds.length }));
     }
 
     const created = createdIds.map(function(id) {
@@ -270,13 +247,13 @@ function importMany(req, res) {
 function create(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const body = req.body || {};
     const name = sanitizeName(body.name);
     const command = sanitizeCommand(body.command);
-    if (!name) return res.status(400).json({ error: 'Укажите название скрипта' });
-    if (!command) return res.status(400).json({ error: 'Укажите команду' });
+    if (!name) return backend.sendErrorCode(res, 'SCRIPT_NAME_REQUIRED', {}, { field: 'name' });
+    if (!command) return backend.sendErrorCode(res, 'SCRIPT_COMMAND_REQUIRED', {}, { field: 'command' });
 
     const workdir = sanitizeWorkdir(body.workdir);
     const shell = sanitizeShell(body.shell);
@@ -298,7 +275,7 @@ function create(req, res) {
       confirm, autoStart, favorite, position
     );
 
-    logActivity(req.user.id, project.id, 'script_add', 'Скрипт: ' + name);
+    logActivity(req.user.id, project.id, 'script_add', backend.t('events-scripts:activity.scriptAdd', { name }));
 
     const row = db.prepare('SELECT * FROM project_scripts WHERE id = ?').get(id);
     res.status(201).json({ script: serializeScript(row) });
@@ -310,16 +287,16 @@ function create(req, res) {
 function update(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const script = getOwnedScript(req);
-    if (!script) return res.status(404).json({ error: 'Скрипт не найден' });
+    if (!script) return backend.sendErrorCode(res, 'SCRIPT_NOT_FOUND');
 
     const body = req.body || {};
     const name = body.name !== undefined ? sanitizeName(body.name) : script.name;
     const command = body.command !== undefined ? sanitizeCommand(body.command) : script.command;
-    if (!name) return res.status(400).json({ error: 'Укажите название скрипта' });
-    if (!command) return res.status(400).json({ error: 'Укажите команду' });
+    if (!name) return backend.sendErrorCode(res, 'SCRIPT_NAME_REQUIRED', {}, { field: 'name' });
+    if (!command) return backend.sendErrorCode(res, 'SCRIPT_COMMAND_REQUIRED', {}, { field: 'command' });
 
     const workdir = body.workdir !== undefined ? sanitizeWorkdir(body.workdir) : script.workdir;
     const shell = body.shell !== undefined ? sanitizeShell(body.shell) : script.shell;
@@ -338,7 +315,7 @@ function update(req, res) {
       confirm, autoStart, favorite, script.id
     );
 
-    logActivity(req.user.id, project.id, 'script_edit', 'Скрипт: ' + name);
+    logActivity(req.user.id, project.id, 'script_edit', backend.t('events-scripts:activity.scriptEdit', { name }));
 
     const row = db.prepare('SELECT * FROM project_scripts WHERE id = ?').get(script.id);
     res.json({ script: serializeScript(row) });
@@ -350,14 +327,14 @@ function update(req, res) {
 function remove(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const script = getOwnedScript(req);
-    if (!script) return res.status(404).json({ error: 'Скрипт не найден' });
+    if (!script) return backend.sendErrorCode(res, 'SCRIPT_NOT_FOUND');
 
     runner.stopScript(project.id, script.id);
     db.prepare('DELETE FROM project_scripts WHERE id = ?').run(script.id);
-    logActivity(req.user.id, project.id, 'script_delete', 'Скрипт: ' + script.name);
+    logActivity(req.user.id, project.id, 'script_delete', backend.t('events-scripts:activity.scriptDelete', { name: script.name }));
 
     res.json({ ok: true });
   } catch (err) {
@@ -368,13 +345,13 @@ function remove(req, res) {
 function run(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const script = getOwnedScript(req);
-    if (!script) return res.status(404).json({ error: 'Скрипт не найден' });
+    if (!script) return backend.sendErrorCode(res, 'SCRIPT_NOT_FOUND');
 
     const result = runner.start(project, script, { defaultShell: session.getDefaultShellId() });
-    logActivity(req.user.id, project.id, 'script_run', 'Скрипт: ' + script.name);
+    logActivity(req.user.id, project.id, 'script_run', backend.t('events-scripts:activity.scriptRun', { name: script.name }));
 
     res.json(result);
   } catch (err) {
@@ -386,14 +363,14 @@ function run(req, res) {
 function runConsole(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     if (!project.folder_path) {
-      return res.status(400).json({ error: 'Сначала выберите папку проекта во вкладке «Файлы»' });
+      return backend.sendErrorCode(res, 'SCRIPT_FOLDER_NOT_SELECTED');
     }
 
     const body = req.body || {};
     const command = sanitizeCommand(body.command);
-    if (!command) return res.status(400).json({ error: 'Укажите команду' });
+    if (!command) return backend.sendErrorCode(res, 'SCRIPT_COMMAND_REQUIRED', {}, { field: 'command' });
 
     const workdir = sanitizeWorkdir(body.workdir);
     const shell = sanitizeShell(body.shell);
@@ -416,7 +393,7 @@ function runConsole(req, res) {
 function resetConsole(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const body = req.body || {};
     const scriptId = body.scriptId ? String(body.scriptId) : null;
@@ -431,13 +408,11 @@ function resetConsole(req, res) {
 function reorder(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const order = req.body && Array.isArray(req.body.order) ? req.body.order.map(String) : null;
     if (!order) {
-      const err = new Error('Не передан порядок скриптов');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_ORDER_REQUIRED', {}, { field: 'order' });
     }
 
     const existing = db.prepare('SELECT id FROM project_scripts WHERE project_id = ?')
@@ -447,16 +422,12 @@ function reorder(req, res) {
     const seen = new Set();
 
     if (order.length !== existing.length) {
-      const err = new Error('Порядок должен содержать все скрипты проекта');
-      err.code = 'VALIDATION';
-      throw err;
+      throw backend.backendError('SCRIPT_ORDER_INCOMPLETE', {}, { field: 'order' });
     }
 
     for (const id of order) {
       if (seen.has(id) || !existingSet.has(id)) {
-        const err = new Error('Некорректный список скриптов');
-        err.code = 'VALIDATION';
-        throw err;
+        throw backend.backendError('SCRIPT_ORDER_INVALID', {}, { field: 'order' });
       }
       seen.add(id);
     }
@@ -470,7 +441,7 @@ function reorder(req, res) {
       });
     })();
 
-    logActivity(req.user.id, project.id, 'script_edit', 'Изменён порядок скриптов');
+    logActivity(req.user.id, project.id, 'script_edit', backend.t('events-scripts:activity.reorder'));
 
     res.json({ ok: true });
   } catch (err) {
@@ -481,13 +452,13 @@ function reorder(req, res) {
 async function restart(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const script = getOwnedScript(req);
-    if (!script) return res.status(404).json({ error: 'Скрипт не найден' });
+    if (!script) return backend.sendErrorCode(res, 'SCRIPT_NOT_FOUND');
 
     const result = await runner.restart(project, script, { defaultShell: session.getDefaultShellId() });
-    logActivity(req.user.id, project.id, 'script_run', 'Перезапуск. Скрипт: ' + script.name);
+    logActivity(req.user.id, project.id, 'script_run', backend.t('events-scripts:activity.restart', { name: script.name }));
 
     res.json(result);
   } catch (err) {
@@ -498,14 +469,14 @@ async function restart(req, res) {
 function stop(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const script = getOwnedScript(req);
-    if (!script) return res.status(404).json({ error: 'Скрипт не найден' });
+    if (!script) return backend.sendErrorCode(res, 'SCRIPT_NOT_FOUND');
 
     const stopped = runner.stopScript(project.id, script.id);
     if (stopped) {
-      logActivity(req.user.id, project.id, 'script_stop', 'Скрипт: ' + script.name);
+      logActivity(req.user.id, project.id, 'script_stop', backend.t('events-scripts:activity.scriptStop', { name: script.name }));
     }
 
     res.json({ ok: true, stopped: stopped });
@@ -517,11 +488,11 @@ function stop(req, res) {
 function stopAll(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const count = runner.stopProject(project.id);
     if (count) {
-      logActivity(req.user.id, project.id, 'script_stop', 'Остановлено скриптов: ' + count);
+      logActivity(req.user.id, project.id, 'script_stop', backend.t('events-scripts:activity.stopAll', { count }));
     }
 
     res.json({ ok: true, stopped: count });
@@ -533,7 +504,7 @@ function stopAll(req, res) {
 function status(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     res.json({ runs: runner.getActive(project.id) });
   } catch (err) {
@@ -544,7 +515,7 @@ function status(req, res) {
 async function ports(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const list = await runner.getPorts(project.id);
     res.json({ ports: list });
@@ -578,7 +549,7 @@ function active(req, res) {
 function autostart(req, res) {
   try {
     const project = getOwnedProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
 
     const scripts = db.prepare(
       'SELECT * FROM project_scripts WHERE project_id = ? AND auto_start = 1 ORDER BY position ASC, created_at ASC'
@@ -592,9 +563,9 @@ function autostart(req, res) {
       try {
         const result = runner.start(project, script, { defaultShell: session.getDefaultShellId() });
         started.push({ scriptId: script.id, name: script.name, runId: result.runId });
-        logActivity(req.user.id, project.id, 'script_autostart', 'Скрипт: ' + script.name);
+        logActivity(req.user.id, project.id, 'script_autostart', backend.t('events-scripts:activity.autostart', { name: script.name }));
       } catch (e) {
-        errors.push({ scriptId: script.id, name: script.name, error: e.message || String(e) });
+        errors.push({ scriptId: script.id, name: script.name, code: (e && e.code) || 'SERVER_ERROR', error: e.message || String(e) });
       }
     }
 

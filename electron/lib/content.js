@@ -2,6 +2,7 @@ const db = require('../db');
 const runner = require('../scripts/runner');
 const session = require('../session');
 const refs = require('./refs');
+const backend = require('./backend-i18n');
 
 const PRIORITIES = ['p0', 'p1', 'p2', 'p3', 'p4'];
 const PROJECT_STATUSES = ['active', 'paused', 'done', 'archive'];
@@ -10,16 +11,12 @@ const PROJECT_STATUSES = ['active', 'paused', 'done', 'archive'];
 // Контроллеры работают с req/res и рассчитаны на IPC — здесь чистые функции,
 // которые принимают userId и возвращают обычные объекты.
 
-function validation(message) {
-  const err = new Error(message);
-  err.code = 'VALIDATION';
-  return err;
+function validation(code, params, options) {
+  return backend.backendError(code, params || {}, options || {});
 }
 
-function notFound(message) {
-  const err = new Error(message);
-  err.code = 'NOT_FOUND';
-  return err;
+function notFound(code, params, options) {
+  return backend.backendError(code, params || {}, options || {});
 }
 
 function parseJson(value, fallback) {
@@ -114,37 +111,37 @@ function getProjectRow(userId, projectId) {
 function resolveProject(userId, projectId) {
   if (projectId) {
     const project = getProjectRow(userId, projectId);
-    if (!project) throw notFound('Проект не найден');
+    if (!project) throw notFound('PROJECT_NOT_FOUND');
     return project;
   }
   const project = db.prepare(
     'SELECT * FROM projects WHERE user_id = ? AND deleted_at IS NULL ' +
     'ORDER BY pinned DESC, created_at DESC LIMIT 1'
   ).get(userId);
-  if (!project) throw validation('Сначала создайте проект в NeX Hub');
+  if (!project) throw validation('PROJECT_CREATE_FIRST');
   return project;
 }
 
 function createProject(userId, data) {
   const input = data || {};
   const name = normalizeText(input.name, 200);
-  if (!name) throw validation('Название проекта обязательно');
+  if (!name) throw validation('PROJECT_NAME_REQUIRED', {}, { field: 'name' });
 
   const status = input.status === undefined || input.status === null ? 'active' : normalizeStatus(input.status);
   const priority = input.priority === undefined || input.priority === null ? 'p3' : normalizePriority(input.priority);
   const version = input.version === undefined || input.version === null || input.version === ''
     ? '1.0.0'
     : String(input.version).trim();
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw validation('Формат версии: 1.2.3');
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw validation('PROJECT_VERSION_FORMAT', {}, { field: 'version' });
 
   const id = 'proj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   const description = input.description === undefined ? '' : normalizeText(input.description, 10000);
   const tags = input.tags === undefined ? [] : sanitizeTags(input.tags);
   const color = normalizeColor(input.color, '#0071e3');
-  const deadline = normalizeDate(input.deadline, 'Дедлайн');
+  const deadline = normalizeDate(input.deadline, 'deadline');
   const startDate = normalizeDate(
     input.startDate !== undefined ? input.startDate : input.start_date,
-    'Дата старта'
+    'startDate'
   );
   const folderPath = normalizeFolderPath(
     input.folderPath !== undefined ? input.folderPath : input.folder_path
@@ -168,9 +165,9 @@ function createProject(userId, data) {
 
     const versionId = 'ver_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
     db.prepare('INSERT INTO versions (id, project_id, number, description) VALUES (?, ?, ?, ?)')
-      .run(versionId, id, version, 'Начальная');
+      .run(versionId, id, version, backend.BUILTIN_IDS.VERSION_INITIAL);
 
-    logActivity(userId, id, 'created', 'Проект создан');
+    logActivity(userId, id, 'created', backend.t('events-projects:activity.created'));
   })();
 
   const row = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
@@ -179,7 +176,7 @@ function createProject(userId, data) {
 
 function updateProject(userId, projectRef, data) {
   const project = resolveProjectRef(userId, projectRef);
-  if (!project) throw validation('Укажите projectId');
+  if (!project) throw validation('PROJECT_ID_REQUIRED', {}, { field: 'projectId' });
   const input = data || {};
   const sets = [];
   const params = [];
@@ -191,17 +188,17 @@ function updateProject(userId, projectRef, data) {
 
   if (input.name !== undefined) {
     const name = normalizeText(input.name, 200);
-    if (!name) throw validation('Название проекта пусто');
+    if (!name) throw validation('PROJECT_NAME_EMPTY', {}, { field: 'name' });
     set('name', name);
   }
   if (input.description !== undefined) set('description', normalizeText(input.description, 10000));
   if (input.priority !== undefined) set('priority', normalizePriority(input.priority));
   if (input.color !== undefined) set('color', normalizeColor(input.color, project.color));
-  if (input.deadline !== undefined) set('deadline', normalizeDate(input.deadline, 'Дедлайн'));
+  if (input.deadline !== undefined) set('deadline', normalizeDate(input.deadline, 'deadline'));
   if (input.startDate !== undefined || input.start_date !== undefined) {
     set('start_date', normalizeDate(
       input.startDate !== undefined ? input.startDate : input.start_date,
-      'Дата старта'
+      'startDate'
     ));
   }
   if (input.estimatedHours !== undefined || input.estimated_hours !== undefined) {
@@ -234,7 +231,7 @@ function updateProject(userId, projectRef, data) {
   }
 
   if (!sets.length) {
-    throw validation('Нет изменений: передайте хотя бы одно поле проекта');
+    throw validation('PROJECT_NO_CHANGES');
   }
 
   const updateStmt = db.prepare('UPDATE projects SET ' + sets.join(', ') + ' WHERE id = ?');
@@ -242,11 +239,11 @@ function updateProject(userId, projectRef, data) {
 
   if (willArchive && !wasArchived) {
     try { runner.stopProject(project.id); } catch (e) { /* скрипты могли уже завершиться */ }
-    logActivity(userId, project.id, 'archived', 'Проект в архиве');
+    logActivity(userId, project.id, 'archived', backend.t('events-projects:activity.archived'));
   } else if (!willArchive && wasArchived) {
-    logActivity(userId, project.id, 'unarchived', 'Проект возвращён из архива');
+    logActivity(userId, project.id, 'unarchived', backend.t('events-projects:activity.unarchived'));
   } else {
-    logActivity(userId, project.id, 'edited', 'Проект изменён');
+    logActivity(userId, project.id, 'edited', backend.t('events-projects:activity.edited'));
   }
 
   const row = db.prepare('SELECT * FROM projects WHERE id = ?').get(project.id);
@@ -262,7 +259,7 @@ function normalizeText(value, max) {
 function normalizeStatus(value) {
   const status = String(value === null || value === undefined ? '' : value).trim();
   if (PROJECT_STATUSES.indexOf(status) === -1) {
-    throw validation('Недопустимый статус: «' + status + '». Допустимо: ' + PROJECT_STATUSES.join(', '));
+    throw validation('PROJECT_STATUS_INVALID', { status: status, allowed: PROJECT_STATUSES.join(', ') }, { field: 'status' });
   }
   return status;
 }
@@ -270,17 +267,17 @@ function normalizeStatus(value) {
 function normalizePriority(value) {
   const priority = String(value === null || value === undefined ? '' : value).trim();
   if (PRIORITIES.indexOf(priority) === -1) {
-    throw validation('Недопустимый приоритет: «' + priority + '». Допустимо: ' + PRIORITIES.join(', '));
+    throw validation('PROJECT_PRIORITY_INVALID', { priority: priority, allowed: PRIORITIES.join(', ') }, { field: 'priority' });
   }
   return priority;
 }
 
 // Даты проекта — ISO-день или ISO-датавремя. null/'' очищают поле.
-function normalizeDate(value, label) {
+function normalizeDate(value, field) {
   if (value === null || value === undefined || value === '') return null;
   const text = String(value).trim();
   if (!/^\d{4}-\d{2}-\d{2}([T ].*)?$/.test(text)) {
-    throw validation((label || 'Дата') + ' должна быть в формате YYYY-MM-DD: «' + text + '»');
+    throw validation('PROJECT_DATE_INVALID', { value: text }, { field: field || 'date' });
   }
   return text;
 }
@@ -289,7 +286,7 @@ function normalizeColor(value, fallback) {
   if (value === null || value === undefined || value === '') return fallback;
   const text = String(value).trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(text)) {
-    throw validation('Цвет должен быть в формате #RRGGBB: «' + text + '»');
+    throw validation('PROJECT_COLOR_INVALID', { value: text }, { field: 'color' });
   }
   return text.toLowerCase();
 }
@@ -298,7 +295,7 @@ function normalizeHours(value) {
   if (value === null || value === undefined || value === '') return null;
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed < 0) {
-    throw validation('Оценка часов должна быть неотрицательным числом');
+    throw validation('PROJECT_HOURS_INVALID', {}, { field: 'estimatedHours' });
   }
   return parsed;
 }
@@ -329,7 +326,7 @@ function noteTitle(text) {
   const first = String(text || '').split(/\r?\n/).map(function(line) {
     return line.trim();
   }).find(function(line) { return !!line; });
-  return (first || 'Быстрая заметка').slice(0, 120);
+  return (first || backend.t('builtins:note.quick')).slice(0, 120);
 }
 
 function noteView(row, textLimit) {
@@ -338,7 +335,7 @@ function noteView(row, textLimit) {
     id: row.id,
     projectId: row.project_id,
     projectName: row.project_name || '',
-    title: row.title || 'Заметка',
+    title: row.title || backend.t('builtins:note.untitled'),
     text: preview.text,
     textTruncated: preview.truncated,
     textLength: preview.length,
@@ -354,7 +351,7 @@ function createNote(userId, projectId, data) {
   const project = resolveProject(userId, projectId);
   const input = data || {};
   const text = normalizeText(input.text, 20000);
-  if (!text) throw validation('Текст заметки пуст');
+  if (!text) throw validation('NOTE_TEXT_REQUIRED', {}, { field: 'text' });
 
   const title = normalizeText(input.title, 120) || noteTitle(text);
   const id = 'note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
@@ -369,7 +366,7 @@ function createNote(userId, projectId, data) {
     JSON.stringify([]), pinned, JSON.stringify(tags), '[]'
   );
 
-  logActivity(userId, project.id, 'note_add', 'Заметка: ' + title);
+  logActivity(userId, project.id, 'note_add', backend.t('events-projects:activity.noteAdd', { title }));
 
   const row = db.prepare(
     'SELECT n.*, p.name AS project_name FROM notes n JOIN projects p ON p.id = n.project_id WHERE n.id = ?'
@@ -383,12 +380,12 @@ function createNote(userId, projectId, data) {
 
 function findNote(userId, noteId) {
   const id = String(noteId === null || noteId === undefined ? '' : noteId).trim();
-  if (!id) throw validation('Укажите noteId');
+  if (!id) throw validation('NOTE_ID_REQUIRED', {}, { field: 'noteId' });
   const row = db.prepare(
     'SELECT n.*, p.name AS project_name FROM notes n JOIN projects p ON p.id = n.project_id ' +
     'WHERE n.id = ? AND p.user_id = ? AND p.deleted_at IS NULL'
   ).get(id, userId);
-  if (!row) throw notFound('Заметка не найдена: «' + id + '»');
+  if (!row) throw notFound('NOTE_NOT_FOUND_BY_ID', { id: id });
   return row;
 }
 
@@ -413,14 +410,14 @@ function updateNote(userId, noteId, data) {
   if (input.pinned !== undefined) set('pinned', toBool(input.pinned) ? 1 : 0);
 
   if (!sets.length) {
-    throw validation('Нет изменений: передайте title, text, language, tags или pinned');
+    throw validation('NOTE_NO_CHANGES');
   }
   sets.push('updated_at = CURRENT_TIMESTAMP');
 
   const stmt = db.prepare('UPDATE notes SET ' + sets.join(', ') + ' WHERE id = ?');
   stmt.run.apply(stmt, params.concat([note.id]));
 
-  logActivity(userId, note.project_id, 'note_edit', 'Заметка: ' + String(note.title || 'Без заголовка').slice(0, 80));
+  logActivity(userId, note.project_id, 'note_edit', backend.t('events-projects:activity.noteEditTitle', { title: String(note.title || backend.t('events-projects:activity.noteUntitled')).slice(0, 80) }));
 
   return {
     note: noteView(findNote(userId, note.id), 2000),
@@ -483,7 +480,7 @@ function resolveCategoryId(userId, projectId, ref) {
     }
     const stmt = db.prepare(sql);
     const row = stmt.get.apply(stmt, params);
-    if (!row) throw notFound('Папка не найдена');
+    if (!row) throw notFound('CATEGORY_NOT_FOUND');
     return row.id;
   }
 
@@ -506,21 +503,17 @@ function resolveCategoryId(userId, projectId, ref) {
   });
 
   if (!matches.length) {
-    const err = validation('Папка не найдена: «' + name + '»');
     const candidates = categoryCandidates(userId, name, 10);
-    if (candidates.length) {
-      err.candidates = candidates;
-      err.hint = 'Фильтр по имени точный. Используйте имя из списка ниже или categoryId.';
-    } else {
-      err.hint = 'Посмотрите папки через list_categories или get_project.';
-    }
-    throw err;
+    throw validation('CATEGORY_NOT_FOUND_BY_NAME', { name: name }, {
+      candidates: candidates,
+      hintKey: candidates.length ? 'errors-projects:category.hint_exact' : 'errors-projects:category.hint_list'
+    });
   }
   if (matches.length > 1) {
-    const err = validation('Несколько папок называются «' + name + '» — укажите categoryId');
-    err.candidates = matches.map(categoryCandidate);
-    err.hint = 'Передайте categoryId из списка или добавьте projectId.';
-    throw err;
+    throw validation('CATEGORY_AMBIGUOUS', { name: name }, {
+      candidates: matches.map(categoryCandidate),
+      hintKey: 'errors-projects:category.hint_ambiguous'
+    });
   }
   return matches[0].id;
 }
@@ -529,7 +522,7 @@ function listCategories(userId, projectId) {
   let project = null;
   if (projectId !== undefined && projectId !== null && projectId !== '') {
     project = resolveProjectRef(userId, projectId);
-    if (!project) throw notFound('Проект не найден');
+    if (!project) throw notFound('PROJECT_NOT_FOUND');
   }
 
   const params = [userId];
@@ -551,12 +544,12 @@ function listCategories(userId, projectId) {
 
 function getCategoryRow(userId, categoryId) {
   const id = parseInt(categoryId, 10);
-  if (!Number.isInteger(id) || id <= 0) throw validation('categoryId должен быть целым положительным числом');
+  if (!Number.isInteger(id) || id <= 0) throw validation('CATEGORY_ID_INVALID', {}, { field: 'categoryId' });
   const row = db.prepare(
     'SELECT c.*, p.name AS project_name FROM checklist_categories c JOIN projects p ON p.id = c.project_id ' +
     'WHERE c.id = ? AND p.user_id = ? AND p.deleted_at IS NULL'
   ).get(id, userId);
-  if (!row) throw notFound('Папка не найдена: ' + id);
+  if (!row) throw notFound('CATEGORY_NOT_FOUND_BY_ID', { id: id }, { field: 'categoryId' });
   return row;
 }
 
@@ -581,18 +574,18 @@ function assertCategoryNameFree(projectId, name, exceptId) {
     return String(row.name || '').trim().toLowerCase() === wanted;
   });
   if (clash) {
-    const err = validation('Папка «' + name + '» уже есть в проекте (categoryId ' + clash.id + ')');
-    err.hint = 'Названия папок в проекте уникальны. Переименуйте существующую через update_category.';
-    throw err;
+    throw validation('CATEGORY_EXISTS', { name: name, categoryId: clash.id }, {
+      hintKey: 'errors-projects:category.hint_rename'
+    });
   }
 }
 
 function createCategory(userId, projectRef, data) {
   const project = resolveProjectRef(userId, projectRef);
-  if (!project) throw validation('Укажите projectId');
+  if (!project) throw validation('PROJECT_ID_REQUIRED', {}, { field: 'projectId' });
   const input = data || {};
   const name = normalizeText(input.name, 80);
-  if (!name) throw validation('Название папки обязательно');
+  if (!name) throw validation('CATEGORY_NAME_REQUIRED', {}, { field: 'name' });
   assertCategoryNameFree(project.id, name);
 
   const color = normalizeColor(input.color, '#2f6df6');
@@ -604,7 +597,7 @@ function createCategory(userId, projectRef, data) {
     'INSERT INTO checklist_categories (project_id, name, color, position) VALUES (?, ?, ?, ?)'
   ).run(project.id, name, color, max + 1);
 
-  logActivity(userId, project.id, 'category_add', 'Папка: ' + name);
+  logActivity(userId, project.id, 'category_add', backend.t('events-projects:activity.categoryAdd', { name }));
   return {
     category: getCategorySummary(userId, result.lastInsertRowid),
     project: projectSummary(project)
@@ -625,7 +618,7 @@ function updateCategory(userId, categoryId, data) {
 
   if (input.name !== undefined) {
     const name = normalizeText(input.name, 80);
-    if (!name) throw validation('Название папки пусто');
+    if (!name) throw validation('CATEGORY_NAME_EMPTY', {}, { field: 'name' });
     assertCategoryNameFree(category.project_id, name, category.id);
     set('name', name);
     label = name;
@@ -634,17 +627,17 @@ function updateCategory(userId, categoryId, data) {
   if (input.position !== undefined) {
     const position = parseInt(input.position, 10);
     if (!Number.isInteger(position) || position < 0) {
-      throw validation('position должен быть целым неотрицательным числом');
+      throw validation('CATEGORY_POSITION_INVALID', {}, { field: 'position' });
     }
     set('position', position);
   }
 
-  if (!sets.length) throw validation('Нет изменений: передайте name, color или position');
+  if (!sets.length) throw validation('CATEGORY_NO_CHANGES');
 
   const stmt = db.prepare('UPDATE checklist_categories SET ' + sets.join(', ') + ' WHERE id = ?');
   stmt.run.apply(stmt, params.concat([category.id]));
 
-  logActivity(userId, category.project_id, 'category_edit', 'Папка: ' + label);
+  logActivity(userId, category.project_id, 'category_edit', backend.t('events-projects:activity.categoryEdit', { name: label }));
   return {
     category: getCategorySummary(userId, category.id),
     project: projectSummary(getProjectRow(userId, category.project_id))
@@ -661,7 +654,7 @@ function deleteCategory(userId, categoryId) {
       'UPDATE checklist_items SET category_id = NULL WHERE category_id = ? AND project_id = ?'
     ).run(category.id, category.project_id).changes;
     db.prepare('DELETE FROM checklist_categories WHERE id = ?').run(category.id);
-    logActivity(userId, category.project_id, 'category_delete', 'Папка: ' + category.name);
+    logActivity(userId, category.project_id, 'category_delete', backend.t('events-projects:activity.categoryDelete', { name: category.name }));
   })();
 
   return {
@@ -676,7 +669,7 @@ function createTask(userId, projectId, data) {
   const project = resolveProject(userId, projectId);
   const input = data || {};
   const text = normalizeText(input.text, 4000);
-  if (!text) throw validation('Текст задачи пуст');
+  if (!text) throw validation('TASK_TEXT_REQUIRED', {}, { field: 'text' });
 
   const priority = input.priority === undefined || input.priority === null || input.priority === ''
     ? 'p3'
@@ -694,7 +687,7 @@ function createTask(userId, projectId, data) {
     'VALUES (?, ?, ?, 0, ?, NULL, ?)'
   ).run(project.id, text, priority, maxPos + 1, categoryId);
 
-  logActivity(userId, project.id, 'checklist_add', 'Задача: ' + text.slice(0, 120));
+  logActivity(userId, project.id, 'checklist_add', backend.t('events-projects:activity.checklistAdd', { text: text.slice(0, 120) }));
 
   return {
     task: taskView(findTask(userId, Number(result.lastInsertRowid))),
@@ -704,7 +697,7 @@ function createTask(userId, projectId, data) {
 
 function getProject(userId, projectId) {
   const project = getProjectRow(userId, projectId);
-  if (!project) throw notFound('Проект не найден');
+  if (!project) throw notFound('PROJECT_NOT_FOUND');
 
   const notes = db.prepare(
     'SELECT id, title, text, language, pinned, tags, created_at, updated_at ' +
@@ -762,7 +755,7 @@ function listTasks(userId, projectId, options) {
 
   if (projectId) {
     const project = getProjectRow(userId, projectId);
-    if (!project) throw notFound('Проект не найден');
+    if (!project) throw notFound('PROJECT_NOT_FOUND');
     sql += ' AND t.project_id = ?';
     params.push(project.id);
   }
@@ -811,7 +804,7 @@ function search(userId, query, limit) {
         id: row.id,
         projectId: row.project_id,
         projectName: row.project_name,
-        title: row.title || 'Заметка',
+        title: row.title || backend.t('builtins:note.untitled'),
         snippet: String(row.text || '').slice(0, 240)
       });
     });
@@ -830,7 +823,7 @@ function search(userId, query, limit) {
         projectId: row.project_id,
         projectName: row.project_name,
         title: row.text,
-        snippet: row.done ? 'выполнено' : 'задача'
+        snippet: row.done ? backend.t('builtins:task.done') : backend.t('builtins:task.open')
       });
     });
   }
@@ -846,7 +839,7 @@ function listScripts(userId, projectId) {
 
   if (projectId) {
     const project = getProjectRow(userId, projectId);
-    if (!project) throw notFound('Проект не найден');
+    if (!project) throw notFound('PROJECT_NOT_FOUND');
     sql += ' AND s.project_id = ?';
     params.push(project.id);
   }
@@ -872,36 +865,36 @@ function listScripts(userId, projectId) {
 
 function runScript(userId, projectId, scriptId) {
   const project = getProjectRow(userId, projectId);
-  if (!project) throw notFound('Проект не найден');
+  if (!project) throw notFound('PROJECT_NOT_FOUND');
 
   const script = db.prepare(
     'SELECT * FROM project_scripts WHERE id = ? AND project_id = ?'
   ).get(String(scriptId || ''), project.id);
-  if (!script) throw notFound('Скрипт не найден');
+  if (!script) throw notFound('SCRIPT_NOT_FOUND');
 
   const result = runner.start(project, script, { defaultShell: session.getDefaultShellId() });
-  logActivity(userId, project.id, 'script_run', 'API. Скрипт: ' + script.name);
+  logActivity(userId, project.id, 'script_run', backend.t('events-scripts:activity.apiScriptRun', { name: script.name }));
   return { ok: true, scriptId: script.id, name: script.name, ...result };
 }
 
 function stopScript(userId, projectId, scriptId) {
   const project = getProjectRow(userId, projectId);
-  if (!project) throw notFound('Проект не найден');
+  if (!project) throw notFound('PROJECT_NOT_FOUND');
 
   const script = db.prepare(
     'SELECT id, name FROM project_scripts WHERE id = ? AND project_id = ?'
   ).get(String(scriptId || ''), project.id);
-  if (!script) throw notFound('Скрипт не найден');
+  if (!script) throw notFound('SCRIPT_NOT_FOUND');
 
   const stopped = runner.stopScript(project.id, script.id);
-  if (stopped) logActivity(userId, project.id, 'script_stop', 'API. Скрипт: ' + script.name);
+  if (stopped) logActivity(userId, project.id, 'script_stop', backend.t('events-scripts:activity.apiScriptStop', { name: script.name }));
   return { ok: true, stopped: stopped };
 }
 
 async function listPorts(userId, projectId) {
   if (projectId) {
     const project = getProjectRow(userId, projectId);
-    if (!project) throw notFound('Проект не найден');
+    if (!project) throw notFound('PROJECT_NOT_FOUND');
     return (await runner.getPorts(project.id)).map(function(entry) {
       return { projectId: project.id, projectName: project.name, ...entry };
     });
@@ -1084,22 +1077,18 @@ function resolveProjectRef(userId, ref) {
   if (exact.length === 1) return exact[0];
 
   if (exact.length > 1) {
-    const err = new Error('Найдено несколько проектов с именем «' + value + '»');
-    err.code = 'VALIDATION';
-    err.hint = 'Укажите projectId из списка кандидатов.';
-    err.candidates = exact.map(projectCandidate);
-    throw err;
+    throw validation('PROJECT_AMBIGUOUS', { name: value }, {
+      hintKey: 'errors-projects:project.hint_use_candidates',
+      candidates: exact.map(projectCandidate)
+    });
   }
 
   let suggestions = findProjects(userId, value, 5);
   if (!suggestions.length) suggestions = similarProjects(userId, value, 5);
-  const err = new Error('Проект не найден: «' + value + '»');
-  err.code = 'NOT_FOUND';
-  err.hint = suggestions.length
-    ? 'Возможно, вы имели в виду один из проектов ниже.'
-    : 'Посмотрите список проектов через list_projects.';
-  err.candidates = suggestions;
-  throw err;
+  throw notFound('PROJECT_NOT_FOUND_BY_NAME', { name: value }, {
+    hintKey: suggestions.length ? 'errors-projects:project.hint_candidates' : 'errors-projects:project.hint_list',
+    candidates: suggestions
+  });
 }
 
 function listProjectsPage(userId, options) {
@@ -1179,7 +1168,7 @@ function listProjectsPage(userId, options) {
 function getProjectView(userId, projectId, options) {
   const opts = options || {};
   const project = resolveProjectRef(userId, projectId);
-  if (!project) throw validation('Укажите projectId');
+  if (!project) throw validation('PROJECT_ID_REQUIRED', {}, { field: 'projectId' });
 
   const allowed = ['tasks', 'notes', 'scripts'];
   let include;
@@ -1409,14 +1398,14 @@ function listTasksPage(userId, options) {
 
 function findTask(userId, taskId) {
   const id = parseInt(taskId, 10);
-  if (!Number.isInteger(id) || id <= 0) throw validation('taskId должен быть целым числом');
+  if (!Number.isInteger(id) || id <= 0) throw validation('TASK_ID_INVALID', {}, { field: 'taskId' });
   const row = db.prepare(
     'SELECT t.*, p.name AS project_name, c.name AS category_name ' +
     'FROM checklist_items t JOIN projects p ON p.id = t.project_id ' +
     'LEFT JOIN checklist_categories c ON c.id = t.category_id AND c.project_id = t.project_id ' +
     'WHERE t.id = ? AND p.user_id = ? AND p.deleted_at IS NULL'
   ).get(id, userId);
-  if (!row) throw notFound('Задача не найдена');
+  if (!row) throw notFound('TASK_NOT_FOUND');
   return row;
 }
 
@@ -1445,14 +1434,14 @@ function updateTask(userId, taskId, data) {
 
   if (input.text !== undefined) {
     const text = normalizeText(input.text, 4000);
-    if (!text) throw validation('Текст задачи пуст');
+    if (!text) throw validation('TASK_TEXT_REQUIRED', {}, { field: 'text' });
     finalText = text;
     sets.push('text = ?');
     params.push(text);
   }
   if (input.priority !== undefined) {
     if (PRIORITIES.indexOf(input.priority) === -1) {
-      throw validation('Недопустимый приоритет: ' + input.priority + '. Допустимо: ' + PRIORITIES.join(', '));
+      throw validation('PROJECT_PRIORITY_INVALID', { priority: String(input.priority), allowed: PRIORITIES.join(', ') }, { field: 'priority' });
     }
     sets.push('priority = ?');
     params.push(input.priority);
@@ -1471,13 +1460,13 @@ function updateTask(userId, taskId, data) {
     params.push(categoryId);
   }
   if (!sets.length) {
-    throw validation('Нет изменений: передайте text, priority, done, categoryId или categoryName');
+    throw validation('TASK_NO_CHANGES');
   }
 
   const stmt = db.prepare('UPDATE checklist_items SET ' + sets.join(', ') + ' WHERE id = ?');
   stmt.run.apply(stmt, params.concat([task.id]));
 
-  logActivity(userId, task.project_id, 'checklist_toggle', 'Задача: ' + finalText.slice(0, 120));
+  logActivity(userId, task.project_id, 'checklist_toggle', backend.t('events-projects:activity.checklistToggle', { text: finalText.slice(0, 120) }));
   return { task: taskView(findTask(userId, task.id)) };
 }
 
@@ -1495,7 +1484,7 @@ function deleteTask(userId, taskId) {
     refs.removeEntityRefs(task.project_id, 'checklist', task.id);
   })();
 
-  logActivity(userId, task.project_id, 'checklist_delete', 'Задача: ' + task.text.slice(0, 120));
+  logActivity(userId, task.project_id, 'checklist_delete', backend.t('events-projects:activity.checklistDelete', { text: task.text.slice(0, 120) }));
   return { deleted: true, task: snapshot };
 }
 
@@ -1566,7 +1555,7 @@ function searchAll(userId, query, options) {
         id: row.id,
         projectId: row.project_id,
         projectName: row.project_name,
-        title: row.title || 'Заметка',
+        title: row.title || backend.t('builtins:note.untitled'),
         snippet: snippet.text,
         snippetTruncated: snippet.truncated,
         updatedAt: row.touched_at || null
@@ -1627,7 +1616,7 @@ function searchAll(userId, query, options) {
 
 function getContext(user) {
   const userId = user && user.id;
-  if (!userId) throw validation('Требуется авторизация');
+  if (!userId) throw backend.backendError('AUTH_REQUIRED');
 
   const statusRows = db.prepare(
     'SELECT status, COUNT(*) AS n FROM projects WHERE user_id = ? AND deleted_at IS NULL GROUP BY status'

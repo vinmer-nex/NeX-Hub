@@ -5,6 +5,8 @@
 // сама себя, поэтому для неё показываем ссылку на страницу релизов.
 
 const { app, shell } = require('electron');
+const i18n = require('./i18n');
+const { updateErrorSpec, renderErrorSpec } = require('./lib/updater-errors');
 
 const RELEASES_URL = 'https://github.com/vinmer-nex/NeX-Hub/releases/latest';
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -17,6 +19,8 @@ let initialized = false;
 let checkTimer = null;
 let startTimer = null;
 let lastProgressAt = 0;
+let errorSpec = null;
+let languageListenerRegistered = false;
 
 const state = {
   status: 'idle', // idle | dev | checking | available | downloading | downloaded | up-to-date | error
@@ -50,6 +54,13 @@ function sendToWindow(payload) {
 }
 
 function setState(patch, silent) {
+  if (Object.prototype.hasOwnProperty.call(patch, 'error')) {
+    if (patch.error === null || patch.error === undefined) {
+      errorSpec = null;
+    } else if (!errorSpec) {
+      errorSpec = { raw: String(patch.error) };
+    }
+  }
   Object.assign(state, patch);
   if (!silent) sendToWindow(snapshot());
 }
@@ -82,20 +93,25 @@ function normalizeInfo(info) {
 }
 
 function describeError(err) {
-  const raw = err && err.message ? String(err.message) : String(err || '');
-  if (/404|channel file|latest\.yml|not found/i.test(raw)) {
-    return 'На GitHub пока нет опубликованной версии для обновления.';
+  errorSpec = updateErrorSpec(err);
+  return renderErrorSpec(errorSpec, i18n.t);
+}
+
+function localizeCurrentError() {
+  if (!errorSpec) return;
+  const next = renderErrorSpec(errorSpec, i18n.t);
+  if (state.error === next) return;
+  state.error = next;
+  if (initialized) sendToWindow(snapshot());
+}
+
+function registerLanguageListener() {
+  if (languageListenerRegistered) return;
+  languageListenerRegistered = true;
+  i18n.onChange(localizeCurrentError);
+  if (typeof i18n.whenReady === 'function') {
+    i18n.whenReady().then(localizeCurrentError).catch(function() {});
   }
-  if (/net::|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ECONN|network/i.test(raw)) {
-    return 'Нет подключения к интернету. Проверьте сеть и попробуйте снова.';
-  }
-  if (/sha512|checksum/i.test(raw)) {
-    return 'Скачанный файл повреждён. Попробуйте обновить ещё раз.';
-  }
-  if (/EACCES|EPERM|permission/i.test(raw)) {
-    return 'Не хватает прав для установки обновления. Запустите приложение от имени администратора.';
-  }
-  return raw || 'Не удалось проверить обновления.';
 }
 
 function setupEvents() {
@@ -266,6 +282,7 @@ function schedule() {
 }
 
 function init(win) {
+  registerLanguageListener();
   if (initialized) {
     if (win) mainWindow = win;
     sendToWindow(snapshot());
@@ -287,7 +304,8 @@ function init(win) {
   } catch (err) {
     console.error('[updater] не удалось загрузить electron-updater:', err);
     state.status = 'error';
-    state.error = 'Модуль обновлений недоступен в этой сборке.';
+    errorSpec = { key: 'native:updater.error.moduleUnavailable' };
+    state.error = renderErrorSpec(errorSpec, i18n.t);
     return snapshot();
   }
 

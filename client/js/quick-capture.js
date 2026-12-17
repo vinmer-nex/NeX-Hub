@@ -1,4 +1,6 @@
 import { accentPalette } from './appearance.js';
+import { initI18n, t, onLanguageChanged } from './i18n/runtime.mjs';
+import { getErrorMessage } from './utils/errors.mjs';
 
 const bridge = window.nexhubQuickCapture;
 
@@ -21,7 +23,8 @@ const state = {
   context: null,
   saving: false,
   closeTimer: null,
-  folderProjectId: null
+  folderProjectId: null,
+  status: { key: null, params: null, raw: '', type: '', error: null, fallbackKey: '' }
 };
 
 function isDark() {
@@ -71,10 +74,78 @@ function applyAccent() {
   });
 }
 
-function setStatus(message, type) {
+function applyI18nAttributes(scope) {
+  if (!scope) return;
+  if (scope.nodeType === 1) applyI18nToElement(scope);
+  if (scope.querySelectorAll) {
+    scope.querySelectorAll('[data-i18n], [data-i18n-title], [data-i18n-aria-label], [data-i18n-placeholder]')
+      .forEach(applyI18nToElement);
+  }
+}
+
+function applyI18nToElement(el) {
+  if (!el || el.nodeType !== 1) return;
+  const textKey = el.getAttribute('data-i18n');
+  if (textKey) el.textContent = t(textKey);
+  const titleKey = el.getAttribute('data-i18n-title');
+  if (titleKey) el.title = t(titleKey);
+  const ariaKey = el.getAttribute('data-i18n-aria-label');
+  if (ariaKey) el.setAttribute('aria-label', t(ariaKey));
+  const placeholderKey = el.getAttribute('data-i18n-placeholder');
+  if (placeholderKey) el.setAttribute('placeholder', t(placeholderKey));
+}
+
+function renderStatus() {
   if (!ui.status) return;
-  ui.status.textContent = message || '';
-  ui.status.className = 'qc-status' + (type ? ' ' + type : '');
+  const status = state.status;
+  let message = status.raw || '';
+  if (status.key) {
+    message = t(status.key, status.params || undefined);
+  } else if (status.error) {
+    message = getErrorMessage(status.error, t, status.fallbackKey ? t(status.fallbackKey) : '');
+  }
+  ui.status.textContent = message;
+  ui.status.className = 'qc-status' + (status.type ? ' ' + status.type : '');
+}
+
+function setStatusKey(key, params, type) {
+  state.status = {
+    key: key || null,
+    params: params || null,
+    raw: '',
+    type: type || '',
+    error: null,
+    fallbackKey: ''
+  };
+  renderStatus();
+}
+
+function setStatusRaw(message, type) {
+  state.status = {
+    key: null,
+    params: null,
+    raw: message || '',
+    type: type || '',
+    error: null,
+    fallbackKey: ''
+  };
+  renderStatus();
+}
+
+function setStatusError(error, fallbackKey) {
+  state.status = {
+    key: null,
+    params: null,
+    raw: '',
+    type: 'error',
+    error: error || null,
+    fallbackKey: fallbackKey || ''
+  };
+  renderStatus();
+}
+
+function clearStatus() {
+  setStatusRaw('', '');
 }
 
 function clearCloseTimer() {
@@ -87,11 +158,11 @@ function clearCloseTimer() {
 function projectOptions() {
   const context = state.context;
   if (!context || !context.user) {
-    return [{ value: '', label: 'Войдите в NeX Hub' }];
+    return [{ value: '', label: t('quick-capture:project.signInOption') }];
   }
   const projects = Array.isArray(context.projects) ? context.projects : [];
   if (!projects.length) {
-    return [{ value: '', label: 'Нет проектов' }];
+    return [{ value: '', label: t('quick-capture:project.noProjectsOption') }];
   }
   return projects.map(function(project) {
     return { value: project.id, label: project.name };
@@ -121,7 +192,9 @@ function renderFolders() {
 
   const empty = document.createElement('option');
   empty.value = '';
-  empty.textContent = categories.length ? 'Без папки' : 'В проекте нет папок';
+  empty.textContent = categories.length
+    ? t('quick-capture:folder.noFolder')
+    : t('quick-capture:folder.noFoldersInProject');
   ui.folder.appendChild(empty);
 
   categories.forEach(function(category) {
@@ -190,31 +263,31 @@ function setKind(kind) {
   if (ui.folderRow) ui.folderRow.hidden = state.kind !== 'task';
   if (ui.text) {
     ui.text.placeholder = state.kind === 'task'
-      ? 'Что нужно сделать?'
-      : 'Что нужно запомнить?';
+      ? t('quick-capture:placeholder.task')
+      : t('quick-capture:placeholder.note');
   }
 }
 
 function updateEmptyState() {
   const context = state.context;
   if (!context) {
-    setStatus('Загрузка…');
+    setStatusKey('quick-capture:status.loading');
     return;
   }
   if (!context.user) {
-    setStatus('Сначала войдите в NeX Hub', 'error');
+    setStatusKey('quick-capture:status.signInRequired', null, 'error');
     return;
   }
   if (!context.projects || !context.projects.length) {
-    setStatus('Создайте проект в NeX Hub — и можно будет сохранять записи', 'error');
+    setStatusKey('quick-capture:status.createProject', null, 'error');
     return;
   }
-  setStatus('Сохранится в выбранный проект');
+  setStatusKey('quick-capture:status.willSaveToProject');
 }
 
 async function refreshContext() {
   if (!bridge) {
-    setStatus('Быстрый захват доступен только в приложении NeX Hub', 'error');
+    setStatusKey('quick-capture:status.bridgeUnavailable', null, 'error');
     return;
   }
 
@@ -228,32 +301,32 @@ async function refreshContext() {
   } catch (err) {
     state.context = null;
     renderProjects();
-    setStatus(err && err.message ? err.message : 'Не удалось загрузить проекты', 'error');
+    setStatusError(err, 'quick-capture:status.loadProjectsFailed');
   }
 }
 
 async function save() {
   if (state.saving) return;
   if (!state.context || !state.context.user) {
-    setStatus('Сначала войдите в NeX Hub', 'error');
+    setStatusKey('quick-capture:status.signInRequired', null, 'error');
     return;
   }
 
   const text = ui.text ? ui.text.value.trim() : '';
   if (!text) {
-    setStatus('Введите текст', 'error');
+    setStatusKey('quick-capture:status.enterText', null, 'error');
     if (ui.text) ui.text.focus();
     return;
   }
 
   if (!ui.project || !ui.project.value) {
-    setStatus('Выберите проект', 'error');
+    setStatusKey('quick-capture:status.chooseProject', null, 'error');
     return;
   }
 
   state.saving = true;
   ui.save.disabled = true;
-  setStatus('Сохраняем…');
+  setStatusKey('quick-capture:status.saving');
 
   try {
     const response = await bridge.submit({
@@ -265,21 +338,37 @@ async function save() {
     });
 
     if (!response || !response.ok) {
-      setStatus((response && response.error) || 'Не удалось сохранить', 'error');
+      if (response && response.error) setStatusError(response.error, 'quick-capture:status.saveFailed');
+      else setStatusKey('quick-capture:status.saveFailed', null, 'error');
       return;
     }
 
     const result = response.result || {};
-    const label = state.kind === 'task' ? 'Задача добавлена' : 'Заметка добавлена';
     if (ui.text) ui.text.value = '';
-    setStatus(label + (result.projectName ? ' · ' + result.projectName : ''), 'ok');
+    if (result.projectName) {
+      setStatusKey(
+        state.kind === 'task'
+          ? 'quick-capture:status.savedTaskInProject'
+          : 'quick-capture:status.savedNoteInProject',
+        { projectName: String(result.projectName) },
+        'ok'
+      );
+    } else {
+      setStatusKey(
+        state.kind === 'task'
+          ? 'quick-capture:status.savedTask'
+          : 'quick-capture:status.savedNote',
+        null,
+        'ok'
+      );
+    }
 
     clearCloseTimer();
     state.closeTimer = setTimeout(function() {
       if (bridge) bridge.close();
     }, 550);
   } catch (err) {
-    setStatus(err && err.message ? err.message : 'Не удалось сохранить', 'error');
+    setStatusError(err, 'quick-capture:status.saveFailed');
   } finally {
     state.saving = false;
     if (ui.text && ui.text.value.trim()) {
@@ -308,7 +397,7 @@ function handleShow() {
   clearCloseTimer();
   applyTheme();
   applyAccent();
-  setStatus('');
+  clearStatus();
   setKind(state.kind);
   refreshContext().then(function() {
     if (ui.text) {
@@ -317,6 +406,13 @@ function handleShow() {
       if (typeof ui.text.setSelectionRange === 'function') ui.text.setSelectionRange(end, end);
     }
   });
+}
+
+function refreshLanguage() {
+  applyI18nAttributes(document);
+  renderProjects();
+  setKind(state.kind);
+  renderStatus();
 }
 
 function bindEvents() {
@@ -348,7 +444,7 @@ function bindEvents() {
     ui.text.addEventListener('input', function() {
       clearCloseTimer();
       if (!state.saving && ui.save) ui.save.disabled = !ui.text.value.trim();
-      if (ui.status && ui.status.classList.contains('ok')) setStatus('');
+      if (ui.status && ui.status.classList.contains('ok')) clearStatus();
     });
   }
 
@@ -365,11 +461,14 @@ function bindEvents() {
   if (bridge && typeof bridge.onShow === 'function') bridge.onShow(handleShow);
 }
 
-function init() {
+async function init() {
+  await initI18n();
+  onLanguageChanged(refreshLanguage);
+  applyI18nAttributes(document);
   applyTheme();
   applyAccent();
   bindEvents();
-  setKind('note');
+  setKind(state.kind);
   refreshContext().then(function() {
     if (ui.text) ui.text.focus();
   });

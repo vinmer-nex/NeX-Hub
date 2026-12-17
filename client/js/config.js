@@ -8,10 +8,10 @@ const CONFIG = {
   PRIORITIES: ['p0', 'p1', 'p2', 'p3', 'p4'],
   PRIORITY_LABELS: { p0: 'P0 — Крит', p1: 'P1 — Высокий', p2: 'P2 — Средний', p3: 'P3 — Низкий', p4: 'P4 — Фон' },
   DEFAULT_TEMPLATES: [
-    { name: 'Веб-приложение', description: 'Фронтенд + бэкенд', tags: ['web', 'fullstack'], status: 'active' },
-    { name: 'Мобильное приложение', description: 'iOS / Android', tags: ['mobile', 'app'], status: 'active' },
-    { name: 'Дизайн-проект', description: 'UI/UX, брендинг', tags: ['design'], status: 'active' },
-    { name: 'Исследование', description: 'Аналитика, отчёты', tags: ['research'], status: 'paused' }
+    { id: 'builtin:template.web', name: 'Веб-приложение', description: 'Фронтенд + бэкенд', tags: ['web', 'fullstack'], status: 'active' },
+    { id: 'builtin:template.mobile', name: 'Мобильное приложение', description: 'iOS / Android', tags: ['mobile', 'app'], status: 'active' },
+    { id: 'builtin:template.design', name: 'Дизайн-проект', description: 'UI/UX, брендинг', tags: ['design'], status: 'active' },
+    { id: 'builtin:template.research', name: 'Исследование', description: 'Аналитика, отчёты', tags: ['research'], status: 'paused' }
   ]
 };
 

@@ -1,0 +1,692 @@
+{
+  "abort.body": {
+    "message": "Ветка вернётся к состоянию до операции. Разрешённые вручную фрагменты в конфликтных файлах будут потеряны."
+  },
+  "abort.title": {
+    "message": "Прервать {operation}?"
+  },
+  "action.abort": {
+    "message": "Прервать"
+  },
+  "action.chooseFolder": {
+    "message": "Выбрать папку"
+  },
+  "action.copyCommitMessage": {
+    "message": "Скопировать сообщение коммита"
+  },
+  "action.copyHash": {
+    "message": "Скопировать хеш"
+  },
+  "action.copyPath": {
+    "message": "Скопировать путь"
+  },
+  "action.discard": {
+    "message": "Отменить изменения"
+  },
+  "action.discardAll": {
+    "message": "Отменить все"
+  },
+  "action.downloadGit": {
+    "message": "Скачать Git"
+  },
+  "action.finish": {
+    "message": "Завершить"
+  },
+  "action.init": {
+    "message": "Инициализировать git"
+  },
+  "action.noteFromCommit": {
+    "message": "Создать заметку из коммита"
+  },
+  "action.openInEditor": {
+    "message": "Открыть в редакторе"
+  },
+  "action.otherFolder": {
+    "message": "Другая папка"
+  },
+  "action.retry": {
+    "message": "Повторить"
+  },
+  "action.revertCommit": {
+    "message": "Откатить коммит (revert)"
+  },
+  "action.trustFolder": {
+    "message": "Доверять папке"
+  },
+  "action.undoCommit": {
+    "message": "Отменить коммит (вернуть изменения)"
+  },
+  "branch.createBody": {
+    "message": "Ветка создаётся локально и сразу становится активной. Push можно сделать позже."
+  },
+  "branch.createTitle": {
+    "message": "Новая ветка"
+  },
+  "branch.from": {
+    "message": "От {branch}"
+  },
+  "branch.nameHint": {
+    "message": "Можно использовать /, латиницу, цифры, дефис и подчёркивание."
+  },
+  "branch.nameLabel": {
+    "message": "Имя ветки"
+  },
+  "branch.remoteEmptyHint": {
+    "message": "Сначала выполните fetch или push"
+  },
+  "branch.remoteEmptyTitle": {
+    "message": "Удалённых веток нет"
+  },
+  "branch.remoteLead": {
+    "message": "Ветки на удалённом репозитории. Локальную ветку из удалённой можно создать в редакторе или терминале."
+  },
+  "branch.remoteLoadFailed": {
+    "message": "Не удалось загрузить ветки"
+  },
+  "branch.remoteTitle": {
+    "message": "Удалённые ветки"
+  },
+  "branches.create": {
+    "message": "Создать ветку"
+  },
+  "branches.current": {
+    "message": "текущая"
+  },
+  "branches.empty": {
+    "message": "Веток пока нет"
+  },
+  "branches.remote": {
+    "message": "Удалённые ветки"
+  },
+  "branches.title": {
+    "message": "Ветки"
+  },
+  "clean.history": {
+    "message": "История коммитов"
+  },
+  "clean.text": {
+    "message": "Все изменения закоммичены. Ветка {branch} готова к работе."
+  },
+  "clean.title": {
+    "message": "Рабочее дерево чистое"
+  },
+  "commit.busy": {
+    "message": "Коммит…"
+  },
+  "commit.button": {
+    "message": "Закоммитить"
+  },
+  "commit.buttonCount": {
+    "message": "Закоммитить · {count}"
+  },
+  "commit.placeholder": {
+    "message": "Сообщение коммита"
+  },
+  "commit.stagedHint": {
+    "message": "Подготовлено: {files} · Ctrl+Enter",
+    "description": "Подсказка под полем коммита. {files} — уже склонённая строка вида «1 файл» / «2 файла»."
+  },
+  "conflict.finish": {
+    "message": "Завершить {operation}"
+  },
+  "conflict.gitHelp": {
+    "message": "Git оставил в файлах маркеры {start} и {end}. Уберите лишнее, сохраните файлы, отметьте их решёнными и завершите операцию."
+  },
+  "conflict.help": {
+    "message": "Разрешите конфликты в редакторе (ПКМ по файлу) — NeX Hub не меняет файлы сам."
+  },
+  "conflict.markResolved": {
+    "message": "Отметить решённым"
+  },
+  "conflict.marking": {
+    "message": "Отмечаю…"
+  },
+  "conflict.operationInProgress": {
+    "message": "{operation} в процессе"
+  },
+  "conflict.operationInProgressCount": {
+    "message": "{operation} в процессе · {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+  },
+  "conflict.unresolved": {
+    "message": "Неразрешённые конфликты"
+  },
+  "conflict.unresolvedCount": {
+    "message": "Неразрешённые конфликты · {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+  },
+  "conflict.unresolvedFiles": {
+    "message": "есть неразрешённые файлы"
+  },
+  "date.none": {
+    "message": "Без даты"
+  },
+  "detached.tooltip": {
+    "message": "HEAD не указывает на ветку"
+  },
+  "detail.copyHash": {
+    "message": "Скопировать полный хеш"
+  },
+  "detail.failed": {
+    "message": "Детали не загрузились"
+  },
+  "detail.loading": {
+    "message": "Загрузка деталей…"
+  },
+  "detail.moreFiles": {
+    "message": "и ещё {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+  },
+  "diff.binaryUnavailable": {
+    "message": "Бинарный файл — diff недоступен"
+  },
+  "diff.linesLimit": {
+    "message": "Показаны первые {limit} строк — откройте файл в редакторе для полного diff",
+    "description": "Предупреждение об обрезке diff. {limit} — максимальное число отображаемых строк."
+  },
+  "diff.loading": {
+    "message": "Загрузка diff…"
+  },
+  "diff.truncated": {
+    "message": "Diff показан не полностью"
+  },
+  "diff.unavailable": {
+    "message": "Diff недоступен"
+  },
+  "discard.allBody": {
+    "message": "Все изменённые файлы вернутся к последнему коммиту, а новые файлы будут удалены с диска."
+  },
+  "discard.allTitle": {
+    "message": "Отменить все изменения?"
+  },
+  "discard.title": {
+    "message": "Отменить изменения?"
+  },
+  "discard.trackedBody": {
+    "message": "Файл вернётся к последнему коммиту. Все несохранённые и подготовленные изменения будут потеряны."
+  },
+  "discard.untrackedBody": {
+    "message": "Новый файл будет удалён с диска."
+  },
+  "empty.error.dubiousText": {
+    "message": "Git не доверяет папке, потому что она принадлежит другому пользователю Windows. Это лечится одной настройкой."
+  },
+  "empty.error.text": {
+    "message": "Не удалось прочитать репозиторий. Проверьте папку проекта и попробуйте ещё раз."
+  },
+  "empty.error.title": {
+    "message": "Git вернул ошибку"
+  },
+  "empty.error.unknown": {
+    "message": "Неизвестная ошибка Git"
+  },
+  "empty.gitMissing.retry": {
+    "message": "Проверить снова"
+  },
+  "empty.gitMissing.text": {
+    "message": "NeX Hub не смог запустить git. Установите Git для Windows и убедитесь, что он доступен в PATH."
+  },
+  "empty.gitMissing.title": {
+    "message": "Git не найден"
+  },
+  "empty.invalidFolder.text": {
+    "message": "Похоже, папку переместили или удалили. Выберите существующую папку проекта."
+  },
+  "empty.invalidFolder.title": {
+    "message": "Папка проекта не найдена"
+  },
+  "empty.noFolder.text": {
+    "message": "Выберите папку проекта — NeX Hub найдёт в ней git-репозиторий и покажет изменения, историю, ветки и теги."
+  },
+  "empty.noFolder.title": {
+    "message": "Папка проекта не выбрана"
+  },
+  "empty.notRepo.text": {
+    "message": "Можно инициализировать репозиторий или выбрать другую папку. Существующие файлы не изменятся."
+  },
+  "empty.notRepo.title": {
+    "message": "В папке нет git-репозитория"
+  },
+  "error.commitFailed": {
+    "message": "Не удалось создать коммит"
+  },
+  "error.commitLoadFailed": {
+    "message": "Не удалось загрузить коммит"
+  },
+  "error.continueFailed": {
+    "message": "Не удалось завершить операцию"
+  },
+  "error.diffFailed": {
+    "message": "Не удалось получить diff"
+  },
+  "error.fetchFailed": {
+    "message": "Не удалось выполнить fetch"
+  },
+  "error.folderSaveFailed": {
+    "message": "Не удалось сохранить папку"
+  },
+  "error.loadHistory": {
+    "message": "Не удалось загрузить историю"
+  },
+  "error.openFileFailed": {
+    "message": "Не удалось открыть файл"
+  },
+  "error.openFolderFailed": {
+    "message": "Не удалось открыть папку"
+  },
+  "error.openLinkFailed": {
+    "message": "Не удалось открыть ссылку"
+  },
+  "error.pickFolderFailed": {
+    "message": "Не удалось открыть диалог выбора папки"
+  },
+  "error.repoRead": {
+    "message": "Не удалось прочитать репозиторий"
+  },
+  "error.revertFailed": {
+    "message": "Не удалось отменить коммит"
+  },
+  "error.search": {
+    "message": "Не удалось выполнить поиск"
+  },
+  "error.stage": {
+    "message": "Не удалось изменить индекс"
+  },
+  "error.switchFailed": {
+    "message": "Не удалось переключить ветку"
+  },
+  "error.undoFailed": {
+    "message": "Не удалось отменить коммит"
+  },
+  "error.versionCreateFailed": {
+    "message": "Не удалось создать версию"
+  },
+  "file.contextHint": {
+    "message": "ПКМ — открыть в редакторе"
+  },
+  "file.deleted": {
+    "message": "Файл удалён"
+  },
+  "file.deletedInCommit": {
+    "message": "Файл удалён в коммите"
+  },
+  "file.new": {
+    "message": "новый"
+  },
+  "file.stageTitle": {
+    "message": "Подготовить файл"
+  },
+  "file.unstageTitle": {
+    "message": "Снять с подготовки"
+  },
+  "files.count": {
+    "message": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}",
+    "description": "Количество файлов в счётчиках Git. {count} — целое число."
+  },
+  "folder.change": {
+    "message": "Сменить"
+  },
+  "folder.projectAria": {
+    "message": "Папка проекта"
+  },
+  "group.shown": {
+    "message": "Показано {shown} из {total}",
+    "description": "Подпись у списка файлов, показанных после нажатия «Показать ещё». {shown} — показано, {total} — всего."
+  },
+  "group.staged": {
+    "message": "Подготовлено"
+  },
+  "group.untracked": {
+    "message": "Новые файлы"
+  },
+  "history.empty": {
+    "message": "Коммитов пока нет"
+  },
+  "history.emptyHint": {
+    "message": "Первый коммит появится после подготовки файлов"
+  },
+  "history.loadMore": {
+    "message": "Показать более старые коммиты"
+  },
+  "history.loading": {
+    "message": "Загрузка истории…"
+  },
+  "history.noMessage": {
+    "message": "(без сообщения)"
+  },
+  "history.noResults": {
+    "message": "Ничего не найдено"
+  },
+  "history.noResultsHint": {
+    "message": "Поиск идёт по сообщению, автору и хешу последних 300 коммитов"
+  },
+  "history.searchLimit": {
+    "message": "Показаны первые {limit} совпадений — уточните запрос",
+    "description": "Предупреждение в результатах поиска по истории. {limit} — максимальное число совпадений."
+  },
+  "history.searchPlaceholder": {
+    "message": "Сообщение, автор или хеш"
+  },
+  "history.searching": {
+    "message": "Ищу коммиты…"
+  },
+  "init.body": {
+    "message": "В папке проекта появится скрытая папка .git. Существующие файлы не изменятся."
+  },
+  "init.bodyNote": {
+    "message": "NeX Hub не будет делать первый коммит автоматически."
+  },
+  "init.confirm": {
+    "message": "Инициализировать"
+  },
+  "init.title": {
+    "message": "Инициализировать репозиторий?"
+  },
+  "irreversible": {
+    "message": "Это действие нельзя отменить."
+  },
+  "loading.repo": {
+    "message": "Читаю репозиторий…"
+  },
+  "more.localHint": {
+    "message": "локально · R"
+  },
+  "more.openFolder": {
+    "message": "Открыть папку"
+  },
+  "more.refresh": {
+    "message": "Обновить статус"
+  },
+  "more.refreshTooltip": {
+    "message": "Перечитать локальное состояние репозитория"
+  },
+  "more.repositoryOn": {
+    "message": "Репозиторий на {host}"
+  },
+  "more.serverFallback": {
+    "message": "сервере"
+  },
+  "more.tooltip": {
+    "message": "Ещё"
+  },
+  "note.branchLine": {
+    "message": "Ветка: {branch}"
+  },
+  "note.commitFallbackTitle": {
+    "message": "Коммит {hash}"
+  },
+  "note.commitRef": {
+    "message": "Коммит `{hash}`"
+  },
+  "note.createButton": {
+    "message": "Создать заметку"
+  },
+  "note.intro": {
+    "message": "Создадим заметку с сообщением коммита и ссылкой на него. Текст можно отредактировать после создания."
+  },
+  "note.textLabel": {
+    "message": "Текст"
+  },
+  "note.title": {
+    "message": "Заметка из коммита"
+  },
+  "note.titleLabel": {
+    "message": "Заголовок"
+  },
+  "operation.finishHint": {
+    "message": "Конфликтов больше нет. Завершите операцию или прервите её."
+  },
+  "operation.notFinished": {
+    "message": "{operation} не завершён"
+  },
+  "operation.unknown": {
+    "message": "Операция"
+  },
+  "pull.body": {
+    "message": "Будет выполнен git pull --ff-only: NeX Hub получит {count, plural, one {# коммит} few {# коммита} many {# коммитов} other {# коммита}} и не создаст merge-коммит."
+  },
+  "pull.cleanText": {
+    "message": "Локальные файлы не изменятся, если не возникнет конфликтов."
+  },
+  "pull.dirtyText": {
+    "message": "Если они пересекаются с входящими, pull остановится — лучше сначала закоммитить их."
+  },
+  "pull.dirtyTitle": {
+    "message": "Есть локальные изменения."
+  },
+  "pull.title": {
+    "message": "Получить изменения?"
+  },
+  "push.bodyNoUpstream": {
+    "message": "У ветки ещё нет upstream. NeX Hub выполнит git push -u и свяжет её с удалённой веткой."
+  },
+  "push.bodyUpstream": {
+    "message": "Будет выполнен git push: {count, plural, one {# коммит} few {# коммита} many {# коммитов} other {# коммита}} уйдут в удалённый репозиторий."
+  },
+  "push.bodyUpstreamNote": {
+    "message": "Push не меняет локальные файлы. Если на сервере появились новые коммиты, Git попросит сначала сделать pull."
+  },
+  "push.confirmCount": {
+    "message": "Push {count}",
+    "description": "Подпись кнопки подтверждения push. {count} — число коммитов для отправки."
+  },
+  "push.confirmNoUpstream": {
+    "message": "Push и назначить upstream"
+  },
+  "push.title": {
+    "message": "Отправить коммиты?"
+  },
+  "remote.local": {
+    "message": "локальный репозиторий"
+  },
+  "remote.notConfigured": {
+    "message": "Удалённый репозиторий не настроен"
+  },
+  "revert.body": {
+    "message": "Будет создан новый коммит, который отменяет изменения {hash}. История не переписывается."
+  },
+  "revert.conflictNote": {
+    "message": "Если изменения пересекаются с текущими, Git остановится и покажет конфликты."
+  },
+  "revert.mergeText": {
+    "message": "Git не сможет отменить его без выбора родителя и вернёт ошибку."
+  },
+  "revert.mergeTitle": {
+    "message": "Это merge-коммит."
+  },
+  "revert.title": {
+    "message": "Откатить коммит?"
+  },
+  "selectAll.discard": {
+    "message": "Отменить все"
+  },
+  "selectAll.discardTooltip": {
+    "message": "Отменить все изменения в рабочей папке"
+  },
+  "selectAll.label": {
+    "message": "Все файлы"
+  },
+  "selectAll.stage": {
+    "message": "Подготовить все файлы · Ctrl+A"
+  },
+  "selectAll.unstage": {
+    "message": "Снять всё с подготовки"
+  },
+  "switch.body": {
+    "message": "В рабочей папке {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}. Git может отказаться переключаться, пока они не закоммичены."
+  },
+  "switch.bodyStash": {
+    "message": "NeX Hub спрячет изменения через git stash и вернёт их после переключения."
+  },
+  "switch.confirm": {
+    "message": "Спрятать и переключиться"
+  },
+  "switch.title": {
+    "message": "Переключить ветку?"
+  },
+  "sync.fetchTooltip": {
+    "message": "Получить изменения без слияния"
+  },
+  "sync.menuAria": {
+    "message": "Действия синхронизации"
+  },
+  "sync.noCommits": {
+    "message": "нет коммитов"
+  },
+  "sync.pushNoCommits": {
+    "message": "сначала коммит"
+  },
+  "sync.safe": {
+    "message": "безопасно"
+  },
+  "sync.setUpstream": {
+    "message": "назначить upstream"
+  },
+  "tab.changes": {
+    "message": "Изменения"
+  },
+  "tab.conflicts": {
+    "message": "Конфликты"
+  },
+  "tab.history": {
+    "message": "История"
+  },
+  "tags.createVersion": {
+    "message": "создать версию"
+  },
+  "tags.emptyHint": {
+    "message": "Создайте тег в редакторе или терминале"
+  },
+  "tags.emptyTitle": {
+    "message": "Тегов пока нет"
+  },
+  "tags.lead": {
+    "message": "Тег Git — это снимок кода. Его можно связать с версией проекта: заметки, файлы и дата релиза."
+  },
+  "tags.loadFailed": {
+    "message": "Не удалось загрузить теги"
+  },
+  "tags.notVersion": {
+    "message": "не похож на версию"
+  },
+  "tags.title": {
+    "message": "Теги и версии"
+  },
+  "tags.version": {
+    "message": "версия {version}"
+  },
+  "toast.aborted": {
+    "message": "Операция прервана"
+  },
+  "toast.branchCreated": {
+    "message": "Ветка {name} создана"
+  },
+  "toast.commitFirst": {
+    "message": "Сначала создайте коммит"
+  },
+  "toast.committed": {
+    "message": "Коммит создан"
+  },
+  "toast.copied": {
+    "message": "Скопировано"
+  },
+  "toast.discarded": {
+    "message": "Изменения отменены"
+  },
+  "toast.enterBranchName": {
+    "message": "Введите имя ветки"
+  },
+  "toast.enterCommitMessage": {
+    "message": "Введите сообщение коммита"
+  },
+  "toast.enterNoteTitle": {
+    "message": "Введите заголовок"
+  },
+  "toast.fetched": {
+    "message": "Удалённые ветки обновлены"
+  },
+  "toast.folderUpdated": {
+    "message": "Папка проекта обновлена"
+  },
+  "toast.initialized": {
+    "message": "Репозиторий инициализирован"
+  },
+  "toast.invalidVersionTag": {
+    "message": "Тег не похож на версию вида 1.2.3"
+  },
+  "toast.noteCreated": {
+    "message": "Заметка создана"
+  },
+  "toast.nothingToDiscard": {
+    "message": "Нечего отменять"
+  },
+  "toast.nothingToPush": {
+    "message": "Нечего отправлять"
+  },
+  "toast.opened": {
+    "message": "Открыто"
+  },
+  "toast.operationFinished": {
+    "message": "Операция завершена"
+  },
+  "toast.pulled": {
+    "message": "Изменения получены"
+  },
+  "toast.pushed": {
+    "message": "Коммиты отправлены"
+  },
+  "toast.resolveConflictsFirst": {
+    "message": "Сначала разрешите конфликты"
+  },
+  "toast.reverted": {
+    "message": "Коммит отменён"
+  },
+  "toast.stageFirst": {
+    "message": "Сначала подготовьте файлы"
+  },
+  "toast.statusRefreshed": {
+    "message": "Статус обновлён"
+  },
+  "toast.switchedTo": {
+    "message": "Переключено на {branch}"
+  },
+  "toast.trusted": {
+    "message": "Папка добавлена в safe.directory"
+  },
+  "toast.undone": {
+    "message": "Коммит убран, изменения возвращены"
+  },
+  "toast.upToDate": {
+    "message": "Уже на последнем коммите"
+  },
+  "toast.versionCreated": {
+    "message": "Версия {version} создана"
+  },
+  "toast.versionExists": {
+    "message": "Версия {version} уже существует"
+  },
+  "toolbar.sync": {
+    "message": "Синхронизировать"
+  },
+  "trust.body": {
+    "message": "Она разрешает Git читать репозиторий от другого пользователя Windows. Другие папки это не затрагивает."
+  },
+  "trust.commandLead": {
+    "message": "Будет выполнена команда:"
+  },
+  "trust.confirm": {
+    "message": "Доверять"
+  },
+  "trust.title": {
+    "message": "Доверять этой папке?"
+  },
+  "undo.body": {
+    "message": "Коммит {hash} будет убран из ветки, а его изменения вернутся в список изменений. Их можно будет снова подготовить и закоммитить."
+  },
+  "undo.pushedNote": {
+    "message": "Если коммит уже отправлен в удалённый репозиторий, локальная ветка разойдётся с ним."
+  },
+  "undo.title": {
+    "message": "Отменить последний коммит?"
+  },
+  "version.fromTag": {
+    "message": "Из тега {tag}"
+  }
+}

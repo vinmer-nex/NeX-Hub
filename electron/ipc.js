@@ -7,6 +7,8 @@ const session = require('./session');
 const updater = require('./updater');
 const { dispatch } = require('./router');
 const mounts = require('./mounts');
+const backend = require('./lib/backend-i18n');
+const i18n = require('./i18n');
 
 // Renderer передаёт только эти подкаталоги uploads. Всё остальное — отказ,
 // иначе значение вида `..\..\AppData` уводит запись за пределы uploadsDir.
@@ -22,10 +24,8 @@ function isInsideDir(root, target) {
   return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-function invalidUpload(message) {
-  const err = new Error(message || 'Недопустимый путь загрузки');
-  err.code = 'INVALID_UPLOAD';
-  return err;
+function invalidUpload(code) {
+  return backend.backendError(code || 'INVALID_UPLOAD');
 }
 
 async function saveIncomingFiles(upload, paths) {
@@ -33,7 +33,7 @@ async function saveIncomingFiles(upload, paths) {
 
   const field = String(upload.field);
   if (!ALLOWED_UPLOAD_FIELDS.has(field)) {
-    throw invalidUpload('Недопустимое поле загрузки');
+    throw invalidUpload('INVALID_UPLOAD_FIELD');
   }
 
   const dir = path.join(paths.uploadsDir, field);
@@ -97,7 +97,7 @@ function registerIpc(paths) {
 
     // Загрузки всегда требуют авторизации — не пишем файлы на диск заранее.
     if (upload && !user) {
-      return { status: 401, body: { error: 'Требуется авторизация' } };
+      return { status: 401, body: backend.errorResponse('AUTH_REQUIRED') };
     }
 
     let files = [];
@@ -105,7 +105,13 @@ function registerIpc(paths) {
       files = upload ? await saveIncomingFiles(upload, paths) : [];
     } catch (err) {
       console.error('saveIncomingFiles error:', err);
-      return { status: 400, body: { error: err.message || 'Ошибка загрузки файлов' } };
+      const uploadErr = err instanceof backend.BackendError
+        ? err
+        : backend.backendError('UPLOAD_FAILED');
+      return {
+        status: backend.getStatusCode(uploadErr),
+        body: backend.toErrorBody(uploadErr)
+      };
     }
 
     try {
@@ -123,7 +129,11 @@ function registerIpc(paths) {
       return result;
     } catch (err) {
       await removeSavedFiles(files);
-      throw err;
+      if (!(err instanceof backend.BackendError)) console.error('nexhub:request error:', err);
+      return {
+        status: backend.getStatusCode(err),
+        body: backend.toErrorBody(err)
+      };
     }
   });
 
@@ -133,7 +143,7 @@ function registerIpc(paths) {
     const idx = str.indexOf(marker);
     const relPart = idx === -1 ? str : str.slice(idx + marker.length);
     const safeRel = relPart.replace(/^[\\/]+/, '');
-    if (!safeRel || safeRel.includes('..')) return 'Недопустимый путь';
+    if (!safeRel || safeRel.includes('..')) return backend.translateError('INVALID_UPLOAD');
     const dest = path.join(paths.uploadsDir, safeRel);
     try {
       return await shell.openPath(dest);
@@ -150,7 +160,7 @@ function registerIpc(paths) {
   ipcMain.handle('nexhub:pickFolder', async (e, defaultPath) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const options = {
-      title: 'Выберите папку проекта',
+      title: i18n.t('native:dialog.pickFolder.title'),
       properties: ['openDirectory', 'createDirectory']
     };
     const start = typeof defaultPath === 'string' ? defaultPath.trim() : '';

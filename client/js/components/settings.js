@@ -1,7 +1,7 @@
 import store from '../store.js';
 import auth from '../auth.js';
 import api from '../api.js';
-import { svgIcon, escapeHTML, showToast, formatDate, formatRelativeTime, userAvatar } from '../utils/dom.js';
+import { svgIcon, escapeHTML, showToast, formatDate, formatRelativeTime, formatFileSize, userAvatar } from '../utils/dom.js';
 import {
   ACCENTS, CORNERS, DENSITIES, SCALES, FONTS, PROJECT_TABS,
   setThemeMode, setAccent, setCustomAccent, setCorners, setDensity, setScale, setFont,
@@ -22,24 +22,38 @@ import {
   comboFromEvent, formatComboTokens, validateCombo, findConflict,
   setHotkeysRecording
 } from '../hotkeys.js';
+import { t, format, getLanguageState, setLanguageMode } from '../i18n/runtime.mjs';
+import { hasUnsavedChanges, registerUnsavedGuard } from '../i18n/unsaved.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 const SECTIONS = [
-  { id: 'profile', label: 'Профиль', icon: 'user', desc: 'Личные данные и аватар' },
-  { id: 'account', label: 'Аккаунт', icon: 'shield', desc: 'Аккаунты и пароль' },
-  { id: 'security', label: 'Безопасность', icon: 'lock', desc: 'PIN, автоблокировка и защита' },
-  { id: 'desktop', label: 'Трей и захват', icon: 'tray', desc: 'Значок в трее и быстрые заметки' },
-  { id: 'notifications', label: 'Уведомления', icon: 'bell', desc: 'События приложения и рабочего стола' },
-  { id: 'appearance', label: 'Оформление', icon: 'palette', desc: 'Тема и внешний вид' },
-  { id: 'hotkeys', label: 'Горячие клавиши', icon: 'keyboard', desc: 'Сочетания клавиш для быстрых действий' },
-  { id: 'browser', label: 'Браузер', icon: 'globe', desc: 'Ссылки и NeX Browser' },
-  { id: 'integrations', label: 'MCP и API', icon: 'code', desc: 'Локальный API и интеграция с ИИ' },
-  { id: 'scripts', label: 'Скрипты', icon: 'terminal', desc: 'Оболочка и запуск команд' },
-  { id: 'data', label: 'Данные', icon: 'database', desc: 'Экспорт, импорт и хранилище' },
-  { id: 'about', label: 'О нас', icon: 'info', desc: 'Версия, ссылки и обновления' }
+  { id: 'profile', labelKey: 'settings:sections.profile.label', descKey: 'settings:sections.profile.desc', icon: 'user' },
+  { id: 'account', labelKey: 'settings:sections.account.label', descKey: 'settings:sections.account.desc', icon: 'shield' },
+  { id: 'security', labelKey: 'settings:sections.security.label', descKey: 'settings:sections.security.desc', icon: 'lock' },
+  { id: 'desktop', labelKey: 'settings:sections.desktop.label', descKey: 'settings:sections.desktop.desc', icon: 'tray' },
+  { id: 'notifications', labelKey: 'settings:sections.notifications.label', descKey: 'settings:sections.notifications.desc', icon: 'bell' },
+  { id: 'appearance', labelKey: 'settings:sections.appearance.label', descKey: 'settings:sections.appearance.desc', icon: 'palette' },
+  // Подписи раздела языка системные и берутся из `system`, чтобы не заводить
+  // дубликат переключателя языка из этапа 2.
+  { id: 'language', labelKey: 'system:language.title', descKey: 'system:language.description', icon: 'globe' },
+  { id: 'hotkeys', labelKey: 'settings:sections.hotkeys.label', descKey: 'settings:sections.hotkeys.desc', icon: 'keyboard' },
+  { id: 'browser', labelKey: 'settings:sections.browser.label', descKey: 'settings:sections.browser.desc', icon: 'globe' },
+  { id: 'integrations', labelKey: 'settings:sections.integrations.label', descKey: 'settings:sections.integrations.desc', icon: 'code' },
+  { id: 'scripts', labelKey: 'settings:sections.scripts.label', descKey: 'settings:sections.scripts.desc', icon: 'terminal' },
+  { id: 'data', labelKey: 'settings:sections.data.label', descKey: 'settings:sections.data.desc', icon: 'database' },
+  { id: 'about', labelKey: 'settings:sections.about.label', descKey: 'settings:sections.about.desc', icon: 'info' }
 ];
 
 function escapeAttr(value) {
   return escapeHTML(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function sectionLabel(section) {
+  return t(section.labelKey);
+}
+
+function sectionDesc(section) {
+  return t(section.descKey);
 }
 
 export function renderSettings() {
@@ -49,15 +63,15 @@ export function renderSettings() {
   let html = '';
   html += '<div class="settings-page">';
   html += '<div class="settings-head">';
-  html += '<h2 class="page-title">Настройки</h2>';
-  html += '<p class="settings-sub">Управление аккаунтом и приложением</p>';
+  html += '<h2 class="page-title">' + escapeHTML(t('settings:page.title')) + '</h2>';
+  html += '<p class="settings-sub">' + escapeHTML(t('settings:page.subtitle')) + '</p>';
   html += '</div>';
   html += '<div class="settings-layout">';
   html += '<nav class="settings-nav">';
   for (let i = 0; i < SECTIONS.length; i++) {
     const s = SECTIONS[i];
     html += '<button class="settings-nav-item ' + (s.id === active ? 'active' : '') + '" data-tab="' + s.id + '">';
-    html += svgIcon(s.icon) + '<span>' + s.label + '</span>';
+    html += svgIcon(s.icon) + '<span>' + escapeHTML(sectionLabel(s)) + '</span>';
     html += '</button>';
   }
   html += '</nav>';
@@ -78,6 +92,7 @@ function renderSection(id) {
   else if (id === 'desktop') body = renderDesktopSettings();
   else if (id === 'notifications') body = renderNotificationSettings();
   else if (id === 'appearance') body = renderAppearance();
+  else if (id === 'language') body = renderLanguage();
   else if (id === 'hotkeys') body = renderHotkeys();
   else if (id === 'browser') body = renderBrowser();
   else if (id === 'integrations') body = renderIntegrations();
@@ -91,8 +106,8 @@ function renderSection(id) {
   html += '<div class="settings-section-head">';
   html += '<span class="settings-section-icon">' + svgIcon(section.icon) + '</span>';
   html += '<div>';
-  html += '<h3 class="settings-section-title">' + escapeHTML(section.label) + '</h3>';
-  html += '<p class="settings-section-desc">' + escapeHTML(section.desc) + '</p>';
+  html += '<h3 class="settings-section-title">' + escapeHTML(sectionLabel(section)) + '</h3>';
+  html += '<p class="settings-section-desc">' + escapeHTML(sectionDesc(section)) + '</p>';
   html += '</div>';
   html += '</div>';
   html += body;
@@ -116,54 +131,54 @@ function switchRow(id, label, desc, checked) {
 
 function renderProfile() {
   const user = auth.user || {};
-  const name = user.username || 'Пользователь';
+  const name = user.username || t('settings:profile.userFallback');
 
   const meta = [];
-  if (user.id != null) meta.push('ID: ' + String(user.id));
-  if (user.created_at) meta.push('Создан: ' + (formatDate(user.created_at) || String(user.created_at)));
+  if (user.id != null) meta.push(t('settings:profile.id', { id: String(user.id) }));
+  if (user.created_at) meta.push(t('settings:profile.created', { date: formatDate(user.created_at) || String(user.created_at) }));
 
   let html = '';
   html += '<div class="settings-block">';
   html += '<div class="avatar-editor">';
-  html += '<button type="button" class="avatar-pick" id="avatarPick" title="Изменить аватар">';
+  html += '<button type="button" class="avatar-pick" id="avatarPick" title="' + escapeAttr(t('settings:profile.avatarChangeTitle')) + '">';
   html += userAvatar(user, { style: 'width:72px;height:72px;font-size:28px' });
   html += '<span class="avatar-pick-overlay">' + svgIcon('camera', 'lg') + '</span>';
   html += '</button>';
   html += '<input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="display:none">';
   html += '<div class="avatar-editor-info">';
   html += '<div style="font-size:18px;font-weight:720;letter-spacing:-.02em">' + escapeHTML(name) + '</div>';
-  html += '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px">' + escapeHTML(meta.length ? meta.join(' · ') : 'Локальный аккаунт') + '</div>';
+  html += '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px">' + escapeHTML(meta.length ? meta.join(' · ') : t('settings:profile.localAccount')) + '</div>';
   html += '<div class="avatar-actions">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnUploadAvatar" type="button">' + svgIcon('upload', 'sm') + ' Загрузить фото</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnUploadAvatar" type="button">' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('settings:profile.avatarUpload')) + '</button>';
   if (user.avatar) {
-    html += '<button class="btn btn-secondary btn-sm" id="btnRemoveAvatar" type="button">' + svgIcon('trash', 'sm') + ' Удалить</button>';
+    html += '<button class="btn btn-secondary btn-sm" id="btnRemoveAvatar" type="button">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:profile.avatarRemove')) + '</button>';
   }
   html += '</div>';
-  html += '<p class="avatar-hint">PNG, JPG или WebP. Нажмите на аватар, чтобы заменить фото.</p>';
+  html += '<p class="avatar-hint">' + escapeHTML(t('settings:profile.avatarHint')) + '</p>';
   html += '</div>';
   html += '</div>';
   html += '<div style="margin-top:18px">';
-  html += '<button class="btn btn-secondary" id="btnSwitchAccount">' + svgIcon('log-out', 'sm') + ' Сменить аккаунт</button>';
+  html += '<button class="btn btn-secondary" id="btnSwitchAccount">' + svgIcon('log-out', 'sm') + ' ' + escapeHTML(t('settings:profile.switchAccount')) + '</button>';
   html += '</div>';
   html += '</div>';
 
   // Вход
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += switchRow('profileRemember', 'Запомнить меня', 'Не выходить из аккаунта при перезапуске приложения.', !!store.remember);
+  html += switchRow('profileRemember', escapeHTML(t('settings:profile.rememberMe')), escapeHTML(t('settings:profile.rememberMeDesc')), !!store.remember);
   html += '</div>';
 
   // Статистика
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Статистика аккаунта</div>';
-  html += '<p class="settings-block-hint">Данные, сохранённые в этом аккаунте.</p>';
-  html += '<div class="stats-grid" id="profileStats"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:profile.statsTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:profile.statsHint')) + '</p>';
+  html += '<div class="stats-grid" id="profileStats"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
   html += '</div>';
 
   // Опасная зона
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label" style="color:var(--red)">Опасная зона</div>';
-  html += '<p class="settings-block-hint">Безвозвратное удаление всех проектов, заметок и файлов аккаунта. Сам аккаунт сохранится.</p>';
-  html += '<button class="btn btn-danger btn-sm" id="btnResetData">' + svgIcon('trash', 'sm') + ' Сбросить данные аккаунта</button>';
+  html += '<div class="settings-block-label" style="color:var(--red)">' + escapeHTML(t('settings:profile.dangerTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:profile.dangerHint')) + '</p>';
+  html += '<button class="btn btn-danger btn-sm" id="btnResetData">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:profile.resetData')) + '</button>';
   html += '</div>';
 
   return html;
@@ -176,17 +191,17 @@ function loadImageElement(url) {
   return new Promise(function(resolve, reject) {
     const img = new Image();
     img.onload = function() { resolve(img); };
-    img.onerror = function() { reject(new Error('Не удалось открыть изображение')); };
+    img.onerror = function() { reject(new Error(t('settings:avatar.error.open'))); };
     img.src = url;
   });
 }
 
 async function prepareAvatarFile(file) {
   if (!file || !file.type || file.type.indexOf('image/') !== 0) {
-    throw new Error('Выберите файл изображения');
+    throw new Error(t('settings:avatar.error.notImage'));
   }
   if (file.size > 20 * 1024 * 1024) {
-    throw new Error('Файл слишком большой (максимум 20 МБ)');
+    throw new Error(t('settings:avatar.error.tooLarge'));
   }
 
   const url = URL.createObjectURL(file);
@@ -194,7 +209,7 @@ async function prepareAvatarFile(file) {
     const img = await loadImageElement(url);
     const width = img.naturalWidth || img.width;
     const height = img.naturalHeight || img.height;
-    if (!width || !height) throw new Error('Не удалось прочитать изображение');
+    if (!width || !height) throw new Error(t('settings:avatar.error.read'));
 
     const scale = Math.min(1, AVATAR_MAX_SIDE / Math.max(width, height));
     const w = Math.max(1, Math.round(width * scale));
@@ -204,13 +219,13 @@ async function prepareAvatarFile(file) {
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Не удалось обработать изображение');
+    if (!ctx) throw new Error(t('settings:avatar.error.process'));
 
     ctx.drawImage(img, 0, 0, w, h);
     const blob = await new Promise(function(resolve) {
       canvas.toBlob(resolve, 'image/webp', 0.9);
     });
-    if (!blob) throw new Error('Не удалось обработать изображение');
+    if (!blob) throw new Error(t('settings:avatar.error.process'));
 
     return new File([blob], 'avatar.webp', { type: 'image/webp' });
   } finally {
@@ -225,9 +240,9 @@ async function applyAvatar(file) {
     const prepared = await prepareAvatarFile(file);
     await auth.updateAvatar(prepared);
     await rerenderProfile();
-    showToast('Аватар обновлён');
+    showToast(t('settings:avatar.updated'));
   } catch (err) {
-    showToast(err.message || 'Не удалось обновить аватар', true);
+    showToast(getErrorMessage(err, t, t('settings:avatar.updateFailed')), true);
   } finally {
     avatarBusy = false;
   }
@@ -239,9 +254,9 @@ async function removeAvatar() {
   try {
     await auth.removeAvatar();
     await rerenderProfile();
-    showToast('Аватар удалён');
+    showToast(t('settings:avatar.removed'));
   } catch (err) {
-    showToast(err.message || 'Не удалось удалить аватар', true);
+    showToast(getErrorMessage(err, t, t('settings:avatar.removeFailed')), true);
   } finally {
     avatarBusy = false;
   }
@@ -283,10 +298,10 @@ function bindProfileEvents() {
   if (remember) remember.addEventListener('change', function() {
     auth.setRemember(remember.checked).then(function(val) {
       store.remember = !!val;
-      showToast(val ? 'Вход будет запомнен' : 'Запоминание входа выключено');
+      showToast(val ? t('settings:profile.rememberOn') : t('settings:profile.rememberOff'));
     }).catch(function() {
       remember.checked = !remember.checked;
-      showToast('Не удалось сохранить', true);
+      showToast(t('settings:error.saveFailed'), true);
     });
   });
 
@@ -302,60 +317,52 @@ function loadStats() {
   auth.getStats().then(function(s) {
     box.innerHTML = statsCards(s);
   }).catch(function() {
-    box.innerHTML = '<span class="settings-block-hint">Не удалось загрузить статистику</span>';
+    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:profile.statsLoadFailed')) + '</span>';
   });
 }
 
 function statsCards(s) {
   if (!s) return '';
   const items = [
-    ['Проектов', s.projects],
-    ['В корзине', s.trash],
-    ['Заметок', s.notes],
-    ['Версий', s.versions],
-    ['Задач', s.checklist],
-    ['Вех', s.milestones],
-    ['Комментариев', s.comments],
-    ['Фото', s.photos],
-    ['Файлов', s.files]
+    [t('settings:profile.stats.projects'), s.projects],
+    [t('settings:profile.stats.trash'), s.trash],
+    [t('settings:profile.stats.notes'), s.notes],
+    [t('settings:profile.stats.versions'), s.versions],
+    [t('settings:profile.stats.checklist'), s.checklist],
+    [t('settings:profile.stats.milestones'), s.milestones],
+    [t('settings:profile.stats.comments'), s.comments],
+    [t('settings:profile.stats.photos'), s.photos],
+    [t('settings:profile.stats.files'), s.files]
   ];
   let html = '';
   items.forEach(function(it) {
-    html += '<div class="stat-card"><span class="stat-value">' + (it[1] || 0) + '</span><span class="stat-label">' + it[0] + '</span></div>';
+    html += '<div class="stat-card"><span class="stat-value">' + escapeHTML(format.formatNumber(it[1] || 0)) + '</span><span class="stat-label">' + escapeHTML(it[0]) + '</span></div>';
   });
-  html += '<div class="stat-card"><span class="stat-value">' + formatBytes(s.storageBytes || 0) + '</span><span class="stat-label">Занято</span></div>';
+  html += '<div class="stat-card"><span class="stat-value">' + escapeHTML(formatFileSize(s.storageBytes || 0)) + '</span><span class="stat-label">' + escapeHTML(t('settings:profile.stats.storage')) + '</span></div>';
   return html;
-}
-
-function formatBytes(bytes) {
-  const n = Number(bytes) || 0;
-  if (n < 1024) return n + ' Б';
-  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' КБ';
-  if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + ' МБ';
-  return (n / (1024 * 1024 * 1024)).toFixed(2) + ' ГБ';
 }
 
 function openResetDataModal() {
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Все проекты, заметки, версии и файлы будут удалены безвозвратно. Аккаунт сохранится.</p>' +
-    '<div class="form-group"><span class="form-label">Пароль аккаунта</span>' +
-    '<input class="form-input" type="password" id="resetDataPw" placeholder="Введите пароль"></div>';
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:reset.body')) + '</p>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:reset.accountPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="resetDataPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>';
 
-  openModal('Сбросить данные аккаунта', body, async function(el) {
+  openModal(t('settings:reset.title'), body, async function(el) {
     const pw = el.querySelector('#resetDataPw').value;
-    if (!pw) { showToast('Введите пароль', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
     try {
       await auth.resetData(pw);
       const app = await import('../app.js');
       await app.loadProjects();
       await app.render();
-      showToast('Данные аккаунта сброшены');
+      showToast(t('settings:reset.done'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось сбросить данные', true);
+      showToast(getErrorMessage(err, t, t('settings:reset.failed')), true);
       return false;
     }
-  }, { footer: modalFooter('Сбросить', 'btn-danger') });
+  }, { footer: modalFooter(t('settings:reset.submit'), 'btn-danger') });
 }
 
 /* ============================= Аккаунт ============================= */
@@ -366,20 +373,20 @@ function renderAccount() {
   accountsCache = [];
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Локальные аккаунты</div>';
-  html += '<p class="settings-block-hint">Аккаунты, сохранённые на этом компьютере. Текущий аккаунт выделен.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:account.localTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:account.localHint')) + '</p>';
   html += '<div id="accountsList" style="display:flex;flex-direction:column;gap:10px">';
-  html += '<div class="settings-block-hint" id="accountsLoading">Загрузка аккаунтов…</div>';
+  html += '<div class="settings-block-hint" id="accountsLoading">' + escapeHTML(t('settings:account.loading')) + '</div>';
   html += '</div>';
   html += '<div style="margin-top:16px">';
-  html += '<button class="btn btn-primary btn-sm" id="btnAddAccount">' + svgIcon('plus', 'sm') + ' Добавить аккаунт</button>';
+  html += '<button class="btn btn-primary btn-sm" id="btnAddAccount">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('settings:account.add')) + '</button>';
   html += '</div>';
   html += '</div>';
   return html;
 }
 
 function renderAccountRow(acc) {
-  const name = acc.username || 'Аккаунт';
+  const name = acc.username || t('settings:account.fallbackName');
   const isCurrent = !!(auth.user && Number(acc.id) === Number(auth.user.id));
 
   let html = '';
@@ -388,18 +395,18 @@ function renderAccountRow(acc) {
   html += '<div style="flex:1;min-width:0">';
   html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
   html += '<span style="font-size:13.5px;font-weight:650">' + escapeHTML(name) + '</span>';
-  if (isCurrent) html += '<span class="badge badge-accent">Текущий</span>';
+  if (isCurrent) html += '<span class="badge badge-accent">' + escapeHTML(t('settings:account.currentBadge')) + '</span>';
   html += '</div>';
-  html += '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px">' + escapeHTML(acc.created_at ? ('Создан: ' + (formatDate(acc.created_at) || String(acc.created_at))) : 'Локальный аккаунт') + '</div>';
+  html += '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px">' + escapeHTML(acc.created_at ? t('settings:profile.created', { date: formatDate(acc.created_at) || String(acc.created_at) }) : t('settings:profile.localAccount')) + '</div>';
   html += '</div>';
   html += '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">';
-  html += '<button class="btn btn-secondary btn-xs" data-action="edit">' + svgIcon('edit', 'sm') + ' Изменить</button>';
+  html += '<button class="btn btn-secondary btn-xs" data-action="edit">' + svgIcon('edit', 'sm') + ' ' + escapeHTML(t('settings:account.edit')) + '</button>';
   if (isCurrent) {
-    html += '<button class="btn btn-secondary btn-xs" data-action="recovery">Новый код</button>';
+    html += '<button class="btn btn-secondary btn-xs" data-action="recovery">' + escapeHTML(t('settings:account.newCode')) + '</button>';
   } else {
-    html += '<button class="btn btn-primary btn-xs" data-action="switch">Войти</button>';
+    html += '<button class="btn btn-primary btn-xs" data-action="switch">' + escapeHTML(t('settings:account.switch')) + '</button>';
   }
-  html += '<button class="btn btn-danger btn-xs" data-action="delete">Удалить</button>';
+  html += '<button class="btn btn-danger btn-xs" data-action="delete">' + escapeHTML(t('settings:account.delete')) + '</button>';
   html += '</div>';
   html += '</div>';
   return html;
@@ -413,14 +420,15 @@ async function loadAccounts() {
   try {
     accounts = await auth.listAccounts();
   } catch (err) {
-    container.innerHTML = '<div class="settings-block-hint">Не удалось загрузить аккаунты: ' + escapeHTML(err.message || 'ошибка') + '</div>';
+    container.innerHTML = '<div class="settings-block-hint">' +
+      escapeHTML(t('settings:account.loadFailed', { error: getErrorMessage(err, t, t('settings:error.unknown')) })) + '</div>';
     return;
   }
 
   accountsCache = accounts || [];
 
   if (!accountsCache.length) {
-    container.innerHTML = '<div class="settings-block-hint">Аккаунты не найдены.</div>';
+    container.innerHTML = '<div class="settings-block-hint">' + escapeHTML(t('settings:account.notFound')) + '</div>';
     return;
   }
 
@@ -452,33 +460,33 @@ function bindAccountEvents() {
 }
 
 function modalFooter(saveLabel, saveClass) {
-  return '<button class="btn btn-secondary modal-close-x" type="button">Отмена</button>' +
-    '<button class="btn ' + (saveClass || 'btn-primary') + '" id="modalSaveBtn" type="button">' + saveLabel + '</button>';
+  return '<button class="btn btn-secondary modal-close-x" type="button">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+    '<button class="btn ' + (saveClass || 'btn-primary') + '" id="modalSaveBtn" type="button">' + escapeHTML(saveLabel) + '</button>';
 }
 
 function openEditAccountModal(acc) {
   const isCurrent = !!(auth.user && Number(acc.id) === Number(auth.user.id));
   const body = '' +
-    '<div class="form-group"><span class="form-label">Имя аккаунта</span>' +
-    '<input class="form-input" id="accEditName" maxlength="64" placeholder="Имя аккаунта" value="' + escapeAttr(acc.username || '') + '"></div>' +
-    '<div class="form-group"><span class="form-label">Текущий пароль</span>' +
-    '<input class="form-input" type="password" id="accEditPw" placeholder="Пароль этого аккаунта"></div>' +
-    '<div class="form-group"><span class="form-label">Новый пароль</span>' +
-    '<input class="form-input" type="password" id="accEditNewPw" placeholder="Оставьте пустым, чтобы не менять"></div>' +
-    '<div class="form-group"><span class="form-label">Повторите новый пароль</span>' +
-    '<input class="form-input" type="password" id="accEditNewPw2" placeholder="Повторите пароль"></div>' +
-    '<p class="form-hint">Для сохранения изменений подтвердите текущий пароль аккаунта.</p>';
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:account.nameLabel')) + '</span>' +
+    '<input class="form-input" id="accEditName" maxlength="64" placeholder="' + escapeAttr(t('settings:account.nameLabel')) + '" value="' + escapeAttr(acc.username || '') + '"></div>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:account.currentPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="accEditPw" placeholder="' + escapeAttr(t('settings:account.currentPasswordPlaceholder')) + '"></div>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:account.newPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="accEditNewPw" placeholder="' + escapeAttr(t('settings:account.newPasswordPlaceholder')) + '"></div>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:account.repeatPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="accEditNewPw2" placeholder="' + escapeAttr(t('settings:account.repeatPasswordPlaceholder')) + '"></div>' +
+    '<p class="form-hint">' + escapeHTML(t('settings:account.confirmHint')) + '</p>';
 
-  openModal('Изменить аккаунт', body, async function(el) {
+  openModal(t('settings:account.editTitle'), body, async function(el) {
     const name = el.querySelector('#accEditName').value.trim();
     const cur = el.querySelector('#accEditPw').value;
     const np = el.querySelector('#accEditNewPw').value;
     const np2 = el.querySelector('#accEditNewPw2').value;
 
-    if (!name) { showToast('Введите имя аккаунта', true); return false; }
-    if (!cur) { showToast('Введите текущий пароль', true); return false; }
-    if (np && np.length < 3) { showToast('Пароль минимум 3 символа', true); return false; }
-    if (np !== np2) { showToast('Пароли не совпадают', true); return false; }
+    if (!name) { showToast(t('settings:account.nameRequired'), true); return false; }
+    if (!cur) { showToast(t('settings:account.currentPasswordRequired'), true); return false; }
+    if (np && np.length < 3) { showToast(t('settings:account.passwordTooShort'), true); return false; }
+    if (np !== np2) { showToast(t('settings:account.passwordsMismatch'), true); return false; }
 
     try {
       const user = await auth.updateAccount(acc.id, {
@@ -492,65 +500,67 @@ function openEditAccountModal(acc) {
       } else {
         loadAccounts();
       }
-      showToast('Аккаунт обновлён' + (user && user.username ? ': ' + user.username : ''));
+      showToast(user && user.username
+        ? t('settings:account.updatedNamed', { username: user.username })
+        : t('settings:account.updated'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось обновить аккаунт', true);
+      showToast(getErrorMessage(err, t, t('settings:account.updateFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Сохранить') });
+  }, { footer: modalFooter(t('settings:account.save')) });
 }
 
 function openRecoveryModal() {
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Старый код восстановления перестанет работать. Новый код покажется один раз.</p>' +
-    '<div class="form-group"><span class="form-label">Пароль</span>' +
-    '<input class="form-input" type="password" id="accRecPw" placeholder="Введите пароль"></div>';
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:recovery.regenerateHint')) + '</p>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:recovery.passwordLabel')) + '</span>' +
+    '<input class="form-input" type="password" id="accRecPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>';
 
-  openModal('Новый код восстановления', body, async function(el) {
+  openModal(t('settings:recovery.title'), body, async function(el) {
     const pw = el.querySelector('#accRecPw').value;
-    if (!pw) { showToast('Введите пароль', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
     try {
       const res = await auth.regenerateRecovery(pw);
       const code = res && res.recoveryCode ? res.recoveryCode : res;
-      showToast('Новый код создан');
+      showToast(t('settings:recovery.created'));
       showRecoveryCodeModal(code);
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось создать код', true);
+      showToast(getErrorMessage(err, t, t('settings:recovery.createFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Создать') });
+  }, { footer: modalFooter(t('common:actions.create')) });
 }
 
 function showRecoveryCodeModal(code) {
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Сохраните код — он показывается только один раз и понадобится, если забудете пароль.</p>' +
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:recovery.codeSavedHint')) + '</p>' +
     '<div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:20px;font-weight:600;letter-spacing:2px;text-align:center;padding:16px;background:var(--bg);border:1px dashed var(--border);border-radius:var(--radius-lg);word-break:break-all;user-select:all">' + escapeHTML(code || '') + '</div>';
 
   const footer = '' +
-    '<button class="btn btn-secondary" id="copyRecovery" type="button">Скопировать</button>' +
-    '<button class="btn btn-secondary" id="downloadRecovery" type="button">' + svgIcon('download', 'sm') + ' Скачать .txt</button>' +
-    '<button class="btn btn-primary modal-close-x" type="button">Готово</button>';
+    '<button class="btn btn-secondary" id="copyRecovery" type="button">' + escapeHTML(t('settings:recovery.copy')) + '</button>' +
+    '<button class="btn btn-secondary" id="downloadRecovery" type="button">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('settings:recovery.download')) + '</button>' +
+    '<button class="btn btn-primary modal-close-x" type="button">' + escapeHTML(t('settings:recovery.done')) + '</button>';
 
-  const overlay = openModal('Код восстановления', body, null, { footer });
+  const overlay = openModal(t('settings:recovery.codeTitle'), body, null, { footer });
   const copyBtn = overlay.querySelector('#copyRecovery');
   if (copyBtn) copyBtn.addEventListener('click', function() {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(code || '').then(function() {
-        showToast('Скопировано');
+        showToast(t('settings:recovery.copied'));
       }).catch(function() {
-        showToast('Не удалось скопировать', true);
+        showToast(t('settings:error.copyFailed'), true);
       });
     } else {
-      showToast('Не удалось скопировать', true);
+      showToast(t('settings:error.copyFailed'), true);
     }
   });
 
   const downloadBtn = overlay.querySelector('#downloadRecovery');
   if (downloadBtn) downloadBtn.addEventListener('click', function() {
     const name = (auth.user && auth.user.username) || 'nexhub';
-    const text = 'NeX Hub — код восстановления\r\nАккаунт: ' + name + '\r\n\r\n' + (code || '') + '\r\n\r\nСохраните этот файл в надёжном месте.';
+    const text = t('settings:recovery.fileContent', { name: name, code: code || '' });
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -560,29 +570,29 @@ function showRecoveryCodeModal(code) {
     a.click();
     document.body.removeChild(a);
     setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
-    showToast('Файл сохранён');
+    showToast(t('settings:recovery.fileSaved'));
   });
 }
 
 function openDeleteAccountModal(acc) {
-  const name = acc.username || 'аккаунт';
+  const name = acc.username || t('settings:account.fallbackName');
   const isCurrent = !!(auth.user && Number(acc.id) === Number(auth.user.id));
 
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Удалить аккаунт «' + escapeHTML(name) + '»? Это действие необратимо.</p>' +
-    '<div class="form-group"><span class="form-label">Пароль аккаунта</span>' +
-    '<input class="form-input" type="password" id="accDelPw" placeholder="Введите пароль"></div>';
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:account.deleteBody', { name: name })) + '</p>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:reset.accountPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="accDelPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>';
 
-  openModal('Удалить аккаунт', body, async function(el) {
+  openModal(t('settings:account.deleteTitle'), body, async function(el) {
     const pw = el.querySelector('#accDelPw').value;
-    if (!pw) { showToast('Введите пароль', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
     try {
       if (isCurrent) {
         await auth.deleteAccount(pw);
       } else {
         await auth.deleteAccountById(acc.id, pw);
       }
-      showToast('Аккаунт удалён');
+      showToast(t('settings:account.deleted'));
       if (isCurrent) {
         const m = await import('./login.js');
         m.renderLoginScreen();
@@ -591,37 +601,101 @@ function openDeleteAccountModal(acc) {
       }
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось удалить аккаунт', true);
+      showToast(getErrorMessage(err, t, t('settings:account.deleteFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Удалить', 'btn-danger') });
+  }, { footer: modalFooter(t('settings:account.deleteConfirm'), 'btn-danger') });
 }
 
 function openSwitchAccountModal(acc) {
-  const name = acc.username || 'аккаунт';
+  const name = acc.username || t('settings:account.fallbackName');
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Войти как «' + escapeHTML(name) + '»</p>' +
-    '<div class="form-group"><span class="form-label">Пароль</span>' +
-    '<input class="form-input" type="password" id="accSwPw" placeholder="Введите пароль"></div>';
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:account.switchAs', { name: name })) + '</p>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:recovery.passwordLabel')) + '</span>' +
+    '<input class="form-input" type="password" id="accSwPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>';
 
-  openModal('Сменить аккаунт', body, async function(el) {
+  openModal(t('settings:account.switchTitle'), body, async function(el) {
     const pw = el.querySelector('#accSwPw').value;
-    if (!pw) { showToast('Введите пароль', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
     try {
       await auth.login(acc.username, pw);
       const app = await import('../app.js');
       await app.loadProjects();
       await app.render();
-      showToast('Вы вошли как ' + name);
+      showToast(t('settings:account.loggedInAs', { name: name }));
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось войти', true);
+      showToast(getErrorMessage(err, t, t('settings:account.loginFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Войти') });
+  }, { footer: modalFooter(t('settings:account.switch')) });
 }
 
 /* ============================= Оформление ============================= */
+
+const THEME_LABEL_KEYS = {
+  light: 'settings:appearance.theme.light',
+  dark: 'settings:appearance.theme.dark',
+  system: 'settings:appearance.theme.system'
+};
+
+const ACCENT_LABEL_KEYS = {
+  clay: 'settings:appearance.accent.clay',
+  blue: 'settings:appearance.accent.blue',
+  purple: 'settings:appearance.accent.purple',
+  green: 'settings:appearance.accent.green',
+  teal: 'settings:appearance.accent.teal',
+  orange: 'settings:appearance.accent.orange',
+  pink: 'settings:appearance.accent.pink',
+  red: 'settings:appearance.accent.red',
+  graphite: 'settings:appearance.accent.graphite'
+};
+
+const CORNER_LABEL_KEYS = {
+  sharp: 'settings:appearance.corners.sharp',
+  default: 'settings:appearance.corners.default',
+  round: 'settings:appearance.corners.round'
+};
+
+const DENSITY_LABEL_KEYS = {
+  compact: 'settings:appearance.density.compact',
+  default: 'settings:appearance.density.default',
+  spacious: 'settings:appearance.density.spacious'
+};
+
+const FONT_LABEL_KEYS = {
+  system: 'settings:appearance.font.system',
+  arial: 'settings:appearance.font.arial',
+  verdana: 'settings:appearance.font.verdana',
+  tahoma: 'settings:appearance.font.tahoma',
+  trebuchet: 'settings:appearance.font.trebuchet',
+  calibri: 'settings:appearance.font.calibri',
+  georgia: 'settings:appearance.font.georgia',
+  cambria: 'settings:appearance.font.cambria',
+  times: 'settings:appearance.font.times',
+  serif: 'settings:appearance.font.serif',
+  consolas: 'settings:appearance.font.consolas',
+  mono: 'settings:appearance.font.mono'
+};
+
+const PROJECT_TAB_LABEL_KEYS = {
+  notes: 'settings:appearance.tab.notes',
+  checklist: 'settings:appearance.tab.checklist',
+  milestones: 'settings:appearance.tab.milestones',
+  versions: 'settings:appearance.tab.versions',
+  photos: 'settings:appearance.tab.photos',
+  comments: 'settings:appearance.tab.comments',
+  mindmap: 'settings:appearance.tab.mindmap',
+  activity: 'settings:appearance.tab.activity',
+  files: 'settings:appearance.tab.files',
+  scripts: 'settings:appearance.tab.scripts',
+  git: 'settings:appearance.tab.git'
+};
+
+function labelFromMap(map, id, fallback) {
+  const key = map[id];
+  return key ? t(key) : fallback;
+}
 
 function themeCard(mode) {
   const active = store.themeMode === mode.id;
@@ -631,7 +705,7 @@ function themeCard(mode) {
   html += '<span class="tp-side"></span><span class="tp-body"><span class="tp-line"></span><span class="tp-line short"></span></span>';
   html += '</div>';
   html += '<div class="theme-option-meta">';
-  html += '<span class="theme-option-name">' + svgIcon(mode.icon, 'sm') + ' ' + mode.label + '</span>';
+  html += '<span class="theme-option-name">' + svgIcon(mode.icon, 'sm') + ' ' + escapeHTML(labelFromMap(THEME_LABEL_KEYS, mode.id, mode.label || mode.id)) + '</span>';
   html += (active ? '<span class="theme-option-check">' + svgIcon('check', 'sm') + '</span>' : '');
   html += '</div></button>';
   return html;
@@ -639,7 +713,7 @@ function themeCard(mode) {
 
 function optChip(group, value, label, active, style) {
   return '<button type="button" class="opt-chip' + (active ? ' active' : '') + '" data-group="' + group + '" data-value="' + value + '"' +
-    (style ? ' style="' + style + '"' : '') + '>' + label + '</button>';
+    (style ? ' style="' + style + '"' : '') + '>' + escapeHTML(label) + '</button>';
 }
 
 // Тёмная или светлая иконка поверх выбранного пользователем цвета.
@@ -664,53 +738,53 @@ function renderAppearance() {
   let html = '';
 
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Тема оформления</div>';
-  html += '<p class="settings-block-hint">Выберите, как выглядит интерфейс NeX Hub.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.themeTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.themeHint')) + '</p>';
   html += '<div class="theme-options">';
-  html += themeCard({ id: 'light', label: 'Светлая', icon: 'sun' });
-  html += themeCard({ id: 'dark', label: 'Тёмная', icon: 'moon' });
-  html += themeCard({ id: 'system', label: 'Системная', icon: 'monitor' });
+  html += themeCard({ id: 'light', icon: 'sun' });
+  html += themeCard({ id: 'dark', icon: 'moon' });
+  html += themeCard({ id: 'system', icon: 'monitor' });
   html += '</div></div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Акцентный цвет</div>';
-  html += '<p class="settings-block-hint">Цвет кнопок, ссылок и активных элементов.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.accentTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.accentHint')) + '</p>';
   html += '<div class="accent-grid">';
   ACCENTS.forEach(function(a) {
-    html += '<button type="button" class="accent-swatch' + (a.id === accent ? ' active' : '') + '" data-accent="' + a.id + '" title="' + a.label + '" style="background:' + a.light.accent + '"></button>';
+    html += '<button type="button" class="accent-swatch' + (a.id === accent ? ' active' : '') + '" data-accent="' + a.id + '" title="' + escapeAttr(labelFromMap(ACCENT_LABEL_KEYS, a.id, a.label)) + '" style="background:' + a.light.accent + '"></button>';
   });
   const customColor = getCustomAccentColor();
   const isCustom = accent === 'custom' && !!customColor;
   const customInk = customColor ? customSwatchInk(customColor) : null;
   html += '<div class="accent-cell-custom">';
   html += '<button type="button" class="accent-swatch accent-swatch-custom' + (isCustom ? ' active' : '') +
-    '" data-accent-custom="1" title="Свой цвет"' +
+    '" data-accent-custom="1" title="' + escapeAttr(t('settings:appearance.accent.customTitle')) + '"' +
     (customColor ? ' data-filled="1" data-ink="' + customInk + '" style="background:' + customColor + '"' : '') + '>' +
     svgIcon('pencil', 'sm') + '</button>';
-  html += '<input type="color" class="accent-color-input" id="accentColorInput" value="' + (customColor || '#a45f2c') + '" tabindex="-1" aria-label="Свой акцентный цвет">';
+  html += '<input type="color" class="accent-color-input" id="accentColorInput" value="' + (customColor || '#a45f2c') + '" tabindex="-1" aria-label="' + escapeAttr(t('settings:appearance.accent.customAria')) + '">';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Форма и плотность</div>';
-  html += '<p class="settings-block-hint">Настройте скругления углов и компактность интерфейса.</p>';
-  html += '<div class="opt-field"><span class="opt-field-label">Скругления</span><div class="opt-grid">';
-  CORNERS.forEach(function(c) { html += optChip('corners', c.id, c.label, corners === c.id); });
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.shapeTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.shapeHint')) + '</p>';
+  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.cornersLabel')) + '</span><div class="opt-grid">';
+  CORNERS.forEach(function(c) { html += optChip('corners', c.id, labelFromMap(CORNER_LABEL_KEYS, c.id, c.label), corners === c.id); });
   html += '</div></div>';
-  html += '<div class="opt-field"><span class="opt-field-label">Плотность</span><div class="opt-grid">';
-  DENSITIES.forEach(function(d) { html += optChip('density', d.id, d.label, density === d.id); });
+  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.densityLabel')) + '</span><div class="opt-grid">';
+  DENSITIES.forEach(function(d) { html += optChip('density', d.id, labelFromMap(DENSITY_LABEL_KEYS, d.id, d.label), density === d.id); });
   html += '</div></div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Масштаб и шрифт</div>';
-  html += '<p class="settings-block-hint">Размер элементов интерфейса и гарнитура текста.</p>';
-  html += '<div class="opt-field"><span class="opt-field-label">Масштаб</span><div class="opt-grid">';
-  SCALES.forEach(function(s) { html += optChip('scale', String(s), s + '%', scale === s); });
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.scaleTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.scaleHint')) + '</p>';
+  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.scaleLabel')) + '</span><div class="opt-grid">';
+  SCALES.forEach(function(s) { html += optChip('scale', String(s), format.formatPercent(Number(s) / 100, { maximumFractionDigits: 0 }), scale === s); });
   html += '</div></div>';
-  html += '<div class="opt-field"><span class="opt-field-label">Шрифт</span><div class="opt-grid">';
+  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.fontLabel')) + '</span><div class="opt-grid">';
   FONTS.forEach(function(f) {
-    html += optChip('font', f.id, escapeHTML(f.label), font === f.id, 'font-family:' + f.stack);
+    html += optChip('font', f.id, labelFromMap(FONT_LABEL_KEYS, f.id, f.label), font === f.id, 'font-family:' + f.stack);
   });
   html += '</div></div>';
   html += '</div>';
@@ -718,18 +792,18 @@ function renderAppearance() {
   const visibleTabs = getVisibleProjectTabs();
   html += '<div class="settings-block" style="margin-top:22px">';
   html += '<div class="settings-block-head">';
-  html += '<div class="settings-block-label">Вкладки проекта</div>';
-  html += '<button type="button" class="btn btn-xs btn-tertiary" id="btnShowAllTabs">Показать все</button>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.tabsTitle')) + '</div>';
+  html += '<button type="button" class="btn btn-xs btn-tertiary" id="btnShowAllTabs">' + escapeHTML(t('settings:appearance.tabsShowAll')) + '</button>';
   html += '</div>';
-  html += '<p class="settings-block-hint">Нажмите на раздел, чтобы скрыть или показать его. Скрытые вкладки не отображаются во всех проектах, но данные сохраняются.</p>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.tabsHint')) + '</p>';
   html += '<div class="tab-visibility-grid" id="projectTabsGrid">';
   PROJECT_TABS.forEach(function(tab) {
     const on = visibleTabs.indexOf(tab.id) !== -1;
     html += '<button type="button" class="tab-visibility-item' + (on ? ' active' : '') +
       '" data-tab="' + tab.id + '" aria-pressed="' + on + '"' +
-      ' title="' + (on ? 'Скрыть вкладку' : 'Показать вкладку') + '">' +
+      ' title="' + escapeAttr(on ? t('settings:appearance.tabsHide') : t('settings:appearance.tabsShow')) + '">' +
       '<span class="tab-visibility-icon">' + svgIcon(tab.icon, 'sm') + '</span>' +
-      '<span class="tab-visibility-name">' + escapeHTML(tab.label) + '</span>' +
+      '<span class="tab-visibility-name">' + escapeHTML(labelFromMap(PROJECT_TAB_LABEL_KEYS, tab.id, tab.label)) + '</span>' +
       '<span class="tab-visibility-check">' + svgIcon('check', 'sm') + '</span>' +
       '</button>';
   });
@@ -739,12 +813,111 @@ function renderAppearance() {
   return html;
 }
 
+/* ============================= Язык ============================= */
+
+let languageBusy = false;
+
+function languageNativeName(state, code) {
+  const list = state && Array.isArray(state.available) ? state.available : [];
+  const item = list.find(function(entry) { return entry.code === code; });
+  return item ? (item.nativeName || item.code) : code;
+}
+
+function languageChip(mode, label, active) {
+  return '<button type="button" class="opt-chip language-chip' + (active ? ' active' : '') +
+    '" data-language-mode="' + escapeAttr(mode) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+    escapeHTML(label) + '</button>';
+}
+
+function renderLanguage() {
+  const state = getLanguageState();
+  const currentName = languageNativeName(state, state.locale);
+  const available = Array.isArray(state.available) ? state.available : [];
+  const title = t('system:language.title');
+
+  let html = '';
+  html += '<div class="settings-block">';
+  html += '<div class="opt-grid" id="languageModes" role="group" aria-label="' + escapeAttr(title) + '">';
+  html += languageChip('system', t('system:language.mode.system'), state.mode === 'system');
+  available.forEach(function(item) {
+    html += languageChip(item.code, item.nativeName || item.code, state.mode === item.code);
+  });
+  html += '</div>';
+  html += '<p class="settings-block-hint" id="languageCurrent" style="margin-top:12px">' +
+    escapeHTML(t('system:language.current', { language: currentName })) + '</p>';
+  html += '</div>';
+  return html;
+}
+
+function setLanguageControlsBusy(busy) {
+  const group = document.getElementById('languageModes');
+  if (group) group.setAttribute('aria-busy', busy ? 'true' : 'false');
+  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
+    btn.disabled = !!busy;
+  });
+}
+
+function paintLanguageControls() {
+  const state = getLanguageState();
+  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
+    const active = btn.dataset.languageMode === state.mode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const current = document.getElementById('languageCurrent');
+  if (current) {
+    current.textContent = t('system:language.current', {
+      language: languageNativeName(state, state.locale)
+    });
+  }
+}
+
+async function changeLanguageMode(mode) {
+  if (languageBusy || !mode) return;
+
+  const state = getLanguageState();
+  if (mode === state.mode) return;
+
+  // Несохранённый ввод важнее смены языка: отменяем переключение, пока
+  // пользователь не сохранит или не отменит правки.
+  if (hasUnsavedChanges()) {
+    showToast(t('system:language.unsaved'));
+    paintLanguageControls();
+    return;
+  }
+
+  languageBusy = true;
+  setLanguageControlsBusy(true);
+  try {
+    const result = await setLanguageMode(mode);
+    if (!result || !result.ok) {
+      showToast(t('system:language.error'), true);
+    }
+    // Контрол всегда показывает действующую настройку: и после успеха (если
+    // перерисовка ещё не дошла), и после отката.
+    paintLanguageControls();
+  } finally {
+    languageBusy = false;
+    setLanguageControlsBusy(false);
+  }
+}
+
+function bindLanguageEvents() {
+  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      changeLanguageMode(btn.dataset.languageMode).catch(function(error) {
+        console.error('language switch failed:', error);
+      });
+    });
+  });
+}
+
 /* ============================= Горячие клавиши ============================= */
 
 let hotkeyRecorderCleanup = null;
 
 function renderCombo(combo) {
-  if (!combo) return '<span class="hotkey-empty">Не назначено</span>';
+  if (!combo) return '<span class="hotkey-empty">' + escapeHTML(t('settings:hotkeys.unassigned')) + '</span>';
   return formatComboTokens(combo).map(function(token) {
     return '<kbd>' + escapeHTML(token) + '</kbd>';
   }).join('<span class="hotkey-plus">+</span>');
@@ -759,9 +932,9 @@ function hotkeyRow(action, combo) {
   html += '</div>';
   html += '<div class="hotkey-controls">';
   html += '<span class="hotkey-keys" data-keys="' + action.id + '">' + renderCombo(combo) + '</span>';
-  html += '<button type="button" class="btn btn-xs btn-secondary hotkey-edit" data-action="' + action.id + '">' + (combo ? 'Изменить' : 'Назначить') + '</button>';
+  html += '<button type="button" class="btn btn-xs btn-secondary hotkey-edit" data-action="' + action.id + '">' + escapeHTML(combo ? t('settings:hotkeys.edit') : t('settings:hotkeys.assign')) + '</button>';
   if (changed) {
-    html += '<button type="button" class="btn btn-xs btn-tertiary hotkey-reset" data-action="' + action.id + '" title="Вернуть сочетание по умолчанию">Сбросить</button>';
+    html += '<button type="button" class="btn btn-xs btn-tertiary hotkey-reset" data-action="' + action.id + '" title="' + escapeAttr(t('settings:hotkeys.resetTitle')) + '">' + escapeHTML(t('settings:hotkeys.reset')) + '</button>';
   }
   html += '</div></div>';
   return html;
@@ -772,8 +945,8 @@ function renderHotkeys() {
   let html = '';
 
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Сочетания клавиш</div>';
-  html += '<p class="settings-block-hint">Нажмите «Изменить» и введите новую комбинацию. Esc отменяет запись, Backspace отключает сочетание.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:hotkeys.title')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:hotkeys.hint')) + '</p>';
 
   HOTKEY_GROUPS.forEach(function(group) {
     const items = HOTKEY_ACTIONS.filter(function(action) { return action.group === group.id; });
@@ -787,13 +960,13 @@ function renderHotkeys() {
   });
 
   html += '<div class="hotkeys-footer">';
-  html += '<button type="button" class="btn btn-secondary btn-sm" id="btnResetHotkeys">Сбросить все</button>';
+  html += '<button type="button" class="btn btn-secondary btn-sm" id="btnResetHotkeys">' + escapeHTML(t('settings:hotkeys.resetAll')) + '</button>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Системные сочетания</div>';
-  html += '<p class="settings-block-hint">Эти клавиши зарезервированы приложением и не настраиваются.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:hotkeys.systemTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:hotkeys.systemHint')) + '</p>';
   html += '<div class="hotkeys-group">';
   SYSTEM_SHORTCUTS.forEach(function(item) {
     html += '<div class="hotkey-row hotkey-row-system">';
@@ -835,15 +1008,15 @@ function startHotkeyRecording(actionId) {
   const keysEl = row.querySelector('[data-keys="' + actionId + '"]');
   const editBtn = row.querySelector('.hotkey-edit');
   row.classList.add('recording');
-  if (keysEl) keysEl.innerHTML = '<span class="hotkey-recording">Нажмите сочетание…</span>';
-  if (editBtn) editBtn.textContent = 'Отмена';
+  if (keysEl) keysEl.innerHTML = '<span class="hotkey-recording">' + escapeHTML(t('settings:hotkeys.recording')) + '</span>';
+  if (editBtn) editBtn.textContent = t('settings:hotkeys.cancel');
   setHotkeysRecording(true);
 
   function finish(save, combo) {
     stopHotkeyRecording();
     if (save) {
       setShortcut(actionId, combo);
-      showToast(combo ? 'Сочетание сохранено' : 'Сочетание отключено');
+      showToast(combo ? t('settings:hotkeys.saved') : t('settings:hotkeys.disabled'));
     }
     rerenderHotkeys();
   }
@@ -886,7 +1059,7 @@ function startHotkeyRecording(actionId) {
     }
     const conflict = findConflict(combo, actionId);
     if (conflict) {
-      showToast('Уже используется: ' + conflict.label, true);
+      showToast(t('settings:hotkeys.inUse', { label: conflict.label }), true);
       return;
     }
     finish(true, combo);
@@ -928,7 +1101,7 @@ function bindHotkeyEvents() {
     btn.addEventListener('click', function() {
       stopHotkeyRecording();
       resetShortcut(btn.dataset.action);
-      showToast('Сочетание сброшено');
+      showToast(t('settings:hotkeys.resetDone'));
       rerenderHotkeys();
     });
   });
@@ -938,7 +1111,7 @@ function bindHotkeyEvents() {
     resetAll.addEventListener('click', function() {
       stopHotkeyRecording();
       resetAllShortcuts();
-      showToast('Все сочетания сброшены');
+      showToast(t('settings:hotkeys.resetAllDone'));
       rerenderHotkeys();
     });
   }
@@ -947,52 +1120,50 @@ function bindHotkeyEvents() {
 
 /* ============================= Безопасность ============================= */
 
-const AUTO_LOCK_OPTIONS = [
-  { value: 0, label: 'Никогда' },
-  { value: 1, label: '1 мин' },
-  { value: 5, label: '5 мин' },
-  { value: 10, label: '10 мин' },
-  { value: 15, label: '15 мин' },
-  { value: 30, label: '30 мин' }
-];
+const AUTO_LOCK_VALUES = [0, 1, 5, 10, 15, 30];
+
+function autoLockLabel(value) {
+  if (value === 0) return t('settings:security.autoLock.never');
+  return t('settings:security.autoLock.minutes', { minutes: format.formatNumber(value) });
+}
 
 function renderSecurity() {
   let html = '';
 
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">PIN-код</div>';
-  html += '<p class="settings-block-hint">Блокировка приложения 4–8-значным PIN-кодом. Запрашивается при запуске и после бездействия.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.pinTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:security.pinHint')) + '</p>';
   if (store.hasPin) {
-    html += '<div class="sec-status">' + svgIcon('check', 'sm') + ' PIN установлен</div>';
+    html += '<div class="sec-status">' + svgIcon('check', 'sm') + ' ' + escapeHTML(t('settings:security.pinSet')) + '</div>';
     html += '<div class="sec-actions">';
-    html += '<button class="btn btn-secondary btn-sm" id="btnChangePin">Сменить PIN</button>';
-    html += '<button class="btn btn-danger btn-sm" id="btnRemovePin">Удалить PIN</button>';
+    html += '<button class="btn btn-secondary btn-sm" id="btnChangePin">' + escapeHTML(t('settings:security.pinChange')) + '</button>';
+    html += '<button class="btn btn-danger btn-sm" id="btnRemovePin">' + escapeHTML(t('settings:security.pinRemove')) + '</button>';
     html += '</div>';
   } else {
-    html += '<div class="sec-status sec-status-off">' + svgIcon('lock', 'sm') + ' PIN не установлен</div>';
-    html += '<div class="sec-actions"><button class="btn btn-primary btn-sm" id="btnSetPin">' + svgIcon('lock', 'sm') + ' Установить PIN</button></div>';
+    html += '<div class="sec-status sec-status-off">' + svgIcon('lock', 'sm') + ' ' + escapeHTML(t('settings:security.pinNotSet')) + '</div>';
+    html += '<div class="sec-actions"><button class="btn btn-primary btn-sm" id="btnSetPin">' + svgIcon('lock', 'sm') + ' ' + escapeHTML(t('settings:security.pinInstall')) + '</button></div>';
   }
   html += '</div>';
 
   html += '<div class="settings-block' + (store.hasPin ? '' : ' sec-disabled') + '" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Автоблокировка по бездействию</div>';
-  html += '<p class="settings-block-hint">' + (store.hasPin
-    ? 'Через сколько блокировать приложение без действий.'
-    : 'Сначала установите PIN-код, чтобы включить автоблокировку.') + '</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.autoLockTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(store.hasPin
+    ? t('settings:security.autoLockHint')
+    : t('settings:security.autoLockNeedPin')) + '</p>';
   html += '<div class="opt-grid">';
-  AUTO_LOCK_OPTIONS.forEach(function(o) {
-    html += optChip('autolock', String(o.value), o.label, Number(store.autoLockMinutes) === o.value);
+  AUTO_LOCK_VALUES.forEach(function(value) {
+    html += optChip('autolock', String(value), autoLockLabel(value), Number(store.autoLockMinutes) === value);
   });
   html += '</div></div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += switchRow('secProtect', 'Требовать пароль для опасных действий', 'Подтверждать паролем удаление проектов и экспорт данных.', !!store.protectDangerous);
+  html += switchRow('secProtect', escapeHTML(t('settings:security.protectLabel')), escapeHTML(t('settings:security.protectDesc')), !!store.protectDangerous);
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Код восстановления</div>';
-  html += '<p class="settings-block-hint">Понадобится, если вы забудете пароль. Создайте новый код и сохраните его в файл.</p>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnNewRecovery">' + svgIcon('key', 'sm') + ' Создать новый код</button>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.recoveryTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:security.recoveryHint')) + '</p>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnNewRecovery">' + svgIcon('key', 'sm') + ' ' + escapeHTML(t('settings:security.recoveryNew')) + '</button>';
   html += '</div>';
 
   return html;
@@ -1025,7 +1196,7 @@ function bindSecurityEvents() {
         security.applySecurity(sec);
         security.resetIdleTimer();
         rerenderSecurity();
-      }).catch(function() { showToast('Не удалось сохранить', true); });
+      }).catch(function() { showToast(t('settings:error.saveFailed'), true); });
     });
   });
 
@@ -1033,64 +1204,64 @@ function bindSecurityEvents() {
   if (protect) protect.addEventListener('change', function() {
     auth.updateSecurity({ protectDangerous: protect.checked }).then(function(sec) {
       security.applySecurity(sec);
-      showToast(sec.protectDangerous ? 'Защита опасных действий включена' : 'Защита опасных действий выключена');
+      showToast(sec.protectDangerous ? t('settings:security.protectOn') : t('settings:security.protectOff'));
     }).catch(function() {
       protect.checked = !protect.checked;
-      showToast('Не удалось сохранить', true);
+      showToast(t('settings:error.saveFailed'), true);
     });
   });
 }
 
 function openPinModal(isChange) {
   const body = '' +
-    '<div class="form-group"><span class="form-label">' + (isChange ? 'Текущий пароль' : 'Пароль аккаунта') + '</span>' +
-    '<input class="form-input" type="password" id="pinPw" placeholder="Введите пароль"></div>' +
-    '<div class="form-group"><span class="form-label">Новый PIN</span>' +
-    '<input class="form-input" type="password" inputmode="numeric" maxlength="8" id="pinNew" placeholder="4–8 цифр"></div>' +
-    '<div class="form-group"><span class="form-label">Повторите PIN</span>' +
-    '<input class="form-input" type="password" inputmode="numeric" maxlength="8" id="pinNew2" placeholder="Повторите PIN"></div>';
+    '<div class="form-group"><span class="form-label">' + escapeHTML(isChange ? t('settings:account.currentPassword') : t('settings:security.accountPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="pinPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:pin.new')) + '</span>' +
+    '<input class="form-input" type="password" inputmode="numeric" maxlength="8" id="pinNew" placeholder="' + escapeAttr(t('settings:pin.newPlaceholder')) + '"></div>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:pin.repeat')) + '</span>' +
+    '<input class="form-input" type="password" inputmode="numeric" maxlength="8" id="pinNew2" placeholder="' + escapeAttr(t('settings:pin.repeatPlaceholder')) + '"></div>';
 
-  openModal(isChange ? 'Сменить PIN-код' : 'Установить PIN-код', body, async function(el) {
+  openModal(isChange ? t('settings:pin.changeTitle') : t('settings:pin.setTitle'), body, async function(el) {
     const pw = el.querySelector('#pinPw').value;
     const pin = el.querySelector('#pinNew').value.trim();
     const pin2 = el.querySelector('#pinNew2').value.trim();
-    if (!pw) { showToast('Введите пароль', true); return false; }
-    if (!/^\d{4,8}$/.test(pin)) { showToast('PIN должен содержать 4–8 цифр', true); return false; }
-    if (pin !== pin2) { showToast('PIN-коды не совпадают', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
+    if (!/^\d{4,8}$/.test(pin)) { showToast(t('settings:pin.invalid'), true); return false; }
+    if (pin !== pin2) { showToast(t('settings:pin.mismatch'), true); return false; }
     try {
       const sec = await auth.setPin(pw, pin);
       security.applySecurity(sec);
-      showToast('PIN установлен');
+      showToast(t('settings:pin.installed'));
       rerenderSecurity();
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось установить PIN', true);
+      showToast(getErrorMessage(err, t, t('settings:pin.setFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Сохранить') });
+  }, { footer: modalFooter(t('settings:account.save')) });
 }
 
 function openRemovePinModal() {
   const body = '' +
-    '<p class="settings-block-hint" style="margin-bottom:14px">Блокировка по PIN будет отключена.</p>' +
-    '<div class="form-group"><span class="form-label">Пароль аккаунта</span>' +
-    '<input class="form-input" type="password" id="pinPw" placeholder="Введите пароль"></div>';
+    '<p class="settings-block-hint" style="margin-bottom:14px">' + escapeHTML(t('settings:pin.removeBody')) + '</p>' +
+    '<div class="form-group"><span class="form-label">' + escapeHTML(t('settings:security.accountPassword')) + '</span>' +
+    '<input class="form-input" type="password" id="pinPw" placeholder="' + escapeAttr(t('settings:form.passwordPlaceholder')) + '"></div>';
 
-  openModal('Удалить PIN-код', body, async function(el) {
+  openModal(t('settings:pin.removeTitle'), body, async function(el) {
     const pw = el.querySelector('#pinPw').value;
-    if (!pw) { showToast('Введите пароль', true); return false; }
+    if (!pw) { showToast(t('settings:reset.passwordRequired'), true); return false; }
     try {
       const sec = await auth.removePin(pw);
       security.applySecurity(sec);
       security.resetIdleTimer();
-      showToast('PIN удалён');
+      showToast(t('settings:pin.removed'));
       rerenderSecurity();
       return true;
     } catch (err) {
-      showToast(err.message || 'Не удалось удалить PIN', true);
+      showToast(getErrorMessage(err, t, t('settings:pin.removeFailed')), true);
       return false;
     }
-  }, { footer: modalFooter('Удалить', 'btn-danger') });
+  }, { footer: modalFooter(t('settings:account.deleteConfirm'), 'btn-danger') });
 }
 
 /* ============================= Данные ============================= */
@@ -1098,20 +1269,20 @@ function openRemovePinModal() {
 function renderData() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Папка с данными</div>';
-  html += '<p class="settings-block-hint">Здесь хранятся проекты, файлы и база данных NeX Hub на этом компьютере.</p>';
-  html += '<div id="dataDirPath" style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:12.5px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);word-break:break-all;color:var(--text-secondary)">Определение пути…</div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:data.dirTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:data.dirHint')) + '</p>';
+  html += '<div id="dataDirPath" style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:12.5px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);word-break:break-all;color:var(--text-secondary)">' + escapeHTML(t('settings:data.dirDetecting')) + '</div>';
   html += '<div style="margin-top:12px">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnOpenDataDir">' + svgIcon('folder-open', 'sm') + ' Открыть папку</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnOpenDataDir">' + svgIcon('folder-open', 'sm') + ' ' + escapeHTML(t('settings:data.openDir')) + '</button>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Резервная копия</div>';
-  html += '<p class="settings-block-hint">Данные хранятся локально. Резервная копия — это экспортированный файл. Импорт добавляет проекты из такого файла.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:data.backupTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:data.backupHint')) + '</p>';
   html += '<div style="display:flex;gap:10px;flex-wrap:wrap">';
-  html += '<button class="btn btn-primary btn-sm" id="btnExportProjects">' + svgIcon('download', 'sm') + ' Экспорт проектов в файл</button>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnImportProjects">' + svgIcon('upload', 'sm') + ' Импорт проектов из файла</button>';
+  html += '<button class="btn btn-primary btn-sm" id="btnExportProjects">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('settings:data.export')) + '</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnImportProjects">' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('settings:data.import')) + '</button>';
   html += '</div>';
   html += '</div>';
   return html;
@@ -1121,14 +1292,14 @@ async function loadDataDir() {
   const el = document.getElementById('dataDirPath');
   if (!el) return;
   if (!window.nexhub || !window.nexhub.getDataDir) {
-    el.textContent = 'Недоступно вне приложения';
+    el.textContent = t('settings:data.unavailable');
     return;
   }
   try {
     const dir = await window.nexhub.getDataDir();
     el.textContent = dir || '—';
   } catch (err) {
-    el.textContent = 'Не удалось определить путь';
+    el.textContent = t('settings:data.dirFailed');
   }
 }
 
@@ -1137,10 +1308,10 @@ function bindDataEvents() {
   if (openBtn) openBtn.addEventListener('click', function() {
     if (window.nexhub && window.nexhub.openDataDir) {
       Promise.resolve(window.nexhub.openDataDir()).catch(function() {
-        showToast('Не удалось открыть папку', true);
+        showToast(t('settings:data.openFailed'), true);
       });
     } else {
-      showToast('Недоступно вне приложения', true);
+      showToast(t('settings:data.unavailable'), true);
     }
   });
 
@@ -1148,14 +1319,14 @@ function bindDataEvents() {
   if (exportBtn) exportBtn.addEventListener('click', function() {
     import('../utils/data-io.js')
       .then(function(m) { return m.saveProjectsToFile(); })
-      .catch(function(err) { showToast('Ошибка экспорта: ' + (err.message || err), true); });
+      .catch(function(err) { showToast(t('settings:data.exportFailed', { message: getErrorMessage(err, t, String(err)) }), true); });
   });
 
   const importBtn = document.getElementById('btnImportProjects');
   if (importBtn) importBtn.addEventListener('click', function() {
     import('../utils/data-io.js')
       .then(function(m) { return m.importProjectsFromFile(); })
-      .catch(function(err) { showToast('Ошибка импорта: ' + (err.message || err), true); });
+      .catch(function(err) { showToast(t('settings:data.importFailed', { message: getErrorMessage(err, t, String(err)) }), true); });
   });
 }
 
@@ -1209,7 +1380,9 @@ function aboutPlatformLabel() {
   else if (navigator.platform) platform = navigator.platform;
 
   const isDesktop = !!(window.nexhub && window.nexhub.isElectron);
-  return platform + ' · ' + (isDesktop ? 'приложение' : 'браузер');
+  return isDesktop
+    ? t('settings:about.platformDesktop', { platform: platform })
+    : t('settings:about.platformBrowser', { platform: platform });
 }
 
 function renderAbout() {
@@ -1218,23 +1391,23 @@ function renderAbout() {
   html += '<div class="about-logo">' + aboutLogo() + '</div>';
   html += '<div class="about-hero-text">';
   html += '<div class="about-name">NeX Hub</div>';
-  html += '<div class="about-tagline">Локальный оффлайн-менеджер проектов</div>';
-  html += '<div class="about-version">Версия <span id="aboutVersion">…</span></div>';
+  html += '<div class="about-tagline">' + escapeHTML(t('settings:about.tagline')) + '</div>';
+  html += '<div class="about-version">' + escapeHTML(t('settings:about.version')) + ' <span id="aboutVersion">…</span></div>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="about-links">';
-  html += aboutLink('code', 'Исходный код', 'Репозиторий на GitHub — vinmer-nex/NeX-Hub', ABOUT_REPO);
-  html += aboutLink('download', 'Релизы', 'Установщик и portable-версия', ABOUT_REPO + '/releases');
-  html += aboutLink('message-square', 'Обратная связь', 'Сообщить о проблеме или предложить идею', ABOUT_REPO + '/issues');
+  html += aboutLink('code', t('settings:about.sourceTitle'), t('settings:about.sourceDesc'), ABOUT_REPO);
+  html += aboutLink('download', t('settings:about.releasesTitle'), t('settings:about.releasesDesc'), ABOUT_REPO + '/releases');
+  html += aboutLink('message-square', t('settings:about.feedbackTitle'), t('settings:about.feedbackDesc'), ABOUT_REPO + '/issues');
   html += '</div>';
 
   html += '<div class="settings-block about-meta">';
-  html += '<div class="settings-block-label">Информация</div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:about.infoTitle')) + '</div>';
   html += '<div class="about-meta-list">';
-  html += aboutMetaRow('Разработчик', 'vinmer-nex');
-  html += aboutMetaRow('Лицензия', 'MIT');
-  html += aboutMetaRow('Платформа', aboutPlatformLabel());
+  html += aboutMetaRow(t('settings:about.developer'), 'vinmer-nex');
+  html += aboutMetaRow(t('settings:about.license'), 'MIT');
+  html += aboutMetaRow(t('settings:about.platform'), aboutPlatformLabel());
   html += '</div>';
   html += '</div>';
 
@@ -1264,9 +1437,9 @@ let browserSettingsCache = null;
 function renderBrowser() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Куда открывать ссылки</div>';
-  html += '<p class="settings-block-hint">Ссылки из вывода скриптов, заметок и других разделов приложения будут открываться в выбранном месте.</p>';
-  html += '<div id="browserTargetBox"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:browser.linksTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:browser.linksHint')) + '</p>';
+  html += '<div id="browserTargetBox"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
   html += '</div>';
 
   return html;
@@ -1280,7 +1453,7 @@ async function loadBrowserSettings(force) {
     const btn = document.getElementById('btnRefreshBrowsers');
     if (btn) btn.disabled = true;
   } else if (!browserSettingsCache) {
-    box.innerHTML = '<span class="settings-block-hint">Загрузка…</span>';
+    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
   }
 
   try {
@@ -1291,7 +1464,7 @@ async function loadBrowserSettings(force) {
     const current = document.getElementById('browserTargetBox');
     if (!current) return;
     current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
-      escapeHTML(err.message || 'Не удалось загрузить настройки браузера') + '</p>';
+      escapeHTML(getErrorMessage(err, t, t('settings:browser.loadFailed'))) + '</p>';
   }
 }
 
@@ -1305,7 +1478,7 @@ function paintBrowserSettings(data) {
 
   let options = '';
   options += '<option value="internal"' + (current === 'internal' ? ' selected' : '') + '>NeX Browser</option>';
-  options += '<option value="system"' + (current === 'system' ? ' selected' : '') + '>Системный браузер по умолчанию</option>';
+  options += '<option value="system"' + (current === 'system' ? ' selected' : '') + '>' + escapeHTML(t('settings:browser.systemDefault')) + '</option>';
   list.forEach(function(browser) {
     options += '<option value="' + escapeAttr(browser.id) + '"' +
       (current === browser.id ? ' selected' : '') + '>' +
@@ -1314,7 +1487,7 @@ function paintBrowserSettings(data) {
 
   if (current !== 'internal' && current !== 'system' && installedIds.indexOf(current) === -1) {
     options += '<option value="' + escapeAttr(current) + '" selected disabled>' +
-      escapeHTML(current) + ' — не найден</option>';
+      escapeHTML(t('settings:browser.notFoundOption', { name: current })) + '</option>';
   }
 
   let rows = '';
@@ -1327,20 +1500,20 @@ function paintBrowserSettings(data) {
   });
 
   if (!list.length) {
-    rows = '<div class="script-shell-item"><span class="script-shell-name">Браузеры не найдены</span>' +
-      '<span class="script-shell-path">Будет доступен только NeX Browser</span></div>';
+    rows = '<div class="script-shell-item"><span class="script-shell-name">' + escapeHTML(t('settings:browser.emptyName')) + '</span>' +
+      '<span class="script-shell-path">' + escapeHTML(t('settings:browser.emptyHint')) + '</span></div>';
   }
 
   box.innerHTML = '' +
     '<div class="form-group">' +
-      '<label class="form-label" for="settingsBrowserTarget">Открывать ссылки в</label>' +
+      '<label class="form-label" for="settingsBrowserTarget">' + escapeHTML(t('settings:browser.targetLabel')) + '</label>' +
       '<select class="form-select" id="settingsBrowserTarget">' + options + '</select>' +
-      '<p class="form-hint">Изменение сохраняется сразу. «NeX Browser» открывает ссылки в отдельном окне приложения.</p>' +
+      '<p class="form-hint">' + escapeHTML(t('settings:browser.targetHint')) + '</p>' +
     '</div>' +
-    (data.missing ? '<p class="form-hint" style="color:var(--red)">Выбранный браузер не найден на компьютере. Выберите другой вариант.</p>' : '') +
+    (data.missing ? '<p class="form-hint" style="color:var(--red)">' + escapeHTML(t('settings:browser.missing')) + '</p>' : '') +
     '<div class="script-shell-list">' + rows + '</div>' +
     '<div style="margin-top:12px">' +
-      '<button class="btn btn-secondary btn-sm" id="btnRefreshBrowsers">' + svgIcon('refresh', 'sm') + ' Обновить список</button>' +
+      '<button class="btn btn-secondary btn-sm" id="btnRefreshBrowsers">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:browser.refresh')) + '</button>' +
     '</div>';
 
   const select = document.getElementById('settingsBrowserTarget');
@@ -1352,11 +1525,11 @@ function paintBrowserSettings(data) {
         const next = await api.updateBrowserSettings(value);
         browserSettingsCache = next;
         paintBrowserSettings(next);
-        showToast('Настройка браузера сохранена');
+        showToast(t('settings:browser.saved'));
       } catch (err) {
         select.disabled = false;
         select.value = current;
-        showToast(err.message || 'Не удалось сохранить настройку', true);
+        showToast(getErrorMessage(err, t, t('settings:browser.saveFailed')), true);
       }
     });
   }
@@ -1382,19 +1555,19 @@ let desktopStateCache = null;
 function renderDesktopSettings() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Трей и быстрый захват</div>';
-  html += '<p class="settings-block-hint">Быстрый захват — небольшое окно для заметки или задачи без переключения на основное окно. Работает даже когда NeX Hub свёрнут в трей.</p>';
-  html += switchRow('desktopTrayEnabled', 'Значок в трее', 'Показывать NeX Hub в системном трее и держать быстрый захват доступным.', true);
-  html += switchRow('desktopMinimizeToTray', 'Сворачивать в трей при закрытии', 'Кнопка закрытия будет прятать окно, а не завершать приложение.', false);
-  html += switchRow('desktopQuickCapture', 'Глобальное сочетание', 'Открывать быстрый захват из любого приложения.', true);
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:desktop.title')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:desktop.hint')) + '</p>';
+  html += switchRow('desktopTrayEnabled', escapeHTML(t('settings:desktop.tray')), escapeHTML(t('settings:desktop.trayDesc')), true);
+  html += switchRow('desktopMinimizeToTray', escapeHTML(t('settings:desktop.minimize')), escapeHTML(t('settings:desktop.minimizeDesc')), false);
+  html += switchRow('desktopQuickCapture', escapeHTML(t('settings:desktop.quickCapture')), escapeHTML(t('settings:desktop.quickCaptureDesc')), true);
   html += '<div class="form-group" style="margin:16px 0 0;max-width:300px">';
-  html += '<label class="form-label" for="desktopShortcut">Сочетание быстрого захвата</label>';
+  html += '<label class="form-label" for="desktopShortcut">' + escapeHTML(t('settings:desktop.shortcutLabel')) + '</label>';
   html += '<select class="form-select" id="desktopShortcut">';
   DESKTOP_SHORTCUTS.forEach(function(item) {
     html += '<option value="' + escapeAttr(item.id) + '">' + escapeHTML(item.label) + '</option>';
   });
   html += '</select>';
-  html += '<p class="form-hint" id="desktopShortcutHint">Загрузка…</p>';
+  html += '<p class="form-hint" id="desktopShortcutHint">' + escapeHTML(t('common:loading')) + '</p>';
   html += '</div>';
   html += '</div>';
   return html;
@@ -1412,21 +1585,21 @@ const NOTIFICATION_SWITCHES = [
 function renderNotificationSettings() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Уведомления</div>';
-  html += '<p class="settings-block-hint">События NeX Hub появляются в колокольчике в боковом меню, а системные уведомления показываются поверх других окон.</p>';
-  html += switchRow('notifEnabled', 'Включить уведомления', 'Центр уведомлений и история событий.', true);
-  html += switchRow('notifDesktop', 'Уведомления на рабочем столе', 'Показывать системные уведомления Windows, когда окно свёрнуто.', true);
-  html += switchRow('notifScripts', 'Завершение скриптов', 'Сообщать об успешном завершении и ошибках запущенных скриптов.', true);
-  html += switchRow('notifCapture', 'Быстрый захват', 'Подтверждать сохранённые заметки и задачи.', true);
-  html += switchRow('notifUpdates', 'Обновления приложения', 'Сообщать о новых версиях NeX Hub.', true);
-  html += switchRow('notifDeadlines', 'Дедлайны проектов', 'Напоминать о сроках проектов накануне и в день дедлайна.', true);
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:notifications.title')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:notifications.hint')) + '</p>';
+  html += switchRow('notifEnabled', escapeHTML(t('settings:notifications.enabled')), escapeHTML(t('settings:notifications.enabledDesc')), true);
+  html += switchRow('notifDesktop', escapeHTML(t('settings:notifications.desktop')), escapeHTML(t('settings:notifications.desktopDesc')), true);
+  html += switchRow('notifScripts', escapeHTML(t('settings:notifications.scripts')), escapeHTML(t('settings:notifications.scriptsDesc')), true);
+  html += switchRow('notifCapture', escapeHTML(t('settings:notifications.capture')), escapeHTML(t('settings:notifications.captureDesc')), true);
+  html += switchRow('notifUpdates', escapeHTML(t('settings:notifications.updates')), escapeHTML(t('settings:notifications.updatesDesc')), true);
+  html += switchRow('notifDeadlines', escapeHTML(t('settings:notifications.deadlines')), escapeHTML(t('settings:notifications.deadlinesDesc')), true);
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">История</div>';
-  html += '<p class="settings-block-hint">Последние события хранятся локально. Очистка не влияет на проекты и задачи.</p>';
-  html += '<div id="notifHistoryBox" class="notif-settings-state"><span class="settings-block-hint">Загрузка…</span></div>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnClearNotifications" type="button" style="margin-top:12px">' + svgIcon('trash', 'sm') + ' Очистить историю</button>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:notifications.historyTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:notifications.historyHint')) + '</p>';
+  html += '<div id="notifHistoryBox" class="notif-settings-state"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnClearNotifications" type="button" style="margin-top:12px">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:notifications.clear')) + '</button>';
   html += '</div>';
 
   return html;
@@ -1452,7 +1625,7 @@ function paintNotificationSettings(data) {
       desktop.checked = false;
       desktop.disabled = true;
       const row = desktop.closest('.switch-row');
-      if (row) row.title = 'Системные уведомления недоступны в этой системе';
+      if (row) row.title = t('settings:notifications.desktopUnsupported');
     }
   }
   return state;
@@ -1464,13 +1637,13 @@ function paintNotificationHistory(items) {
   const list = Array.isArray(items) ? items : [];
   const unread = list.filter(function(item) { return !item.read; }).length;
   if (!list.length) {
-    box.innerHTML = '<span class="settings-block-hint">Уведомлений пока нет.</span>';
+    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:notifications.empty')) + '</span>';
     return;
   }
   box.innerHTML = '<div class="notif-settings-line">' +
-    '<span class="notif-settings-count">' + list.length + '</span>' +
-    '<span class="settings-block-hint">' + (list.length === 1 ? 'уведомление' : (list.length < 5 ? 'уведомления' : 'уведомлений')) +
-    ' · ' + unread + ' непрочитанных</span>' +
+    '<span class="settings-block-hint">' +
+    escapeHTML(t('settings:notifications.historyCount', { total: list.length, unread: unread })) +
+    '</span>' +
     '</div>';
 }
 
@@ -1486,7 +1659,7 @@ async function loadNotificationSettings() {
     const box = document.getElementById('notifHistoryBox');
     if (box) {
       box.innerHTML = '<span class="settings-block-hint" style="color:var(--red)">' +
-        escapeHTML(err.message || 'Не удалось загрузить настройки уведомлений') + '</span>';
+        escapeHTML(getErrorMessage(err, t, t('settings:notifications.loadFailed'))) + '</span>';
     }
   }
 }
@@ -1505,7 +1678,7 @@ function bindNotificationSettingsEvents() {
         paintNotificationSettings(nextState);
       } catch (err) {
         el.checked = !el.checked;
-        showToast(err.message || 'Не удалось сохранить настройку', true);
+        showToast(getErrorMessage(err, t, t('settings:error.saveSettingFailed')), true);
       } finally {
         el.disabled = false;
         if (nextState && nextState.enabled === false) {
@@ -1522,14 +1695,14 @@ function bindNotificationSettingsEvents() {
   const clearBtn = document.getElementById('btnClearNotifications');
   if (clearBtn) {
     clearBtn.addEventListener('click', async function() {
-      if (!window.confirm('Очистить историю уведомлений?')) return;
+      if (!window.confirm(t('settings:notifications.clearConfirm'))) return;
       clearBtn.disabled = true;
       try {
         await clearNotificationHistory();
         paintNotificationHistory([]);
-        showToast('История уведомлений очищена');
+        showToast(t('settings:notifications.cleared'));
       } catch (err) {
-        showToast(err.message || 'Не удалось очистить историю', true);
+        showToast(getErrorMessage(err, t, t('settings:notifications.clearFailed')), true);
       } finally {
         clearBtn.disabled = false;
       }
@@ -1546,7 +1719,7 @@ async function loadDesktopSettings() {
   } catch (err) {
     const hint = document.getElementById('desktopShortcutHint');
     if (hint) {
-      hint.textContent = err.message || 'Не удалось загрузить настройки';
+      hint.textContent = getErrorMessage(err, t, t('settings:desktop.loadFailed'));
       hint.style.color = 'var(--red)';
     }
   }
@@ -1581,13 +1754,13 @@ function paintDesktopSettings(data) {
       hint.textContent = state.shortcutError;
       hint.style.color = 'var(--red)';
     } else if (!state.quickCaptureEnabled) {
-      hint.textContent = 'Сочетание отключено — быстрый захват можно открыть из меню трея.';
+      hint.textContent = t('settings:desktop.shortcutDisabled');
       hint.style.color = '';
     } else if (state.shortcutRegistered) {
-      hint.textContent = 'Сочетание активно и работает поверх других окон.';
+      hint.textContent = t('settings:desktop.shortcutActive');
       hint.style.color = '';
     } else {
-      hint.textContent = 'Сочетание пока не зарегистрировано.';
+      hint.textContent = t('settings:desktop.shortcutNotRegistered');
       hint.style.color = 'var(--text-tertiary)';
     }
   }
@@ -1629,7 +1802,7 @@ async function saveDesktopSettings(patch) {
     paintDesktopSettings(state);
     if (state.shortcutError) showToast(state.shortcutError, true);
   } catch (err) {
-    showToast(err.message || 'Не удалось сохранить настройку', true);
+    showToast(getErrorMessage(err, t, t('settings:error.saveSettingFailed')), true);
     if (desktopStateCache) paintDesktopSettings(desktopStateCache);
   }
 }
@@ -1637,56 +1810,77 @@ async function saveDesktopSettings(patch) {
 /* ============================= MCP и API ============================= */
 
 let integrationState = null;
+let apiPortGuardRelease = null;
+
+// Порт API применяется кнопкой, а не на каждое нажатие: пока поле отличается
+// от сохранённого значения, смена языка не должна перерисовывать настройки.
+function refreshApiPortGuard(port) {
+  if (apiPortGuardRelease) {
+    apiPortGuardRelease();
+    apiPortGuardRelease = null;
+  }
+  if (!port) return;
+  const baseline = String(port.value || '');
+  apiPortGuardRelease = registerUnsavedGuard(function() {
+    const el = document.getElementById('apiPort');
+    if (!el || !el.isConnected) return false;
+    return String(el.value || '') !== baseline;
+  }, { element: port });
+}
 
 function renderIntegrations() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Локальный API и MCP</div>';
-  html += '<p class="settings-block-hint">Сервер слушает только 127.0.0.1 и требует токен. Через него ИИ-клиенты и другие программы могут читать проекты, создавать заметки и задачи, запускать скрипты.</p>';
-  html += '<div id="apiStateBox" class="api-state"><span class="settings-block-hint">Загрузка…</span></div>';
-  html += switchRow('apiEnabled', 'Включить локальный API', 'Порт открывается только на этом компьютере. Снаружи доступ закрыт.', false);
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.apiTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.apiHint')) + '</p>';
+  html += '<div id="apiStateBox" class="api-state"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
+  html += switchRow('apiEnabled', escapeHTML(t('settings:integrations.enable')), escapeHTML(t('settings:integrations.enableDesc')), false);
   html += '<div class="form-grid api-port-grid">';
   html += '<div class="form-group" style="margin:0">';
-  html += '<label class="form-label" for="apiPort">Порт</label>';
+  html += '<label class="form-label" for="apiPort">' + escapeHTML(t('settings:integrations.portLabel')) + '</label>';
   html += '<input class="form-input" id="apiPort" type="number" min="1024" max="65535" step="1" inputmode="numeric">';
-  html += '<p class="form-hint">По умолчанию 45917. После смены порта сервер перезапустится.</p>';
+  html += '<p class="form-hint">' + escapeHTML(t('settings:integrations.portHint')) + '</p>';
   html += '</div>';
   html += '<div class="form-group" style="margin:0;display:flex;align-items:flex-start;padding-top:23px">';
-  html += '<button class="btn btn-secondary" id="btnApplyApiPort" type="button">Применить порт</button>';
+  html += '<button class="btn btn-secondary" id="btnApplyApiPort" type="button">' + escapeHTML(t('settings:integrations.applyPort')) + '</button>';
   html += '</div>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Подключения</div>';
-  html += '<p class="settings-block-hint">Кто и когда обращался к MCP или REST API. HTTP не сообщает об отключении, поэтому здесь видна последняя активность.</p>';
-  html += '<div id="apiPresenceBox" class="api-state api-presence"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.connectionsTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.connectionsHint')) + '</p>';
+  html += '<div id="apiPresenceBox" class="api-state api-presence"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Токен доступа</div>';
-  html += '<p class="settings-block-hint">Передавайте его в заголовке <code>Authorization: Bearer …</code>. Если токен попал не туда — создайте новый, старый перестанет работать.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.tokenTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.tokenHintBefore')) + ' <code>Authorization: Bearer …</code>' + escapeHTML(t('settings:integrations.tokenHintAfter')) + '</p>';
   html += '<div class="api-token-row">';
   html += '<input class="form-input api-token-input" id="apiToken" type="text" readonly spellcheck="false">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnCopyApiToken" type="button">' + svgIcon('copy', 'sm') + ' Копировать</button>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnRegenerateApiToken" type="button">' + svgIcon('refresh', 'sm') + ' Новый токен</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnCopyApiToken" type="button">' + svgIcon('copy', 'sm') + ' ' + escapeHTML(t('settings:integrations.copy')) + '</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnRegenerateApiToken" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:integrations.newToken')) + '</button>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">Подключение MCP</div>';
-  html += '<p class="settings-block-hint">Добавьте этот фрагмент в конфигурацию MCP-клиента с поддержкой HTTP (Cursor, MCP Inspector, mcp-remote и другие).</p>';
-  html += '<pre class="api-snippet" id="apiMcpSnippet">Загрузка…</pre>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.mcpTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.mcpHint')) + '</p>';
+  html += '<pre class="api-snippet" id="apiMcpSnippet">' + escapeHTML(t('common:loading')) + '</pre>';
   html += '<div class="api-snippet-actions">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnCopyMcpSnippet" type="button">' + svgIcon('copy', 'sm') + ' Копировать конфигурацию</button>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnCopyMcpSnippet" type="button">' + svgIcon('copy', 'sm') + ' ' + escapeHTML(t('settings:integrations.copyConfig')) + '</button>';
   html += '</div>';
   html += '</div>';
 
   html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">REST API</div>';
-  html += '<p class="settings-block-hint">Те же данные доступны обычными HTTP-запросами. Например, список проектов:</p>';
-  html += '<pre class="api-snippet" id="apiRestSnippet">Загрузка…</pre>';
-  html += '<p class="settings-block-hint" style="margin-top:12px">Методы: <code>/v1/projects</code>, <code>/v1/projects/:id</code>, <code>/v1/search?q=</code>, <code>/v1/tasks</code>, <code>/v1/notes</code>, <code>/v1/scripts</code>, <code>/v1/scripts/ports</code>, <code>/v1/activity</code>.</p>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.restTitle')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.restHint')) + '</p>';
+  html += '<pre class="api-snippet" id="apiRestSnippet">' + escapeHTML(t('common:loading')) + '</pre>';
+  const restMethodList = ['/v1/projects', '/v1/projects/:id', '/v1/search?q=', '/v1/tasks', '/v1/notes', '/v1/scripts', '/v1/scripts/ports', '/v1/activity'];
+  const restMethodsHtml = restMethodList.map(function(method) {
+    return '<code>' + escapeHTML(method) + '</code>';
+  }).join(', ');
+  html += '<p class="settings-block-hint" style="margin-top:12px">' + escapeHTML(t('settings:integrations.restMethodsLead')) + ' ' + restMethodsHtml + '.</p>';
   html += '</div>';
 
   return html;
@@ -1694,7 +1888,7 @@ function renderIntegrations() {
 
 async function loadIntegrations() {
   const box = document.getElementById('apiStateBox');
-  if (box) box.innerHTML = '<span class="settings-block-hint">Загрузка…</span>';
+  if (box) box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
 
   try {
     const data = await api.getApiSettings();
@@ -1704,7 +1898,7 @@ async function loadIntegrations() {
   } catch (err) {
     if (box) {
       box.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
-        escapeHTML(err.message || 'Не удалось загрузить настройки API') + '</p>';
+        escapeHTML(getErrorMessage(err, t, t('settings:integrations.loadFailed'))) + '</p>';
     }
   }
 }
@@ -1719,15 +1913,18 @@ function paintIntegrations(state) {
   const rest = document.getElementById('apiRestSnippet');
 
   if (enabled) enabled.checked = !!data.enabled;
-  if (port) port.value = data.port || 45917;
+  if (port) {
+    port.value = data.port || 45917;
+    refreshApiPortGuard(port);
+  }
   if (token) token.value = data.token || '';
 
   if (box) {
     const badge = data.running
-      ? '<span class="badge badge-success">работает</span>'
+      ? '<span class="badge badge-success">' + escapeHTML(t('settings:integrations.statusRunning')) + '</span>'
       : data.enabled
-        ? '<span class="badge badge-warning">не запущен</span>'
-        : '<span class="badge badge-default">выключен</span>';
+        ? '<span class="badge badge-warning">' + escapeHTML(t('settings:integrations.statusStopped')) + '</span>'
+        : '<span class="badge badge-default">' + escapeHTML(t('settings:integrations.statusDisabled')) + '</span>';
     let html = '<div class="api-state-line">' + badge;
     if (data.running) {
       html += '<span class="api-state-url">' + escapeHTML(data.mcpUrl || '') + '</span>';
@@ -1769,21 +1966,23 @@ function paintPresence(connections) {
 
   const data = connections || {};
   if (!data.visible) {
-    box.innerHTML = '<span class="settings-block-hint">Пока никто не обращался. Индикатор появится в сайдбаре, когда MCP-клиент или программа подключится к API.</span>';
+    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:integrations.presenceEmpty')) + '</span>';
     return;
   }
 
   const clients = Array.isArray(data.clients) ? data.clients : [];
   let html = '<div class="api-presence-head">';
   html += '<span class="api-presence-dot' + (data.active ? ' is-active' : '') + '"></span>';
-  html += '<span class="api-presence-title">' + (data.active ? 'Активность прямо сейчас' : 'Недавняя активность') + '</span>';
+  html += '<span class="api-presence-title">' + escapeHTML(data.active
+    ? t('settings:integrations.activeNow')
+    : t('settings:integrations.recentActivity')) + '</span>';
   html += '<span class="api-presence-time">' + escapeHTML(formatRelativeTime(data.lastActivityAt)) + '</span>';
   html += '</div>';
 
   if (clients.length) {
     html += '<div class="api-presence-clients">';
     clients.forEach(function(client) {
-      const label = [client.name, client.version].filter(Boolean).join(' ') || 'MCP-клиент';
+      const label = [client.name, client.version].filter(Boolean).join(' ') || t('settings:integrations.mcpClient');
       html += '<div class="api-presence-client">';
       html += '<span class="api-presence-client-name">' + escapeHTML(label) + '</span>';
       if (clients.length > 1) {
@@ -1796,7 +1995,11 @@ function paintPresence(connections) {
 
   const mcpRequests = Number(data.mcp && data.mcp.requests) || 0;
   const restRequests = Number(data.rest && data.rest.requests) || 0;
-  html += '<div class="api-presence-meta">MCP-запросов: ' + mcpRequests + ' · REST-запросов: ' + restRequests + '</div>';
+  html += '<div class="api-presence-meta">' +
+    escapeHTML(t('settings:integrations.requests', {
+      mcp: format.formatNumber(mcpRequests),
+      rest: format.formatNumber(restRequests)
+    })) + '</div>';
   box.innerHTML = html;
 }
 
@@ -1827,10 +2030,12 @@ function bindIntegrationEvents() {
         const data = await api.updateApiSettings({ enabled: enabled.checked });
         integrationState = data.api || data;
         paintIntegrations(integrationState);
-        showToast(integrationState.error || (integrationState.running ? 'API запущен' : 'API выключен'), !!integrationState.error);
+        showToast(integrationState.error || (integrationState.running
+          ? t('settings:integrations.apiStarted')
+          : t('settings:integrations.apiStopped')), !!integrationState.error);
       } catch (err) {
         enabled.checked = !enabled.checked;
-        showToast(err.message || 'Не удалось изменить настройку', true);
+        showToast(getErrorMessage(err, t, t('settings:integrations.changeFailed')), true);
       } finally {
         enabled.disabled = false;
       }
@@ -1841,7 +2046,7 @@ function bindIntegrationEvents() {
     portButton.addEventListener('click', async function() {
       const value = parseInt(portInput.value, 10);
       if (!value || value < 1024 || value > 65535) {
-        showToast('Порт должен быть от 1024 до 65535', true);
+        showToast(t('settings:integrations.portInvalid'), true);
         return;
       }
       portButton.disabled = true;
@@ -1849,9 +2054,9 @@ function bindIntegrationEvents() {
         const data = await api.updateApiSettings({ port: value });
         integrationState = data.api || data;
         paintIntegrations(integrationState);
-        showToast(integrationState.error || 'Порт сохранён', !!integrationState.error);
+        showToast(integrationState.error || t('settings:integrations.portSaved'), !!integrationState.error);
       } catch (err) {
-        showToast(err.message || 'Не удалось сохранить порт', true);
+        showToast(getErrorMessage(err, t, t('settings:integrations.portSaveFailed')), true);
       } finally {
         portButton.disabled = false;
       }
@@ -1861,21 +2066,21 @@ function bindIntegrationEvents() {
   if (copyToken) {
     copyToken.addEventListener('click', function() {
       const token = integrationState && integrationState.token ? integrationState.token : '';
-      copyText(token, 'Токен скопирован');
+      copyText(token, t('settings:integrations.tokenCopied'));
     });
   }
 
   if (regenerate) {
     regenerate.addEventListener('click', async function() {
-      if (!window.confirm('Создать новый токен? Старый токен перестанет работать.')) return;
+      if (!window.confirm(t('settings:integrations.tokenConfirm'))) return;
       regenerate.disabled = true;
       try {
         const data = await api.regenerateApiToken();
         integrationState = data.api || data;
         paintIntegrations(integrationState);
-        showToast('Новый токен создан');
+        showToast(t('settings:integrations.tokenCreated'));
       } catch (err) {
-        showToast(err.message || 'Не удалось создать токен', true);
+        showToast(getErrorMessage(err, t, t('settings:integrations.tokenCreateFailed')), true);
       } finally {
         regenerate.disabled = false;
       }
@@ -1885,7 +2090,7 @@ function bindIntegrationEvents() {
   if (copyMcp) {
     copyMcp.addEventListener('click', function() {
       const text = document.getElementById('apiMcpSnippet');
-      copyText(text ? text.textContent : '', 'Конфигурация скопирована');
+      copyText(text ? text.textContent : '', t('settings:integrations.configCopied'));
     });
   }
 }
@@ -1894,12 +2099,12 @@ function copyText(text, successMessage) {
   if (!text) return;
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(text).then(function() {
-      showToast(successMessage || 'Скопировано');
+      showToast(successMessage || t('settings:integrations.copied'));
     }).catch(function() {
-      showToast('Не удалось скопировать', true);
+      showToast(t('settings:error.copyFailed'), true);
     });
   } else {
-    showToast('Не удалось скопировать', true);
+    showToast(t('settings:error.copyFailed'), true);
   }
 }
 
@@ -1910,9 +2115,9 @@ let terminalSettingsCache = null;
 function renderScriptsSettings() {
   let html = '';
   html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">Оболочка по умолчанию</div>';
-  html += '<p class="settings-block-hint">Используется для скриптов, у которых не выбрана собственная оболочка. «Авто» означает cmd на Windows и sh на Unix.</p>';
-  html += '<div id="scriptShellBox"><span class="settings-block-hint">Загрузка…</span></div>';
+  html += '<div class="settings-block-label">' + escapeHTML(t('settings:shell.title')) + '</div>';
+  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:shell.hint')) + '</p>';
+  html += '<div id="scriptShellBox"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
   html += '</div>';
 
   return html;
@@ -1926,7 +2131,7 @@ async function loadTerminalSettings(force) {
     const btn = document.getElementById('btnRefreshShells');
     if (btn) btn.disabled = true;
   } else if (!terminalSettingsCache) {
-    box.innerHTML = '<span class="settings-block-hint">Загрузка…</span>';
+    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
   }
 
   try {
@@ -1936,7 +2141,7 @@ async function loadTerminalSettings(force) {
   } catch (err) {
     const current = document.getElementById('scriptShellBox');
     if (!current) return;
-    current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' + escapeHTML(err.message || 'Не удалось загрузить настройки оболочки') + '</p>';
+    current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' + escapeHTML(getErrorMessage(err, t, t('settings:shell.loadFailed'))) + '</p>';
   }
 }
 
@@ -1947,15 +2152,20 @@ function paintTerminalSettings(data) {
   const shells = Array.isArray(data.shells) ? data.shells : [];
   const current = data.shell || 'auto';
   const defaultShell = shells.find(function(s) { return s.default; });
-  const autoLabel = 'Авто' + (defaultShell ? ' (' + defaultShell.label + ')' : '');
+  const autoLabel = defaultShell
+    ? t('settings:shell.autoWithDefault', { name: defaultShell.label })
+    : t('settings:shell.auto');
 
   let options = '<option value="auto"' + (current === 'auto' ? ' selected' : '') + '>' + escapeHTML(autoLabel) + '</option>';
   shells.forEach(function(shell) {
     const disabled = !shell.available && shell.id !== current;
+    const shellLabel = shell.available
+      ? shell.label
+      : t('settings:shell.optionNotFound', { name: shell.label });
     options += '<option value="' + escapeHTML(shell.id) + '"' +
       (current === shell.id ? ' selected' : '') +
       (disabled ? ' disabled' : '') + '>' +
-      escapeHTML(shell.label) + (shell.available ? '' : ' — не найдена') +
+      escapeHTML(shellLabel) +
       '</option>';
   });
 
@@ -1963,22 +2173,22 @@ function paintTerminalSettings(data) {
   shells.forEach(function(shell) {
     rows += '<div class="script-shell-item' + (shell.available ? '' : ' missing') + '">';
     rows += '<span class="script-shell-name">' + escapeHTML(shell.label) +
-      (shell.available ? '' : ' <span class="script-shell-badge">не найдена</span>') + '</span>';
+      (shell.available ? '' : ' <span class="script-shell-badge">' + escapeHTML(t('settings:shell.notFoundBadge')) + '</span>') + '</span>';
     rows += '<span class="script-shell-path" title="' + escapeHTML(shell.path || '') + '">' +
-      escapeHTML(shell.path || 'Не обнаружена в системе') + '</span>';
+      escapeHTML(shell.path || t('settings:shell.notFoundPath')) + '</span>';
     rows += '</div>';
   });
 
   box.innerHTML = '' +
     '<div class="form-group">' +
-      '<label class="form-label" for="settingsScriptShell">Оболочка</label>' +
+      '<label class="form-label" for="settingsScriptShell">' + escapeHTML(t('settings:shell.label')) + '</label>' +
       '<select class="form-select" id="settingsScriptShell">' + options + '</select>' +
-      '<p class="form-hint">Изменение сохраняется сразу. У каждого скрипта можно выбрать свою оболочку.</p>' +
+      '<p class="form-hint">' + escapeHTML(t('settings:shell.selectHint')) + '</p>' +
     '</div>' +
-    (data.missing ? '<p class="form-hint" style="color:var(--red)">Выбранная оболочка не найдена на компьютере. Выберите другую.</p>' : '') +
+    (data.missing ? '<p class="form-hint" style="color:var(--red)">' + escapeHTML(t('settings:shell.missing')) + '</p>' : '') +
     '<div class="script-shell-list">' + rows + '</div>' +
     '<div style="margin-top:12px">' +
-      '<button class="btn btn-secondary btn-sm" id="btnRefreshShells">' + svgIcon('refresh', 'sm') + ' Обновить список</button>' +
+      '<button class="btn btn-secondary btn-sm" id="btnRefreshShells">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:shell.refresh')) + '</button>' +
     '</div>';
 
   const select = document.getElementById('settingsScriptShell');
@@ -1990,11 +2200,11 @@ function paintTerminalSettings(data) {
         const next = await api.updateTerminalSettings(value);
         terminalSettingsCache = next;
         paintTerminalSettings(next);
-        showToast('Оболочка сохранена');
+        showToast(t('settings:shell.saved'));
       } catch (err) {
         select.disabled = false;
         select.value = current;
-        showToast(err.message || 'Не удалось сохранить оболочку', true);
+        showToast(getErrorMessage(err, t, t('settings:shell.saveFailed')), true);
       }
     });
   }
@@ -2011,8 +2221,8 @@ function renderDevPlaceholder() {
   let html = '';
   html += '<div class="dev-placeholder">';
   html += '<div class="dev-icon">' + svgIcon('settings', 'xl') + '</div>';
-  html += '<h3>В разработке</h3>';
-  html += '<p>Этот раздел скоро появится. Мы уже работаем над ним.</p>';
+  html += '<h3>' + escapeHTML(t('settings:placeholder.title')) + '</h3>';
+  html += '<p>' + escapeHTML(t('settings:placeholder.text')) + '</p>';
   html += '</div>';
   return html;
 }
@@ -2058,6 +2268,8 @@ function bindSectionEvents(tab) {
     loadNotificationSettings();
   } else if (tab === 'appearance') {
     bindAppearanceEvents();
+  } else if (tab === 'language') {
+    bindLanguageEvents();
   } else if (tab === 'hotkeys') {
     bindHotkeyEvents();
   } else if (tab === 'browser') {
@@ -2142,14 +2354,14 @@ function bindAppearanceEvents() {
           return el && el.classList.contains('active');
         });
         if (visible.length <= 1) {
-          showToast('Оставьте хотя бы одну вкладку', true);
+          showToast(t('settings:appearance.tabsMinOne'), true);
           return;
         }
       }
       const nextActive = !isActive;
       btn.classList.toggle('active', nextActive);
       btn.setAttribute('aria-pressed', String(nextActive));
-      btn.title = nextActive ? 'Скрыть вкладку' : 'Показать вкладку';
+      btn.title = nextActive ? t('settings:appearance.tabsHide') : t('settings:appearance.tabsShow');
 
       const visible = PROJECT_TABS
         .filter(function(item) {

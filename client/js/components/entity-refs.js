@@ -1,4 +1,5 @@
 import { svgIcon, escapeHTML } from '../utils/dom.js';
+import { t } from '../i18n/runtime.mjs';
 
 function selectedSet(values) {
   return new Set((Array.isArray(values) ? values : []).map(String));
@@ -21,7 +22,7 @@ function buildNotesPickerHTML(prefix, label, notes, selectedIds) {
           ${list.map(item => `
             <label class="picker-option">
               <input type="checkbox" value="${escapeHTML(String(item.id))}" ${selected.has(String(item.id)) ? 'checked' : ''}>
-              <span class="picker-option-text">${escapeHTML(item.title || 'Без заголовка')}</span>
+              <span class="picker-option-text">${escapeHTML(item.title || t('widgets:entityRefs.untitled'))}</span>
             </label>
           `).join('')}
         </div>
@@ -43,7 +44,7 @@ function buildTasksPickerHTML(prefix, label, checklist, categories, selectedIds)
     if (groupItems.length) groups.push({ id: String(cat.id), name: cat.name, items: groupItems });
   });
   const uncategorized = items.filter(i => !i.category_id || !catIds.has(String(i.category_id)));
-  if (uncategorized.length) groups.push({ id: '', name: 'Без папки', items: uncategorized });
+  if (uncategorized.length) groups.push({ id: '', name: t('widgets:entityRefs.uncategorized'), items: uncategorized });
   if (!groups.length) return '';
 
   const categoryKeyOf = (item) => (item.category_id && catIds.has(String(item.category_id))) ? String(item.category_id) : '';
@@ -72,8 +73,8 @@ function buildTasksPickerHTML(prefix, label, checklist, categories, selectedIds)
         </button>
         <div class="picker-menu task-picker-menu" id="${prefix}Menu" style="display:none">
           <div class="picker-category-row">
-            <label class="picker-category-label" for="${prefix}Category">Папка</label>
-            <select class="form-select picker-category" id="${prefix}Category" title="Выберите папку задач">${categoryOptions}</select>
+            <label class="picker-category-label" for="${prefix}Category">${escapeHTML(t('widgets:entityRefs.folder'))}</label>
+            <select class="form-select picker-category" id="${prefix}Category" title="${escapeHTML(t('widgets:entityRefs.chooseFolderTitle'))}">${categoryOptions}</select>
           </div>
           <div class="picker-tasks" id="${prefix}Tasks">${taskOptions}</div>
         </div>
@@ -89,12 +90,12 @@ function bindNotesPicker(overlay, prefix) {
 
   const updateSummary = () => {
     const checked = Array.from(menu.querySelectorAll('input[type="checkbox"]:checked'));
-    if (!checked.length) summary.textContent = 'Не выбрано';
+    if (!checked.length) summary.textContent = t('widgets:entityRefs.notSelected');
     else if (checked.length === 1) {
       const option = checked[0].closest('.picker-option');
       const text = option ? option.querySelector('.picker-option-text') : null;
-      summary.textContent = text ? text.textContent : 'Выбрано: 1';
-    } else summary.textContent = 'Выбрано заметок: ' + checked.length;
+      summary.textContent = text ? text.textContent : t('widgets:entityRefs.selectedOne');
+    } else summary.textContent = t('widgets:entityRefs.notesSelected', { count: checked.length });
   };
 
   toggle.addEventListener('click', (e) => {
@@ -126,12 +127,12 @@ function bindTasksPicker(overlay, prefix) {
 
   const updateSummary = () => {
     const checked = Array.from(menu.querySelectorAll('input[type="checkbox"]:checked'));
-    if (!checked.length) summary.textContent = 'Не выбрано';
+    if (!checked.length) summary.textContent = t('widgets:entityRefs.notSelected');
     else if (checked.length === 1) {
       const option = checked[0].closest('.picker-option');
       const text = option ? option.querySelector('.picker-option-text') : null;
-      summary.textContent = text ? text.textContent : 'Выбрано: 1';
-    } else summary.textContent = 'Выбрано задач: ' + checked.length;
+      summary.textContent = text ? text.textContent : t('widgets:entityRefs.selectedOne');
+    } else summary.textContent = t('widgets:entityRefs.tasksSelected', { count: checked.length });
   };
 
   const applyCategoryFilter = () => {
@@ -191,14 +192,14 @@ export function refsFieldHTML(prefix, project, selected, options) {
 
   const notesPicker = opts.showNotes === false ? '' : buildNotesPickerHTML(
     prefix + 'Note',
-    opts.noteLabel || 'Заметки',
+    opts.noteLabel || t('widgets:entityRefs.notes'),
     notes,
     selectedNoteIds
   );
 
   const tasksPicker = opts.showTasks === false ? '' : buildTasksPickerHTML(
     prefix + 'Task',
-    opts.taskLabel || 'Задачи',
+    opts.taskLabel || t('widgets:entityRefs.tasks'),
     checklist,
     p.checklistCategories || [],
     selectedChecklistIds
@@ -242,7 +243,7 @@ function collectRows(selected, project) {
     const note = notes.find(n => String(n.id) === String(id));
     return {
       id: String(id),
-      label: note ? (note.title || 'Без заголовка') : ('Заметка #' + id),
+      label: note ? (note.title || t('widgets:entityRefs.untitled')) : t('widgets:entityRefs.noteFallback', { id }),
       missing: !note
     };
   });
@@ -253,7 +254,7 @@ function collectRows(selected, project) {
       : null;
     return {
       id: String(id),
-      label: item ? item.text : ('Задача #' + id),
+      label: item ? item.text : t('widgets:entityRefs.taskFallback', { id }),
       priority: item ? item.priority : '',
       missing: !item
     };
@@ -271,10 +272,10 @@ export function refsChipsHTML(selected, project, options) {
   if (noteRows.length && opts.showNotes !== false) {
     groups.push(`
       <div class="ref-group">
-        <span class="note-links-label">${svgIcon('note', 'sm')} ${opts.noteLabel || 'Заметки'}:</span>
+        <span class="note-links-label">${svgIcon('note', 'sm')} ${escapeHTML(opts.noteLabel || t('widgets:entityRefs.notes'))}:</span>
         ${noteRows.map(row => `
           <button type="button" class="note-link-chip ref-chip${row.missing ? ' missing' : ''}"
-            data-ref-type="note" data-ref-id="${escapeHTML(row.id)}" title="Открыть заметку">
+            data-ref-type="note" data-ref-id="${escapeHTML(row.id)}" title="${escapeHTML(t('widgets:entityRefs.openNote'))}">
             ${escapeHTML(row.label)}
           </button>`).join('')}
       </div>`);
@@ -283,10 +284,10 @@ export function refsChipsHTML(selected, project, options) {
   if (taskRows.length && opts.showTasks !== false) {
     groups.push(`
       <div class="ref-group">
-        <span class="note-links-label">${svgIcon('check', 'sm')} ${opts.taskLabel || 'Задачи'}:</span>
+        <span class="note-links-label">${svgIcon('check', 'sm')} ${escapeHTML(opts.taskLabel || t('widgets:entityRefs.tasks'))}:</span>
         ${taskRows.map(row => `
           <button type="button" class="note-link-chip ref-chip${row.missing ? ' missing' : ''}"
-            data-ref-type="checklist" data-ref-id="${escapeHTML(row.id)}" title="Открыть задачу в чеклисте">
+            data-ref-type="checklist" data-ref-id="${escapeHTML(row.id)}" title="${escapeHTML(t('widgets:entityRefs.openTask'))}">
             ${escapeHTML(row.label)}${row.priority ? ` <span class="priority-badge priority-${row.priority}">${row.priority.toUpperCase()}</span>` : ''}
           </button>`).join('')}
       </div>`);
@@ -305,7 +306,7 @@ export function refsPreviewHTML(selected, project, options) {
   if (noteRows.length && opts.showNotes !== false) {
     groups.push(`
       <div class="mm-preview-files">
-        <div class="mm-preview-files-label">${svgIcon('note', 'sm')} ${opts.noteLabel || 'Заметки'}</div>
+        <div class="mm-preview-files-label">${svgIcon('note', 'sm')} ${escapeHTML(opts.noteLabel || t('widgets:entityRefs.notes'))}</div>
         ${noteRows.map(row => `
           <div class="mm-preview-file${row.missing ? ' missing' : ''}">
             ${svgIcon('note', 'sm')} <span>${escapeHTML(row.label)}</span>
@@ -316,7 +317,7 @@ export function refsPreviewHTML(selected, project, options) {
   if (taskRows.length && opts.showTasks !== false) {
     groups.push(`
       <div class="mm-preview-files">
-        <div class="mm-preview-files-label">${svgIcon('check', 'sm')} ${opts.taskLabel || 'Задачи'}</div>
+        <div class="mm-preview-files-label">${svgIcon('check', 'sm')} ${escapeHTML(opts.taskLabel || t('widgets:entityRefs.tasks'))}</div>
         ${taskRows.map(row => `
           <div class="mm-preview-file${row.missing ? ' missing' : ''}">
             ${svgIcon('check', 'sm')} <span>${escapeHTML(row.label)}</span>

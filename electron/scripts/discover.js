@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const backend = require('../lib/backend-i18n');
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024;
 const MAX_COMMAND_LENGTH = 4000;
@@ -407,9 +408,7 @@ function scanFolder(folderPath) {
   }
 
   if (!stat || !stat.isDirectory()) {
-    const err = new Error('Папка проекта не найдена. Выберите её заново во вкладке «Файлы».');
-    err.code = 'FOLDER_MISSING';
-    throw err;
+    throw backend.backendError('PROJECT_FOLDER_MISSING');
   }
 
   const rootFiles = listRootFiles(root);

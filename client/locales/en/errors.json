@@ -1,0 +1,191 @@
+{
+  "server": {
+    "message": "Server error"
+  },
+  "not_found": {
+    "message": "Not found"
+  },
+  "bad_request": {
+    "message": "Invalid request"
+  },
+  "invalid_url": {
+    "message": "Invalid URL"
+  },
+  "invalid_json": {
+    "message": "Invalid JSON"
+  },
+  "payload_too_large": {
+    "message": "Request body exceeds {limitMb} MB"
+  },
+  "validation_failed": {
+    "message": "Check the entered data"
+  },
+  "invalid_language_mode": {
+    "message": "Unknown language mode: {mode}"
+  },
+  "port_invalid": {
+    "message": "Port must be between 1024 and 65535"
+  },
+  "auth.required": {
+    "message": "Authentication required"
+  },
+  "auth.login_required": {
+    "message": "Sign in to NeX Hub to use the API"
+  },
+  "auth.token_required": {
+    "message": "NeX Hub token required (Authorization: Bearer …)"
+  },
+  "auth.invalid_credentials": {
+    "message": "Incorrect login or password"
+  },
+  "auth.invalid_recovery_code": {
+    "message": "Invalid recovery code"
+  },
+  "auth.invalid_current_password": {
+    "message": "Incorrect current password"
+  },
+  "auth.account_not_found": {
+    "message": "Account not found"
+  },
+  "auth.invalid_password": {
+    "message": "Incorrect password"
+  },
+  "auth.invalid_pin": {
+    "message": "Incorrect PIN"
+  },
+  "auth.invalid_account": {
+    "message": "Invalid account"
+  },
+  "auth.login_empty": {
+    "message": "Login can’t be empty"
+  },
+  "auth.password_too_short": {
+    "message": "Password must be at least 3 characters"
+  },
+  "auth.credentials_required": {
+    "message": "Login and password are required"
+  },
+  "auth.user_exists": {
+    "message": "User already exists"
+  },
+  "auth.username_taken": {
+    "message": "A user with this name already exists"
+  },
+  "auth.recovery_login_required": {
+    "message": "Login is required"
+  },
+  "auth.name_required": {
+    "message": "Name can’t be empty"
+  },
+  "auth.name_too_long": {
+    "message": "Name is too long (max. 64 characters)"
+  },
+  "auth.pin_format": {
+    "message": "PIN must contain 4–8 digits"
+  },
+  "auth.avatar_file_required": {
+    "message": "File not uploaded"
+  },
+  "auth.avatar_types": {
+    "message": "Supported images: PNG, JPG, WebP, GIF and BMP"
+  },
+  "auth.avatar_too_large": {
+    "message": "Avatar is too large (max. 8 MB)"
+  },
+  "auth.auto_lock_invalid": {
+    "message": "Invalid auto-lock value"
+  },
+  "shell.unknown": {
+    "message": "Unknown shell"
+  },
+  "shell.not_found": {
+    "message": "This shell wasn’t found on the computer"
+  },
+  "browser.not_found": {
+    "message": "This browser wasn’t found on the computer"
+  },
+  "api.address_invalid": {
+    "message": "Invalid address"
+  },
+  "api.mcp_post_only": {
+    "message": "This MCP server only accepts POST /mcp (HTTP JSON-RPC, no SSE)"
+  },
+  "api.method_not_allowed": {
+    "message": "Method not supported"
+  },
+  "api.server_create_failed": {
+    "message": "Couldn’t create server"
+  },
+  "api.port_busy": {
+    "message": "Port {port} is in use by another program"
+  },
+  "api.start_failed": {
+    "message": "Couldn’t start server"
+  },
+  "mcp.unknown_tool": {
+    "message": "Unknown tool: {name}"
+  },
+  "mcp.invalid_args": {
+    "message": "Invalid arguments"
+  },
+  "mcp.project_id_required": {
+    "message": "Specify projectId"
+  },
+  "mcp.hint_tools": {
+    "message": "List of tools: tools/list."
+  },
+  "mcp.hint_args": {
+    "message": "Check required fields and types in the tool schema (tools/list)."
+  },
+  "mcp.hint_project": {
+    "message": "Use list_projects or find_projects to find a project."
+  },
+  "mcp.arg.type": {
+    "message": "Expected type: {types}"
+  },
+  "mcp.arg.enum": {
+    "message": "Allowed values: {allowed}"
+  },
+  "mcp.arg.min_length": {
+    "message": "Minimum {min} characters"
+  },
+  "mcp.arg.max_length": {
+    "message": "Maximum {max} characters"
+  },
+  "mcp.arg.pattern": {
+    "message": "Doesn’t match the format {pattern}"
+  },
+  "mcp.arg.minimum": {
+    "message": "Minimum {min}"
+  },
+  "mcp.arg.maximum": {
+    "message": "Maximum {max}"
+  },
+  "mcp.arg.required": {
+    "message": "Required field"
+  },
+  "mcp.arg.unknown": {
+    "message": "Unknown argument"
+  },
+  "api.mcp_client_default": {
+    "message": "MCP client"
+  },
+  "mcp.error_header": {
+    "message": "Error"
+  },
+  "mcp.hint_prefix": {
+    "message": "Hint: "
+  },
+  "mcp.candidates_prefix": {
+    "message": "Candidates:"
+  },
+  "upload.invalid_path": {
+    "message": "Invalid upload path"
+  },
+  "upload.invalid_field": {
+    "message": "Invalid upload field"
+  },
+  "upload.failed": {
+    "message": "Couldn’t upload files"
+  }
+}

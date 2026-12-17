@@ -1,10 +1,12 @@
 import api from '../api.js';
 import { showToast } from './dom.js';
+import { t } from '../i18n/runtime.mjs';
+import { getErrorMessage } from './errors.mjs';
 
 export async function saveProjectsToFile() {
   try {
     const { requirePassword } = await import('../security.js');
-    if (!(await requirePassword('Подтвердите экспорт данных аккаунта в файл.'))) return;
+    if (!(await requirePassword(t('common:dataIO.exportPassword')))) return;
 
     console.log('📤 Сохранение начато...');
 
@@ -29,7 +31,7 @@ export async function saveProjectsToFile() {
         const handle = await window.showSaveFilePicker({
           suggestedName: filename,
           types: [{
-            description: 'JSON файл',
+            description: t('common:dataIO.jsonFileType'),
             accept: { 'application/json': ['.json'] }
           }]
         });
@@ -38,7 +40,7 @@ export async function saveProjectsToFile() {
         await writable.write(blob);
         await writable.close();
 
-        showToast('✅ Сохранено ' + (data.projects?.length || 0) + ' проектов');
+        showToast(t('common:dataIO.saved', { count: data.projects?.length || 0 }));
         console.log('✅ Сохранение завершено');
         return;
       } catch (err) {
@@ -60,10 +62,10 @@ export async function saveProjectsToFile() {
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-    showToast('✅ Сохранено ' + (data.projects?.length || 0) + ' проектов');
+    showToast(t('common:dataIO.saved', { count: data.projects?.length || 0 }));
   } catch (err) {
     console.error('❌ Ошибка сохранения:', err);
-    showToast('❌ Ошибка: ' + err.message, true);
+    showToast(t('common:dataIO.saveFailed', { message: getErrorMessage(err, t, String(err)) }), true);
   }
 }
 
@@ -90,17 +92,23 @@ export function importProjectsFromFile() {
 
           if (result.failed) {
             console.error('Ошибки импорта:', result.errors);
-            showToast('Загружено: ' + result.imported + ', ошибок: ' + result.failed, true);
+            showToast(t('common:dataIO.importedWithErrors', {
+              imported: result.imported,
+              failed: result.failed
+            }), true);
           } else if (result.renamed) {
-            showToast('Загружено: ' + result.imported + ' (новый ID у ' + result.renamed + ', старый был занят)');
+            showToast(t('common:dataIO.importedRenamed', {
+              imported: result.imported,
+              renamed: result.renamed
+            }));
           } else {
-            showToast('Загружено: ' + result.imported + ' проектов');
+            showToast(t('common:dataIO.imported', { count: result.imported }));
           }
         } else {
-          showToast('Неверный формат файла', true);
+          showToast(t('common:dataIO.invalidFormat'), true);
         }
       } catch (err) {
-        showToast('Ошибка загрузки: ' + err.message, true);
+        showToast(t('common:dataIO.importFailed', { message: getErrorMessage(err, t, String(err)) }), true);
       }
     };
     reader.readAsText(file);

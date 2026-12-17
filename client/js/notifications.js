@@ -1,5 +1,8 @@
 import auth from './auth.js';
-import { svgIcon, escapeHTML, formatRelativeTime, showToast } from './utils/dom.js';
+import { svgIcon, escapeHTML, showToast, formatRelativeTime } from './utils/dom.js';
+import { t, format, onLanguageChanged } from './i18n/runtime.mjs';
+import { getErrorMessage } from './utils/errors.mjs';
+import { normalizeNotificationItem, renderNotificationItem, renderNotificationTime } from './utils/notifications-render.mjs';
 
 const bridge = window.nexhub && window.nexhub.notifications ? window.nexhub.notifications : null;
 
@@ -24,17 +27,7 @@ const state = {
 };
 
 function normalizeItem(item) {
-  if (!item || !item.id) return null;
-  return {
-    id: String(item.id),
-    type: item.type || 'info',
-    title: String(item.title || 'Уведомление'),
-    body: String(item.body || ''),
-    createdAt: Number(item.createdAt) || Date.now(),
-    read: !!item.read,
-    userId: item.userId == null ? null : item.userId,
-    action: item.action && typeof item.action === 'object' ? item.action : null
-  };
+  return normalizeNotificationItem(item);
 }
 
 function applyPayload(payload) {
@@ -124,7 +117,7 @@ export function renderNotificationButton() {
   if (!auth.isLoggedIn()) return '';
 
   const unread = state.unread;
-  return '<button class="btn-icon notif-bell-btn' + (unread ? ' has-unread' : '') + '" data-notif-bell type="button" data-hover-tip="Уведомления" aria-label="Уведомления">' +
+  return '<button class="btn-icon notif-bell-btn' + (unread ? ' has-unread' : '') + '" data-notif-bell type="button" data-hover-tip="' + escapeHTML(t('widgets:notifications.title')) + '" aria-label="' + escapeHTML(t('widgets:notifications.title')) + '">' +
     svgIcon('bell') +
     '<span class="notif-bell-badge"' + (unread ? '' : ' hidden') + '>' + (unread > 99 ? '99+' : unread) + '</span>' +
   '</button>';
@@ -215,7 +208,7 @@ async function markAllRead() {
   if (state.open) renderPanel();
   if (bridge) {
     try { await bridge.markAllRead(); } catch (e) {
-      showToast('Не удалось отметить уведомления', true);
+      showToast(t('widgets:notifications.markFailed'), true);
     }
   }
 }
@@ -230,14 +223,16 @@ function typeIcon(type) {
 
 function itemHTML(item) {
   const icon = typeIcon(item.type);
+  const rendered = renderNotificationItem(item, { t: t, format: format });
+  const time = renderNotificationTime(item, formatRelativeTime);
   return '<button class="notif-item' + (item.read ? '' : ' is-unread') + '" type="button" data-id="' + escapeHTML(item.id) + '">' +
     '<span class="notif-ico is-' + escapeHTML(item.type) + '">' + svgIcon(icon, 'sm') + '</span>' +
     '<span class="notif-text">' +
-      '<span class="notif-title">' + escapeHTML(item.title) + '</span>' +
-      (item.body ? '<span class="notif-body">' + escapeHTML(item.body) + '</span>' : '') +
-      '<span class="notif-time">' + escapeHTML(formatRelativeTime(item.createdAt)) + '</span>' +
+      '<span class="notif-title">' + escapeHTML(rendered.title) + '</span>' +
+      (rendered.body ? '<span class="notif-body">' + escapeHTML(rendered.body) + '</span>' : '') +
+      '<span class="notif-time">' + escapeHTML(time) + '</span>' +
     '</span>' +
-    (item.read ? '' : '<span class="notif-dot" aria-label="Непрочитанное"></span>') +
+    (item.read ? '' : '<span class="notif-dot" aria-label="' + escapeHTML(t('widgets:notifications.unread')) + '"></span>') +
   '</button>';
 }
 
@@ -245,14 +240,14 @@ function panelHTML() {
   const items = state.items;
   const body = items.length
     ? items.map(itemHTML).join('')
-    : '<div class="notif-empty">' + svgIcon('bell', 'lg') + '<span>Пока нет уведомлений</span></div>';
+    : '<div class="notif-empty">' + svgIcon('bell', 'lg') + '<span>' + escapeHTML(t('widgets:notifications.empty')) + '</span></div>';
 
   return '<div class="notif-panel-head">' +
-      '<span class="notif-panel-title">Уведомления</span>' +
+      '<span class="notif-panel-title">' + escapeHTML(t('widgets:notifications.title')) + '</span>' +
       '<div class="notif-panel-actions">' +
-        '<button class="notif-link" id="notifReadAll" type="button"' + (state.unread ? '' : ' disabled') + '>Прочитать все</button>' +
-        '<button class="notif-link" id="notifClear" type="button"' + (items.length ? '' : ' disabled') + '>Очистить</button>' +
-        '<button class="notif-icon-btn" id="notifClose" type="button" title="Закрыть" aria-label="Закрыть">' + svgIcon('x', 'sm') + '</button>' +
+        '<button class="notif-link" id="notifReadAll" type="button"' + (state.unread ? '' : ' disabled') + '>' + escapeHTML(t('widgets:notifications.readAll')) + '</button>' +
+        '<button class="notif-link" id="notifClear" type="button"' + (items.length ? '' : ' disabled') + '>' + escapeHTML(t('widgets:notifications.clear')) + '</button>' +
+        '<button class="notif-icon-btn" id="notifClose" type="button" title="' + escapeHTML(t('widgets:notifications.close')) + '" aria-label="' + escapeHTML(t('widgets:notifications.close')) + '">' + svgIcon('x', 'sm') + '</button>' +
       '</div>' +
     '</div>' +
     '<div class="notif-list">' + body + '</div>';
@@ -265,7 +260,7 @@ function renderPanel() {
     panel.id = 'notifPanel';
     panel.className = 'notif-panel';
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Уведомления');
+    panel.setAttribute('aria-label', t('widgets:notifications.title'));
     document.body.appendChild(panel);
   }
   state.panel = panel;
@@ -282,9 +277,9 @@ function bindPanelEvents(panel) {
 
   const clear = panel.querySelector('#notifClear');
   if (clear) clear.addEventListener('click', function() {
-    if (!window.confirm('Очистить историю уведомлений?')) return;
+    if (!window.confirm(t('widgets:notifications.clearConfirm'))) return;
     clearNotificationHistory().catch(function(err) {
-      showToast(err.message || 'Не удалось очистить историю', true);
+      showToast(getErrorMessage(err, t, t('widgets:notifications.clearFailed')), true);
     });
   });
 
@@ -346,3 +341,13 @@ export function refreshNotificationBadge() {
   updateBadge();
   if (state.open) renderPanel();
 }
+
+// Keep the open panel and the bell labels in the active language after a live
+// switch; app.js re-renders the screen itself after this listener runs.
+onLanguageChanged(function () {
+  document.querySelectorAll('.notif-bell-btn').forEach(function (btn) {
+    btn.dataset.hoverTip = t('widgets:notifications.title');
+    btn.setAttribute('aria-label', t('widgets:notifications.title'));
+  });
+  if (state.open) renderPanel();
+});

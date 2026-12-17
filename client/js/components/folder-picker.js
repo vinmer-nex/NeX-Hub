@@ -1,14 +1,38 @@
 import api from '../api.js';
 import { openModal } from './modal.js';
 import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
+import { t, has } from '../i18n/runtime.mjs';
+import { getErrorMessage, renderErrorBlockHTML } from '../utils/errors.mjs';
 
-function placeIcon(name) {
-  const n = (name || '').toLowerCase();
-  if (n.indexOf('домаш') !== -1) return svgIcon('home', 'sm');
-  if (n.indexOf('стол') !== -1) return svgIcon('monitor', 'sm');
-  if (n.indexOf('загруз') !== -1) return svgIcon('download', 'sm');
-  if (n.indexOf('изображ') !== -1 || n.indexOf('картин') !== -1) return svgIcon('image', 'sm');
-  return svgIcon('folder', 'sm');
+const PLACE_ICONS = {
+  home: 'home',
+  desktop: 'monitor',
+  desktopOneDrive: 'monitor',
+  documents: 'folder',
+  documentsOneDrive: 'folder',
+  downloads: 'download',
+  pictures: 'image',
+  videos: 'video',
+  music: 'music'
+};
+
+function placeKeySuffix(id) {
+  if (typeof id !== 'string' || id.indexOf('builtin:place.') !== 0) return '';
+  return id.slice('builtin:place.'.length);
+}
+
+function placeLabel(place) {
+  const suffix = placeKeySuffix(place && place.id);
+  if (suffix) {
+    const key = 'builtins:place.' + suffix;
+    if (has(key)) return t(key);
+  }
+  return (place && place.name) || '';
+}
+
+function placeIcon(place) {
+  const suffix = placeKeySuffix(place && place.id);
+  return svgIcon(PLACE_ICONS[suffix] || 'folder', 'sm');
 }
 
 export function openFolderPicker(projectId, currentPath, onSelect) {
@@ -20,9 +44,9 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
         <aside class="fp-side" id="fpSide"></aside>
         <div class="fp-main">
           <div class="fp-toolbar">
-            <button type="button" class="btn btn-sm btn-secondary" id="fpUp" title="Вверх">${svgIcon('arrow-up', 'sm')}</button>
-            <input class="form-input fp-path" id="fpPath" type="text" placeholder="Введите путь, например C:\\Projects" value="${escapeHTML(currentPath || '')}">
-            <button type="button" class="btn btn-sm btn-secondary" id="fpGo">Перейти</button>
+            <button type="button" class="btn btn-sm btn-secondary" id="fpUp" title="${escapeHTML(t('errors-ui:folderPicker.up'))}">${svgIcon('arrow-up', 'sm')}</button>
+            <input class="form-input fp-path" id="fpPath" type="text" placeholder="${escapeHTML(t('errors-ui:folderPicker.pathPlaceholder'))}" value="${escapeHTML(currentPath || '')}">
+            <button type="button" class="btn btn-sm btn-secondary" id="fpGo">${escapeHTML(t('errors-ui:folderPicker.go'))}</button>
           </div>
           <div class="fp-list" id="fpList"></div>
         </div>
@@ -31,22 +55,22 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
   `;
 
   const footer = `
-    <button class="btn btn-secondary modal-close-x" type="button">Отмена</button>
-    <button class="btn btn-primary" id="modalSaveBtn" type="button">Выбрать эту папку</button>
+    <button class="btn btn-secondary modal-close-x" type="button">${escapeHTML(t('common:actions.cancel'))}</button>
+    <button class="btn btn-primary" id="modalSaveBtn" type="button">${escapeHTML(t('errors-ui:folderPicker.select'))}</button>
   `;
 
-  const overlay = openModal('Выбор папки проекта', body, async () => {
+  const overlay = openModal(t('errors-ui:folderPicker.title'), body, async () => {
     if (!state.path) {
-      showToast('Выберите папку', true);
+      showToast(t('errors-ui:folderPicker.choose'), true);
       return false;
     }
     try {
       await api.setFolder(projectId, state.path);
-      showToast('Папка выбрана');
+      showToast(t('errors-ui:folderPicker.selected'));
       if (onSelect) await onSelect(state.path);
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, { footer });
@@ -67,11 +91,11 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
   function renderSide() {
     let html = '';
     if (state.places && state.places.length) {
-      html += '<div class="fp-nav-title">Быстрый доступ</div>';
-      html += state.places.map(function(p) { return navItem(p.name, p.path, placeIcon(p.name)); }).join('');
+      html += '<div class="fp-nav-title">' + escapeHTML(t('errors-ui:folderPicker.quickAccess')) + '</div>';
+      html += state.places.map(function(p) { return navItem(placeLabel(p), p.path, placeIcon(p)); }).join('');
     }
     if (state.drives && state.drives.length) {
-      html += '<div class="fp-nav-title">Компьютер</div>';
+      html += '<div class="fp-nav-title">' + escapeHTML(t('errors-ui:folderPicker.computer')) + '</div>';
       html += state.drives.map(function(d) { return navItem(d.name, d.path, svgIcon('drive', 'sm')); }).join('');
     }
     sideEl.innerHTML = html;
@@ -82,7 +106,7 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
 
   function renderList() {
     if (!state.dirs.length) {
-      listEl.innerHTML = '<p class="fp-empty">Нет подпапок</p>';
+      listEl.innerHTML = '<p class="fp-empty">' + escapeHTML(t('errors-ui:folderPicker.noSubfolders')) + '</p>';
       return;
     }
     listEl.innerHTML = state.dirs.map(function(d) {
@@ -96,7 +120,7 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
   }
 
   async function navigate(fsPath) {
-    listEl.innerHTML = '<p class="fp-empty">Загрузка…</p>';
+    listEl.innerHTML = '<p class="fp-empty">' + escapeHTML(t('common:loading')) + '</p>';
     try {
       const data = await api.browseFs(fsPath);
       state.path = data.path;
@@ -109,7 +133,8 @@ export function openFolderPicker(projectId, currentPath, onSelect) {
       renderSide();
       renderList();
     } catch (err) {
-      listEl.innerHTML = '<p class="fp-empty">Не удалось открыть папку</p>';
+      listEl.innerHTML = '<div class="fp-empty">' +
+        renderErrorBlockHTML(err, t, t('git:error.openFolderFailed')) + '</div>';
     }
   }
 

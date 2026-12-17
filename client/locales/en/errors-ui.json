@@ -1,0 +1,197 @@
+{
+  "field.autoLockMinutes": {
+    "message": "Auto-lock, min"
+  },
+  "field.avatar": {
+    "message": "Avatar"
+  },
+  "field.branch": {
+    "message": "Branch"
+  },
+  "field.categoryId": {
+    "message": "Folder"
+  },
+  "field.color": {
+    "message": "Color"
+  },
+  "field.command": {
+    "message": "Command"
+  },
+  "field.currentPassword": {
+    "message": "Current password"
+  },
+  "field.date": {
+    "message": "Date"
+  },
+  "field.env": {
+    "message": "Environment variables"
+  },
+  "field.estimatedHours": {
+    "message": "Estimate, h"
+  },
+  "field.hash": {
+    "message": "Hash"
+  },
+  "field.id": {
+    "message": "ID"
+  },
+  "field.message": {
+    "message": "Message"
+  },
+  "field.name": {
+    "message": "Name"
+  },
+  "field.newPassword": {
+    "message": "New password"
+  },
+  "field.noteId": {
+    "message": "Note"
+  },
+  "field.number": {
+    "message": "Number"
+  },
+  "field.operation": {
+    "message": "Operation"
+  },
+  "field.order": {
+    "message": "Order"
+  },
+  "field.password": {
+    "message": "Password"
+  },
+  "field.pin": {
+    "message": "PIN"
+  },
+  "field.port": {
+    "message": "Port"
+  },
+  "field.position": {
+    "message": "Position"
+  },
+  "field.priority": {
+    "message": "Priority"
+  },
+  "field.projectId": {
+    "message": "Project"
+  },
+  "field.projects": {
+    "message": "Projects"
+  },
+  "field.recoveryCode": {
+    "message": "Recovery code"
+  },
+  "field.scripts": {
+    "message": "Scripts"
+  },
+  "field.shell": {
+    "message": "Shell"
+  },
+  "field.status": {
+    "message": "Status"
+  },
+  "field.target": {
+    "message": "Target"
+  },
+  "field.taskId": {
+    "message": "Task"
+  },
+  "field.text": {
+    "message": "Text"
+  },
+  "field.title": {
+    "message": "Title"
+  },
+  "field.username": {
+    "message": "Username"
+  },
+  "field.version": {
+    "message": "Version"
+  },
+  "field.workdir": {
+    "message": "Working folder"
+  },
+  "field.arguments": {
+    "message": "Arguments"
+  },
+  "fieldError": {
+    "message": "Field error"
+  },
+  "details": {
+    "message": "Details"
+  },
+  "hint": {
+    "message": "Hint"
+  },
+  "candidates": {
+    "message": "Candidates"
+  },
+  "technicalDetail": {
+    "message": "Technical details"
+  },
+  "client.notElectron": {
+    "message": "App is running outside Electron"
+  },
+  "client.serverError": {
+    "message": "Server error"
+  },
+  "client.fileReadFailed": {
+    "message": "Couldn’t read file"
+  },
+  "client.fileNotSelected": {
+    "message": "No file selected"
+  },
+  "client.genericError": {
+    "message": "Error"
+  },
+  "lock.title": {
+    "message": "App locked"
+  },
+  "lock.enterPinToContinue": {
+    "message": "Enter PIN to continue"
+  },
+  "lock.enterPin": {
+    "message": "Enter PIN"
+  },
+  "lock.unlock": {
+    "message": "Unlock"
+  },
+  "security.title": {
+    "message": "Confirmation"
+  },
+  "security.continuePassword": {
+    "message": "Enter your password to continue"
+  },
+  "security.confirm": {
+    "message": "Confirm"
+  },
+  "folderPicker.title": {
+    "message": "Select project folder"
+  },
+  "folderPicker.up": {
+    "message": "Up"
+  },
+  "folderPicker.pathPlaceholder": {
+    "message": "Enter a path, e.g. C:\\Projects"
+  },
+  "folderPicker.go": {
+    "message": "Go"
+  },
+  "folderPicker.select": {
+    "message": "Select this folder"
+  },
+  "folderPicker.choose": {
+    "message": "Select a folder"
+  },
+  "folderPicker.selected": {
+    "message": "Folder selected"
+  },
+  "folderPicker.quickAccess": {
+    "message": "Quick access"
+  },
+  "folderPicker.computer": {
+    "message": "Computer"
+  },
+  "folderPicker.noSubfolders": {
+    "message": "No subfolders"
+  }
+}

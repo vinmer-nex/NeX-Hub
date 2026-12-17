@@ -6,6 +6,8 @@ const fs = require('fs');
 const { pathToFileURL, fileURLToPath } = require('url');
 const browsers = require('./lib/browsers');
 const store = require('./browser-store');
+const backend = require('./lib/backend-i18n');
+const i18n = require('./i18n');
 
 // Высота панели вкладок + адресной строки. Реальное значение приходит из
 // renderer (browser:chromeHeight), константа нужна только до первого сообщения.
@@ -39,10 +41,16 @@ const PREVIEW_CAPTURE_DELAY = 120;
 
 const SEARCH_ENGINES = [
   { id: 'google', label: 'Google', url: 'https://www.google.com/search?q=' },
-  { id: 'yandex', label: 'Яндекс', url: 'https://yandex.ru/search/?text=' },
+  { id: 'yandex', labelKey: 'native:browser.engine.yandex', url: 'https://yandex.ru/search/?text=' },
   { id: 'duckduckgo', label: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
   { id: 'bing', label: 'Bing', url: 'https://www.bing.com/search?q=' }
 ];
+
+function engineLabel(engine) {
+  if (!engine) return '';
+  if (!engine.labelKey) return engine.label || '';
+  return i18n.t(engine.labelKey);
+}
 
 // id окна с панелью инструментов -> { win, tabs, activeId, ... }
 const entries = new Map();
@@ -89,7 +97,7 @@ function getTargetLabel() {
     const browser = browsers.getBrowser(target);
     if (browser) return browser.label;
   }
-  return 'системном браузере';
+  return i18n.t('native:browser.target.system');
 }
 
 function safeOrigin(url) {
@@ -372,30 +380,15 @@ function openInSelectedTarget(url) {
 function describeLoadError(errorCode, errorDescription) {
   const detail = String(errorDescription || '');
   const code = Number(errorCode) || 0;
-
-  const map = {
-    '-105': { title: 'Не удалось найти сайт', message: 'Проверьте адрес и подключение к сети.' },
-    '-106': { title: 'Нет подключения к интернету', message: 'Проверьте сеть и повторите попытку.' },
-    '-102': { title: 'Соединение отклонено', message: 'Сервер по этому адресу не принимает подключения. Возможно, локальный сервер не запущен.' },
-    '-118': { title: 'Сервер не отвечает', message: 'Превышено время ожидания ответа.' },
-    '-101': { title: 'Соединение сброшено', message: 'Сервер разорвал соединение.' },
-    '-109': { title: 'Адрес недоступен', message: 'Компьютер или сервер по этому адресу недоступен.' },
-    '-107': { title: 'Ошибка защищённого соединения', message: 'Не удалось установить HTTPS-соединение с сервером.' },
-    '-310': { title: 'Слишком много перенаправлений', message: 'Сайт перенаправляет запрос по кругу.' },
-    '-6': { title: 'Файл не найден', message: 'Проверьте путь к локальному файлу.' },
-    '-2': { title: 'Не удалось загрузить страницу', message: 'Сайт вернул ошибку или соединение было прервано.' },
-    '-20': { title: 'Запрос заблокирован', message: 'Загрузка была заблокирована браузером.' }
-  };
-
   if (/ERR_CERT/i.test(detail)) {
-    return { title: 'Сертификат сайта недействителен', message: 'Соединение с этим сайтом не защищено. Не вводите здесь пароли и данные карт.', detail: detail };
+    return backend.browserCertificateError(detail);
   }
-
-  const found = map[String(code)];
-  if (found) return { title: found.title, message: found.message, detail: detail };
+  const localized = backend.browserLoadError(code);
   return {
-    title: 'Не удалось загрузить страницу',
-    message: 'Проверьте адрес и подключение к сети, затем повторите попытку.',
+    code: localized.code,
+    params: localized.params,
+    title: localized.title,
+    message: localized.message,
     detail: detail
   };
 }
@@ -415,7 +408,7 @@ function getActiveTab(entry) {
 function tabSummary(tab) {
   return {
     id: tab.id,
-    title: tab.title || 'Новая вкладка',
+    title: tab.title || '',
     url: tab.url || '',
     favicon: tab.favicon || '',
     loading: !!tab.loading,
@@ -481,12 +474,56 @@ function sendTabs(entry) {
     }
   });
 
-  const title = active && active.title ? active.title + ' — NeX Browser' : 'NeX Browser';
+  updateWindowTitle(entry);
+
+  scheduleSessionSave(entry);
+}
+
+function updateWindowTitle(entry) {
+  if (!entry || !entry.win || entry.win.isDestroyed()) return;
+  const active = getActiveTab(entry);
+  const title = active && active.title
+    ? i18n.t('native:browser.window.tabTitle', { title: active.title })
+    : i18n.t('native:browser.window.title');
   try {
     entry.win.setTitle(title);
   } catch (e) {}
+}
 
-  scheduleSessionSave(entry);
+let languageListenerRegistered = false;
+
+// Смена языка в главном окне не должна требовать перезапуска мини-браузера:
+// обновляем заголовок и подпись цели открытия у каждого открытого окна,
+// перерисовываем открытые меню/подсказки. Контекстное меню закрываем — его
+// пункты и действия собраны под старый язык, новое откроется по ПКМ.
+function refreshLanguage() {
+  entries.forEach(function(entry) {
+    if (!entry || !entry.win || entry.win.isDestroyed()) return;
+    updateWindowTitle(entry);
+    const active = getActiveTab(entry);
+    if (active) sendTabState(entry, active);
+    if (!entry.panel) return;
+    if (entry.panel.kind === 'context') {
+      hidePanel(entry);
+      return;
+    }
+    const kind = entry.panel.kind;
+    const query = entry.panel.query;
+    refreshPanel(entry);
+    if (kind === 'suggestions' && entry.panel && entry.panel.kind === 'suggestions') {
+      const data = buildPanelData(entry, 'suggestions', query);
+      if (data) send(entry, 'browser:suggestions:update', { query: query, items: data.items || [] });
+    }
+  });
+}
+
+function registerLanguageListener() {
+  if (languageListenerRegistered) return;
+  languageListenerRegistered = true;
+  i18n.onChange(refreshLanguage);
+  if (typeof i18n.whenReady === 'function') {
+    i18n.whenReady().then(refreshLanguage).catch(function() {});
+  }
 }
 
 function sendTabState(entry, tab) {
@@ -601,7 +638,7 @@ function activateTab(entry, tabId) {
 function createTab(entry, url, options) {
   if (!entry || entry.win.isDestroyed()) return null;
   if (entry.tabs.length >= MAX_TABS) {
-    notice(entry, 'Достигнут лимит вкладок');
+    notice(entry, 'BROWSER_TAB_LIMIT');
     return null;
   }
 
@@ -771,8 +808,10 @@ function moveTab(entry, fromId, toId, after) {
   sendTabs(entry);
 }
 
-function notice(entry, message) {
-  send(entry, 'browser:notice', { text: String(message || '') });
+function notice(entry, code, params) {
+  const payload = backend.browserNotice(code, params);
+  send(entry, 'browser:notice', payload);
+  return payload;
 }
 
 function focusAddress(entry) {
@@ -785,12 +824,12 @@ function toggleBookmarkForTab(entry, tab) {
   if (!tab) return;
   const url = tab.url;
   if (!/^https?:\/\//i.test(url)) {
-    notice(entry, 'Эту страницу нельзя добавить в закладки');
+    notice(entry, 'BROWSER_BOOKMARK_UNSUPPORTED');
     return;
   }
   const result = store.toggleBookmark(url, tab.title, tab.favicon);
   if (result.changed) {
-    notice(entry, result.bookmarked ? 'Добавлено в закладки' : 'Удалено из закладок');
+    notice(entry, result.bookmarked ? 'BROWSER_BOOKMARK_ADDED' : 'BROWSER_BOOKMARK_REMOVED');
   }
   sendTabState(entry, tab);
   if (entry.panel && entry.panel.kind === 'bookmarks') refreshPanel(entry);
@@ -1121,63 +1160,64 @@ function showContextMenu(entry, tab, params) {
   }
 
   if (params.linkURL) {
-    add('Открыть ссылку в новой вкладке', {}, function() { openInNewTab(params.linkURL); });
-    add('Открыть ссылку в ' + targetLabel, {}, function() { openInSelectedTarget(params.linkURL); });
-    add('Копировать адрес ссылки', {}, function() { copy(params.linkURL); });
+    add(i18n.t('native:browser.context.openLinkNewTab'), {}, function() { openInNewTab(params.linkURL); });
+    add(i18n.t('native:browser.context.openLinkIn', { target: targetLabel }), {}, function() { openInSelectedTarget(params.linkURL); });
+    add(i18n.t('native:browser.context.copyLinkAddress'), {}, function() { copy(params.linkURL); });
     if (params.linkText) {
-      add('Копировать текст ссылки', {}, function() { copy(params.linkText); });
+      add(i18n.t('native:browser.context.copyLinkText'), {}, function() { copy(params.linkText); });
     }
     sep();
   }
 
   if (params.mediaType === 'image' && params.srcURL) {
-    add('Открыть изображение в новой вкладке', {}, function() { openInNewTab(params.srcURL); });
-    add('Скачать изображение', {}, function() {
+    add(i18n.t('native:browser.context.openImageNewTab'), {}, function() { openInNewTab(params.srcURL); });
+    add(i18n.t('native:browser.context.downloadImage'), {}, function() {
       try { contents.downloadURL(params.srcURL); } catch (e) {}
     });
-    add('Копировать изображение', {}, function() {
+    add(i18n.t('native:browser.context.copyImage'), {}, function() {
       try { contents.copyImageAt(params.x, params.y); } catch (e) {}
     });
     sep();
   }
 
   if (params.isEditable) {
-    add('Отменить', { hint: 'Ctrl+Z', enabled: editFlags.canUndo !== false }, function() {
+    add(i18n.t('native:browser.context.undo'), { hint: 'Ctrl+Z', enabled: editFlags.canUndo !== false }, function() {
       try { contents.undo(); } catch (e) {}
     });
-    add('Повторить', { hint: 'Ctrl+Shift+Z', enabled: editFlags.canRedo !== false }, function() {
+    add(i18n.t('native:browser.context.redo'), { hint: 'Ctrl+Shift+Z', enabled: editFlags.canRedo !== false }, function() {
       try { contents.redo(); } catch (e) {}
     });
     sep();
-    add('Вырезать', { hint: 'Ctrl+X', enabled: editFlags.canCut !== false }, function() {
+    add(i18n.t('native:browser.context.cut'), { hint: 'Ctrl+X', enabled: editFlags.canCut !== false }, function() {
       try { contents.cut(); } catch (e) {}
     });
-    add('Копировать', { hint: 'Ctrl+C', enabled: editFlags.canCopy !== false }, function() {
+    add(i18n.t('native:browser.context.copy'), { hint: 'Ctrl+C', enabled: editFlags.canCopy !== false }, function() {
       try { contents.copy(); } catch (e) {}
     });
-    add('Вставить', { hint: 'Ctrl+V', enabled: editFlags.canPaste !== false }, function() {
+    add(i18n.t('native:browser.context.paste'), { hint: 'Ctrl+V', enabled: editFlags.canPaste !== false }, function() {
       try { contents.paste(); } catch (e) {}
     });
-    add('Выделить всё', { hint: 'Ctrl+A' }, function() {
+    add(i18n.t('native:browser.context.selectAll'), { hint: 'Ctrl+A' }, function() {
       try { contents.selectAll(); } catch (e) {}
     });
     sep();
   } else if (params.selectionText) {
-    add('Копировать', { hint: 'Ctrl+C' }, function() { copy(params.selectionText); });
-    add('Искать «' + params.selectionText.slice(0, 28) + (params.selectionText.length > 28 ? '…' : '') + '»', {}, function() {
+    add(i18n.t('native:browser.context.copy'), { hint: 'Ctrl+C' }, function() { copy(params.selectionText); });
+    const selectionTail = params.selectionText.slice(0, 28) + (params.selectionText.length > 28 ? '…' : '');
+    add(i18n.t('native:browser.context.searchSelection', { text: selectionTail }), {}, function() {
       openInNewTab(buildSearchUrl(params.selectionText));
     });
     sep();
   }
 
-  add('Назад', { hint: 'Alt+←', enabled: canGoBack(contents) }, function() { goBack(contents); });
-  add('Вперёд', { hint: 'Alt+→', enabled: canGoForward(contents) }, function() { goForward(contents); });
-  add('Перезагрузить', { hint: 'Ctrl+R' }, function() { reloadTab(entry, tab); });
+  add(i18n.t('native:browser.menu.back'), { hint: 'Alt+←', enabled: canGoBack(contents) }, function() { goBack(contents); });
+  add(i18n.t('native:browser.menu.forward'), { hint: 'Alt+→', enabled: canGoForward(contents) }, function() { goForward(contents); });
+  add(i18n.t('native:browser.menu.reload'), { hint: 'Ctrl+R' }, function() { reloadTab(entry, tab); });
   sep();
-  add('Копировать адрес страницы', { enabled: !!tab.url }, function() { copy(tab.url); });
-  add('Открыть страницу в ' + targetLabel, { enabled: !!tab.url }, function() { openInSelectedTarget(tab.url); });
+  add(i18n.t('native:browser.menu.copyPageAddress'), { enabled: !!tab.url }, function() { copy(tab.url); });
+  add(i18n.t('native:browser.context.openPageIn', { target: targetLabel }), { enabled: !!tab.url }, function() { openInSelectedTarget(tab.url); });
   sep();
-  add('Инспектировать элемент', { hint: 'F12' }, function() {
+  add(i18n.t('native:browser.context.inspectElement'), { hint: 'F12' }, function() {
     try { contents.inspectElement(params.x, params.y); } catch (e) {}
   });
 
@@ -1265,7 +1305,7 @@ function buildPanelData(entry, kind, query, remoteSuggestions) {
     return {
       kind: 'menu',
       engines: SEARCH_ENGINES.map(function(engine) {
-        return { id: engine.id, label: engine.label };
+        return { id: engine.id, label: engineLabel(engine) };
       }),
       searchEngine: searchEngine().id,
       bookmarks: store.bookmarkCount(),
@@ -1320,10 +1360,11 @@ function buildSuggestions(entry, query, remoteSuggestions) {
   // системе, затем прямой переход (если это похоже на адрес) и подсказки
   // поисковика, а после них — свои вкладки, закладки и история.
   if (q) {
+    const suggestionSubtitle = i18n.t('native:browser.suggest.searchIn', { engine: engineLabel(engine) });
     push({
       kind: 'search',
       title: raw,
-      subtitle: 'Поиск в ' + engine.label,
+      subtitle: suggestionSubtitle,
       url: engine.url + encodeURIComponent(raw)
     });
 
@@ -1331,7 +1372,7 @@ function buildSuggestions(entry, query, remoteSuggestions) {
     if (direct) {
       push({
         kind: 'url',
-        title: 'Перейти на сайт',
+        title: i18n.t('native:browser.suggest.directTitle'),
         subtitle: direct,
         url: direct
       });
@@ -1343,7 +1384,7 @@ function buildSuggestions(entry, query, remoteSuggestions) {
       push({
         kind: 'search-query',
         title: suggestion,
-        subtitle: 'Поиск в ' + engine.label,
+        subtitle: suggestionSubtitle,
         url: engine.url + encodeURIComponent(suggestion)
       });
     });
@@ -1717,7 +1758,7 @@ function handlePanelAction(entry, action) {
 
     case 'history-clear':
       store.clearHistory();
-      notice(entry, 'История очищена');
+      notice(entry, 'BROWSER_HISTORY_CLEARED');
       refreshPanel(entry);
       sendTabs(entry);
       return;
@@ -1748,7 +1789,7 @@ function handlePanelAction(entry, action) {
     case 'copy-url':
       if (action.url) {
         try { clipboard.writeText(String(action.url)); } catch (e) {}
-        notice(entry, 'Адрес скопирован');
+        notice(entry, 'BROWSER_ADDRESS_COPIED');
       }
       return;
 
@@ -1792,41 +1833,41 @@ function showTabContextMenu(entry, tabId, anchor) {
     items.push({ separator: true });
   }
 
-  add('Новая вкладка', { hint: 'Ctrl+T' }, function() {
+  add(i18n.t('native:browser.menu.newTab'), { hint: 'Ctrl+T' }, function() {
     createTab(entry, null, { activate: true });
     focusAddress(entry);
   });
 
-  add('Перезагрузить', { hint: 'Ctrl+R' }, function() {
+  add(i18n.t('native:browser.menu.reload'), { hint: 'Ctrl+R' }, function() {
     if (hasTabError(tab)) retryTab(entry, tab);
     else reloadTab(entry, tab);
   });
 
-  add('Дублировать вкладку', {}, function() { duplicateTab(entry, tab.id); });
+  add(i18n.t('native:browser.menu.duplicateTab'), {}, function() { duplicateTab(entry, tab.id); });
   sep();
 
-  add('Копировать адрес страницы', { enabled: !!tab.url }, function() {
+  add(i18n.t('native:browser.menu.copyPageAddress'), { enabled: !!tab.url }, function() {
     try { clipboard.writeText(tab.url); } catch (e) {}
-    notice(entry, 'Адрес скопирован');
+    notice(entry, 'BROWSER_ADDRESS_COPIED');
   });
 
-  add('Открыть в ' + targetLabel, { enabled: openable }, function() {
+  add(i18n.t('native:browser.menu.openIn', { target: targetLabel }), { enabled: openable }, function() {
     openInSelectedTarget(tab.url);
   });
   sep();
 
-  add('Закрыть вкладку', { hint: 'Ctrl+W', danger: true }, function() {
+  add(i18n.t('native:browser.menu.closeTab'), { hint: 'Ctrl+W', danger: true }, function() {
     closeTab(entry, tab.id);
   });
 
-  add('Закрыть другие вкладки', { enabled: entry.tabs.length > 1 }, function() {
+  add(i18n.t('native:browser.menu.closeOtherTabs'), { enabled: entry.tabs.length > 1 }, function() {
     const ids = entry.tabs
       .filter(function(item) { return item.id !== tab.id; })
       .map(function(item) { return item.id; });
     closeTabSet(entry, ids, tab.id);
   });
 
-  add('Закрыть вкладки справа', {
+  add(i18n.t('native:browser.menu.closeTabsRight'), {
     enabled: index >= 0 && index < entry.tabs.length - 1
   }, function() {
     const ids = entry.tabs.slice(index + 1).map(function(item) { return item.id; });
@@ -2166,7 +2207,7 @@ function registerDownloads() {
     downloads.set(id, { item: item, data: data });
     broadcastDownloads(true);
     entries.forEach(function(entry) {
-      notice(entry, 'Загрузка: ' + data.filename);
+      notice(entry, 'BROWSER_DOWNLOAD_STARTED', { filename: data.filename });
     });
 
     item.on('updated', function(event2, state) {
@@ -2194,7 +2235,7 @@ function registerDownloads() {
       broadcastDownloads(true);
       if (state === 'completed') {
         entries.forEach(function(entry) {
-          notice(entry, 'Загружено: ' + data.filename);
+          notice(entry, 'BROWSER_DOWNLOAD_FINISHED', { filename: data.filename });
         });
       }
     });
@@ -2354,7 +2395,7 @@ function openMiniBrowser(rawUrl) {
     minWidth: 640,
     minHeight: 420,
     show: false,
-    title: 'NeX Browser',
+    title: i18n.t('native:browser.window.title'),
     backgroundColor: '#0d1117',
     autoHideMenuBar: true,
     icon: path.join(__dirname, 'assets', 'icon.ico'),
@@ -2589,6 +2630,7 @@ function register() {
   if (registered) return;
   registered = true;
 
+  registerLanguageListener();
   registerDownloads();
 
   ipcMain.on('browser:navigate', function(event, input) {
@@ -2596,7 +2638,7 @@ function register() {
       const tab = activeTabOf(entry);
       if (!tab) return;
       if (!navigateTab(entry, tab, input)) {
-        notice(entry, 'Не удалось распознать адрес');
+        notice(entry, 'BROWSER_ADDRESS_INVALID');
         return;
       }
       // Как в настоящем браузере: после Enter в адресной строке клавиатура
@@ -2664,7 +2706,7 @@ function register() {
       const tab = activeTabOf(entry);
       if (!tab || !tab.url) return;
       try { clipboard.writeText(tab.url); } catch (e) {}
-      notice(entry, 'Адрес скопирован');
+      notice(entry, 'BROWSER_ADDRESS_COPIED');
     });
   });
 
@@ -2781,7 +2823,8 @@ function register() {
       const tab = activeTabOf(entry);
       const url = text(payload && payload.url) || (tab ? tab.url : '');
       if (!/^https?:\/\//i.test(url)) {
-        return { bookmarked: false, list: store.listBookmarks(''), error: 'Эту страницу нельзя добавить в закладки' };
+        const info = backend.browserNotice('BROWSER_BOOKMARK_UNSUPPORTED');
+        return { bookmarked: false, list: store.listBookmarks(''), error: info.text, code: info.code, params: info.params };
       }
       const result = store.toggleBookmark(
         url,
@@ -2823,7 +2866,7 @@ function register() {
   ipcMain.handle('browser:prefs:get', function(event) {
     return {
       searchEngine: searchEngine().id,
-      engines: SEARCH_ENGINES.map(function(engine) { return { id: engine.id, label: engine.label }; })
+      engines: SEARCH_ENGINES.map(function(engine) { return { id: engine.id, label: engineLabel(engine) }; })
     };
   });
 

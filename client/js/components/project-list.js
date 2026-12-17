@@ -6,8 +6,24 @@ import { highlightText } from '../utils/format.js';
 import { initHoverTooltips } from '../utils/hover-tooltip.js';
 import { isProjectPinned, isProjectFavorite } from '../utils/pins.js';
 import { renderNotificationButton, bindNotificationButton } from '../notifications.js';
+import { t, format, has } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
 
 var searchTimer = null;
+
+// Стабильные значения статусов → ключи каталога. Русские подписи из
+// CONFIG.STATUS_LABELS в данных и разметке не используются.
+var STATUS_KEYS = {
+  active: 'common:status.active',
+  paused: 'common:status.paused',
+  done: 'common:status.done',
+  archive: 'common:status.archive'
+};
+
+function statusLabel(status) {
+  var key = STATUS_KEYS[status];
+  return key ? t(key) : (status || '');
+}
 
 export function renderProjectList() {
   var projects = getFilteredProjects();
@@ -23,21 +39,21 @@ export function renderProjectList() {
   var html = '';
 
   if (store.showTrash) {
-    html += '<button class="detail-back" id="btnExitTrash">' + svgIcon('chevron-left', 'sm') + ' К проектам</button>';
+    html += '<button class="detail-back" id="btnExitTrash">' + svgIcon('chevron-left', 'sm') + ' ' + escapeHTML(t('projects:head.backToProjects')) + '</button>';
     html += '<div class="trash-head">';
     html += '<span class="trash-head-icon">' + svgIcon('trash') + '</span>';
     html += '<div>';
-    html += '<h2 class="trash-head-title">Корзина</h2>';
-    html += '<p class="trash-head-sub">Удалённые проекты</p>';
+    html += '<h2 class="trash-head-title">' + escapeHTML(t('projects:head.trashTitle')) + '</h2>';
+    html += '<p class="trash-head-sub">' + escapeHTML(t('projects:head.trashSubtitle')) + '</p>';
     html += '</div>';
     html += '</div>';
   } else if (store.showArchive) {
-    html += '<button class="detail-back" id="btnExitArchive">' + svgIcon('chevron-left', 'sm') + ' К проектам</button>';
+    html += '<button class="detail-back" id="btnExitArchive">' + svgIcon('chevron-left', 'sm') + ' ' + escapeHTML(t('projects:head.backToProjects')) + '</button>';
     html += '<div class="trash-head archive-head">';
     html += '<span class="trash-head-icon archive-head-icon">' + svgIcon('archive') + '</span>';
     html += '<div>';
-    html += '<h2 class="trash-head-title">Архив</h2>';
-    html += '<p class="trash-head-sub">Проекты, убранные из работы</p>';
+    html += '<h2 class="trash-head-title">' + escapeHTML(t('projects:head.archiveTitle')) + '</h2>';
+    html += '<p class="trash-head-sub">' + escapeHTML(t('projects:head.archiveSubtitle')) + '</p>';
     html += '</div>';
     html += '</div>';
   } else if (currentFolder) {
@@ -47,16 +63,16 @@ export function renderProjectList() {
       }
       return false;
     }).length;
-    html += '<button class="detail-back" id="btnExitFolder">' + svgIcon('chevron-left', 'sm') + ' Все проекты</button>';
+    html += '<button class="detail-back" id="btnExitFolder">' + svgIcon('chevron-left', 'sm') + ' ' + escapeHTML(t('projects:head.allProjects')) + '</button>';
     html += '<div class="folder-view-head">';
     html += '<span class="folder-view-icon" style="color:' + escapeHTML(currentFolder.color || '#0071e3') + '">' + svgIcon('folder') + '</span>';
     html += '<div class="folder-view-text">';
     html += '<h2 class="folder-view-title">' + escapeHTML(currentFolder.name) + '</h2>';
-    html += '<p class="folder-view-sub">' + folderVisibleCount + ' проект(ов) в папке</p>';
+    html += '<p class="folder-view-sub">' + escapeHTML(t('projects:folder.count', { count: folderVisibleCount })) + '</p>';
     html += '</div>';
     html += '<div class="folder-view-actions">';
-    html += '<button class="btn btn-sm btn-secondary" id="folderAddProjectsBtn">' + svgIcon('plus', 'sm') + ' Добавить проекты</button>';
-    html += '<button class="btn-icon" id="folderMoreBtn" title="Действия с папкой">' + svgIcon('ellipsis') + '</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="folderAddProjectsBtn">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('projects:folder.addProjects')) + '</button>';
+    html += '<button class="btn-icon" id="folderMoreBtn" title="' + escapeHTML(t('projects:folder.actionsTitle')) + '">' + svgIcon('ellipsis') + '</button>';
     html += '</div>';
     html += '</div>';
   }
@@ -68,28 +84,28 @@ export function renderProjectList() {
     html += '<div class="toolbar-left">';
     html += '<div class="search-wrapper">';
     html += '<span class="search-icon">' + svgIcon('search', 'sm') + '</span>';
-    html += '<input class="search-input" type="text" placeholder="Поиск проектов..." value="' + escapeHTML(store.searchQuery) + '" id="searchInput">';
+    html += '<input class="search-input" type="text" placeholder="' + escapeHTML(t('projects:search.placeholder')) + '" value="' + escapeHTML(store.searchQuery) + '" id="searchInput">';
     if (store.searchQuery) {
       html += '<button type="button" class="search-clear visible" id="searchClear">' + svgIcon('x', 'sm') + '</button>';
     }
     html += '</div>';
-    html += '<button class="sort-btn" id="sortBtn">' + svgIcon('chevron-down', 'sm') + ' ' + getSortLabel() + '</button>';
-    html += '<button class="view-btn ' + (store.filterFavorite ? 'active' : '') + '" id="favoriteFilterBtn">' + svgIcon(store.filterFavorite ? 'star-filled' : 'star', 'sm') + ' Избранное</button>';
+    html += '<button class="sort-btn" id="sortBtn">' + svgIcon('chevron-down', 'sm') + ' ' + escapeHTML(getSortLabel()) + '</button>';
+    html += '<button class="view-btn ' + (store.filterFavorite ? 'active' : '') + '" id="favoriteFilterBtn">' + svgIcon(store.filterFavorite ? 'star-filled' : 'star', 'sm') + ' ' + escapeHTML(t('projects:filters.favorite')) + '</button>';
     if (!store.showArchive && store.filterStatus) {
-      html += '<button class="view-btn active" id="clearStatusFilter" title="Убрать фильтр статуса">' + (CONFIG.STATUS_LABELS[store.filterStatus] || store.filterStatus) + ' ' + svgIcon('x', 'sm') + '</button>';
+      html += '<button class="view-btn active" id="clearStatusFilter" title="' + escapeHTML(t('projects:filters.clearStatus')) + '">' + escapeHTML(statusLabel(store.filterStatus)) + ' ' + svgIcon('x', 'sm') + '</button>';
     }
     if (store.filterPriority) {
-      html += '<button class="view-btn active" id="clearPriorityFilter" title="Убрать фильтр приоритета">' + store.filterPriority.toUpperCase() + ' ' + svgIcon('x', 'sm') + '</button>';
+      html += '<button class="view-btn active" id="clearPriorityFilter" title="' + escapeHTML(t('projects:filters.clearPriority')) + '">' + escapeHTML(String(store.filterPriority).toUpperCase()) + ' ' + svgIcon('x', 'sm') + '</button>';
     }
     html += '</div>';
     html += '<div class="toolbar-right">';
-    html += '<span id="projectsCount" style="font-size:12px;color:var(--text-tertiary)">' + projectsCountLabel(projects.length) + '</span>';
+    html += '<span id="projectsCount" style="font-size:12px;color:var(--text-tertiary)">' + escapeHTML(projectsCountLabel(projects.length)) + '</span>';
     html += renderNotificationButton();
     if (!store.showTrash && !store.showArchive) {
-      html += '<button class="btn-icon" id="btnSaveFile" data-hover-tip="ЛКМ — сохранить | ПКМ — загрузить" aria-label="ЛКМ — сохранить | ПКМ — загрузить">' + svgIcon('save') + '</button>';
+      html += '<button class="btn-icon" id="btnSaveFile" data-hover-tip="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '" aria-label="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '">' + svgIcon('save') + '</button>';
     }
     if (store.hasPin) {
-      html += '<button class="btn-icon" id="btnLockNow" data-hover-tip="Заблокировать приложение" aria-label="Заблокировать приложение">' + svgIcon('lock') + '</button>';
+      html += '<button class="btn-icon" id="btnLockNow" data-hover-tip="' + escapeHTML(t('projects:toolbar.lock')) + '" aria-label="' + escapeHTML(t('projects:toolbar.lock')) + '">' + svgIcon('lock') + '</button>';
     }
     html += '</div>';
     html += '</div>';
@@ -97,23 +113,23 @@ export function renderProjectList() {
 
   if (!store.showTrash && !store.selectionMode && allTags.length > 0) {
     html += '<div class="tags-bar">';
-    html += '<span class="tags-bar-label">Теги:</span>';
+    html += '<span class="tags-bar-label">' + escapeHTML(t('projects:tags.label')) + '</span>';
     html += '<div class="tags-bar-scroll">';
     for (var i = 0; i < allTags.length; i++) {
-      var t = allTags[i];
-      var activeClass = store.filterTag === t ? ' active' : '';
+      var tag = allTags[i];
+      var activeClass = store.filterTag === tag ? ' active' : '';
       var count = 0;
       for (var j = 0; j < store.projects.length; j++) {
         var tp = store.projects[j];
         if (tp.deleted_at) continue;
         if (currentFolder && !store.showArchive && !store.showTrash && (currentFolder.projectIds || []).indexOf(tp.id) === -1) continue;
         if (store.showArchive ? tp.status !== 'archive' : tp.status === 'archive') continue;
-        if ((tp.tags || []).indexOf(t) !== -1) count++;
+        if ((tp.tags || []).indexOf(tag) !== -1) count++;
       }
-      html += '<span class="tag-chip' + activeClass + '" data-tag="' + escapeHTML(t) + '">' + escapeHTML(t) + '<span class="tag-count">' + count + '</span></span>';
+      html += '<span class="tag-chip' + activeClass + '" data-tag="' + escapeHTML(tag) + '">' + escapeHTML(tag) + '<span class="tag-count">' + format.formatNumber(count) + '</span></span>';
     }
     if (store.filterTag) {
-      html += '<span class="tag-chip" style="border-color:var(--red);color:var(--red)" id="clearTagFilter">✕ Сбросить</span>';
+      html += '<span class="tag-chip" style="border-color:var(--red);color:var(--red)" id="clearTagFilter">✕ ' + escapeHTML(t('projects:tags.clear')) + '</span>';
     }
     html += '</div>';
     html += '</div>';
@@ -131,25 +147,25 @@ function renderResults(projects) {
   if (projects.length === 0) {
     html += '<div class="empty-state">';
     if (store.showTrash) {
-      html += '<p class="empty-state-text empty-state-text-lg">Корзина пуста</p>';
+      html += '<p class="empty-state-text empty-state-text-lg">' + escapeHTML(t('projects:empty.trash')) + '</p>';
     } else if (store.showArchive) {
       var hasArchiveFilters = store.searchQuery || store.filterTag || store.filterFavorite || store.filterPriority;
-      html += '<p class="empty-state-text empty-state-text-lg">' + (hasArchiveFilters ? 'Ничего не найдено' : 'В архиве пока пусто') + '</p>';
+      html += '<p class="empty-state-text empty-state-text-lg">' + escapeHTML(hasArchiveFilters ? t('projects:empty.notFound') : t('projects:empty.archiveEmpty')) + '</p>';
       if (hasArchiveFilters) {
-        html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">Сбросить фильтры</button>';
+        html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">' + escapeHTML(t('projects:empty.resetFilters')) + '</button>';
       }
     } else if (store.currentFolderId) {
       var hasFolderFilters = store.searchQuery || store.filterTag || store.filterFavorite || store.filterPriority || store.filterStatus;
       if (hasFolderFilters) {
-        html += '<p class="empty-state-text empty-state-text-lg">Ничего не найдено</p>';
-        html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">Сбросить фильтры</button>';
+        html += '<p class="empty-state-text empty-state-text-lg">' + escapeHTML(t('projects:empty.notFound')) + '</p>';
+        html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">' + escapeHTML(t('projects:empty.resetFilters')) + '</button>';
       } else {
-        html += '<p class="empty-state-text empty-state-text-lg">В папке пока нет проектов</p>';
-        html += '<button class="btn btn-sm btn-secondary" id="folderEmptyAdd">' + svgIcon('plus', 'sm') + ' Добавить проекты</button>';
+        html += '<p class="empty-state-text empty-state-text-lg">' + escapeHTML(t('projects:empty.folderEmpty')) + '</p>';
+        html += '<button class="btn btn-sm btn-secondary" id="folderEmptyAdd">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('projects:folder.addProjects')) + '</button>';
       }
     } else {
-      html += '<p class="empty-state-text">Ничего не найдено</p>';
-      html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">Сбросить фильтры</button>';
+      html += '<p class="empty-state-text">' + escapeHTML(t('projects:empty.notFound')) + '</p>';
+      html += '<button class="btn btn-sm btn-secondary" id="clearAllFilters">' + escapeHTML(t('projects:empty.resetFilters')) + '</button>';
     }
     html += '</div>';
   } else {
@@ -211,30 +227,30 @@ function renderSelectionBar() {
   var html = '';
   html += '<div class="selection-bar">';
   html += '<div class="selection-info">';
-  html += '<span class="selection-badge">' + count + '</span> <span>выбрано</span>';
+  html += '<span class="selection-badge">' + format.formatNumber(count) + '</span> <span>' + escapeHTML(t('projects:selection.selected')) + '</span>';
   html += '</div>';
   html += '<div class="selection-actions">';
-  html += '<button class="btn btn-sm btn-secondary" id="selectAllBtn">' + (allSelected ? 'Снять выделение' : 'Выделить все') + '</button>';
+  html += '<button class="btn btn-sm btn-secondary" id="selectAllBtn">' + escapeHTML(allSelected ? t('projects:selection.deselectAll') : t('projects:selection.selectAll')) + '</button>';
 
   if (store.showTrash) {
-    html += '<button class="btn btn-sm btn-secondary" id="bulkRestoreBtn"' + disabled + '>' + svgIcon('undo', 'sm') + ' Восстановить</button>';
-    html += '<button class="btn btn-sm btn-danger" id="bulkDeleteBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' Удалить навсегда</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="bulkRestoreBtn"' + disabled + '>' + svgIcon('undo', 'sm') + ' ' + escapeHTML(t('projects:selection.restore')) + '</button>';
+    html += '<button class="btn btn-sm btn-danger" id="bulkDeleteBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('projects:selection.deleteForever')) + '</button>';
   } else if (store.showArchive) {
-    html += '<button class="btn btn-sm btn-secondary" id="bulkUnarchiveBtn"' + disabled + '>' + svgIcon('undo', 'sm') + ' Вернуть из архива</button>';
-    html += '<button class="btn btn-sm btn-danger" id="bulkTrashBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' В корзину</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="bulkUnarchiveBtn"' + disabled + '>' + svgIcon('undo', 'sm') + ' ' + escapeHTML(t('projects:selection.unarchive')) + '</button>';
+    html += '<button class="btn btn-sm btn-danger" id="bulkTrashBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('projects:selection.toTrash')) + '</button>';
   } else {
     html += '<select class="form-select selection-status" id="bulkStatus"' + disabled + '>';
-    html += '<option value="">Сменить статус…</option>';
-    html += '<option value="active">В работе</option>';
-    html += '<option value="paused">На паузе</option>';
-    html += '<option value="done">Завершён</option>';
-    html += '<option value="archive">Архив</option>';
+    html += '<option value="">' + escapeHTML(t('projects:selection.changeStatus')) + '</option>';
+    html += '<option value="active">' + escapeHTML(t('common:status.active')) + '</option>';
+    html += '<option value="paused">' + escapeHTML(t('common:status.paused')) + '</option>';
+    html += '<option value="done">' + escapeHTML(t('common:status.done')) + '</option>';
+    html += '<option value="archive">' + escapeHTML(t('common:status.archive')) + '</option>';
     html += '</select>';
-    html += '<button class="btn btn-sm btn-secondary" id="bulkFolderBtn"' + disabled + '>' + svgIcon('folder', 'sm') + ' В папку</button>';
-    html += '<button class="btn btn-sm btn-danger" id="bulkTrashBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' В корзину</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="bulkFolderBtn"' + disabled + '>' + svgIcon('folder', 'sm') + ' ' + escapeHTML(t('projects:selection.toFolder')) + '</button>';
+    html += '<button class="btn btn-sm btn-danger" id="bulkTrashBtn"' + disabled + '>' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('projects:selection.toTrash')) + '</button>';
   }
 
-  html += '<button class="btn btn-sm btn-tertiary" id="cancelSelection">Отмена</button>';
+  html += '<button class="btn btn-sm btn-tertiary" id="cancelSelection">' + escapeHTML(t('projects:selection.cancel')) + '</button>';
   html += '</div></div>';
   return html;
 }
@@ -290,9 +306,9 @@ async function bulkChangeStatus(status) {
       await api.updateProject(ids[i], { status: status });
     }
     await reloadList(false, store.showArchive);
-    showToast('Статус изменён: ' + ids.length);
+    showToast(t('projects:toast.statusChanged', { count: ids.length }));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -307,9 +323,9 @@ async function bulkUnarchive() {
       await api.updateProject(ids[i], { status: status });
     }
     await reloadList(false, true);
-    showToast('Возвращено из архива: ' + ids.length);
+    showToast(t('projects:toast.unarchived', { count: ids.length }));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -317,22 +333,22 @@ async function bulkMoveToTrash() {
   var ids = store.selectedIds.slice();
   if (!ids.length) return;
   var { requirePassword } = await import('../security.js');
-  if (!(await requirePassword('Подтвердите перемещение проектов в корзину.'))) return;
-  var body = '<p>Переместить в корзину <strong>' + ids.length + '</strong> проект(ов)?</p>' +
+  if (!(await requirePassword(t('projects:bulkTrash.prompt')))) return;
+  var body = '<p>' + escapeHTML(t('projects:bulkTrash.body', { count: ids.length })) + '</p>' +
     '<div class="form-row">' +
-    '<button class="btn btn-secondary modal-close-x">Отмена</button>' +
-    '<button class="btn btn-danger" id="modalSaveBtn">В корзину</button>' +
+    '<button class="btn btn-secondary modal-close-x">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+    '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('projects:bulkTrash.confirm')) + '</button>' +
     '</div>';
   import('./modal.js').then(function(m) {
-    m.openModal('Удаление проектов', body, async function() {
+    m.openModal(escapeHTML(t('projects:bulkTrash.title')), body, async function() {
       try {
         for (var i = 0; i < ids.length; i++) {
           await api.deleteProject(ids[i]);
         }
         await reloadList(false, store.showArchive);
-        showToast('Перемещено в корзину: ' + ids.length);
+        showToast(t('projects:toast.movedToTrash', { count: ids.length }));
       } catch (err) {
-        showToast('Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       }
       return true;
     });
@@ -347,9 +363,9 @@ async function bulkRestore() {
       await api.deleteProject(ids[i]);
     }
     await reloadList(true, false);
-    showToast('Восстановлено: ' + ids.length);
+    showToast(t('projects:toast.restored', { count: ids.length }));
   } catch (err) {
-    showToast('Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }
 
@@ -357,23 +373,23 @@ async function bulkPermanentDelete() {
   var ids = store.selectedIds.slice();
   if (!ids.length) return;
   var { requirePassword } = await import('../security.js');
-  if (!(await requirePassword('Подтвердите безвозвратное удаление проектов.'))) return;
-  var body = '<p>Удалить навсегда <strong>' + ids.length + '</strong> проект(ов)?</p>' +
-    '<p style="font-size:12px;color:var(--text-secondary)">Это действие нельзя отменить.</p>' +
+  if (!(await requirePassword(t('projects:bulkDelete.prompt')))) return;
+  var body = '<p>' + escapeHTML(t('projects:bulkDelete.body', { count: ids.length })) + '</p>' +
+    '<p style="font-size:12px;color:var(--text-secondary)">' + escapeHTML(t('projects:bulkDelete.warning')) + '</p>' +
     '<div class="form-row">' +
-    '<button class="btn btn-secondary modal-close-x">Отмена</button>' +
-    '<button class="btn btn-danger" id="modalSaveBtn">Удалить навсегда</button>' +
+    '<button class="btn btn-secondary modal-close-x">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+    '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('projects:bulkDelete.confirm')) + '</button>' +
     '</div>';
   import('./modal.js').then(function(m) {
-    m.openModal('Удалить навсегда', body, async function() {
+    m.openModal(escapeHTML(t('projects:bulkDelete.title')), body, async function() {
       try {
         for (var i = 0; i < ids.length; i++) {
           await api.deleteProject(ids[i], true);
         }
         await reloadList(true, false);
-        showToast('Удалено: ' + ids.length);
+        showToast(t('projects:toast.deleted', { count: ids.length }));
       } catch (err) {
-        showToast('Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       }
       return true;
     });
@@ -583,11 +599,11 @@ function bindListEvents() {
       if (!folderId) return;
       import('./context-menu.js').then(function(menu) {
         menu.showMenu(e, [
-          { label: 'Переименовать папку', icon: 'edit', action: function() {
+          { label: t('projects:folder.rename'), icon: 'edit', action: function() {
             import('./folders.js').then(function(m) { m.openEditFolderModal(folderId); });
           } },
           { separator: true },
-          { label: 'Удалить папку', icon: 'trash', danger: true, action: function() {
+          { label: t('projects:folder.delete'), icon: 'trash', danger: true, action: function() {
             import('./folders.js').then(function(m) { m.openDeleteFolderModal(folderId); });
           } }
         ]);
@@ -664,8 +680,12 @@ function bindResultEvents() {
   for (var k = 0; k < templates.length; k++) {
     (function(card) {
       card.addEventListener('click', function() {
-        var name = card.dataset.name;
-        var description = card.dataset.desc;
+        var id = card.dataset.id || '';
+        var rawName = card.dataset.name || '';
+        var rawDesc = card.dataset.desc || '';
+        var labels = templateLabels({ id: id, name: rawName, description: rawDesc });
+        var name = labels.name;
+        var description = labels.description;
         var tags = card.dataset.tags;
         var status = card.dataset.status;
         if (name) {
@@ -679,7 +699,7 @@ function bindResultEvents() {
               import('../app.js').then(function(m) {
                 m.loadProjects().then(function() { m.render(); });
               });
-              showToast('Проект создан из шаблона');
+              showToast(t('projects:toast.templateCreated'));
             }).catch(function(err) {
               console.error(err);
             });
@@ -744,43 +764,55 @@ export function renderProjectCard(proj) {
     html += '<span class="card-check">' + (selected ? svgIcon('check', 'sm') : '') + '</span>';
   }
   if (pinned) {
-    html += '<span class="card-pin" title="Закреплён">' + svgIcon('pin-filled', 'sm') + '</span>';
+    html += '<span class="card-pin" title="' + escapeHTML(t('projects:card.pinned')) + '">' + svgIcon('pin-filled', 'sm') + '</span>';
   }
   html += '<div class="card-top">';
   html += '<div class="card-logo">' + logoHTML + '</div>';
   html += '<div class="card-info">';
-  html += '<h3>' + highlightText(proj.name || 'Без названия', store.searchQuery) + '</h3>';
-  html += '<div class="card-desc">' + highlightText(proj.description || 'Нет описания', store.searchQuery) + '</div>';
+  html += '<h3>' + highlightText(proj.name || t('common:untitled'), store.searchQuery) + '</h3>';
+  html += '<div class="card-desc">' + highlightText(proj.description || t('projects:card.noDescription'), store.searchQuery) + '</div>';
   html += '</div></div>';
   html += '<div class="card-meta">';
-  html += '<span class="badge badge-default">' + (CONFIG.STATUS_LABELS[proj.status] || proj.status) + '</span>';
+  html += '<span class="badge badge-default">' + escapeHTML(statusLabel(proj.status)) + '</span>';
   if (store.showArchive && proj.archived_at) {
-    html += '<span class="badge badge-default" title="Дата архивации">' + svgIcon('archive', 'sm') + ' ' + formatDateShort(proj.archived_at) + '</span>';
+    html += '<span class="badge badge-default" title="' + escapeHTML(t('projects:card.archiveDate')) + '">' + svgIcon('archive', 'sm') + ' ' + escapeHTML(formatDateShort(proj.archived_at)) + '</span>';
   }
   if (proj.priority) {
-    html += '<span class="priority-badge priority-' + proj.priority + '">' + proj.priority.toUpperCase() + '</span>';
+    html += '<span class="priority-badge priority-' + proj.priority + '">' + escapeHTML(String(proj.priority).toUpperCase()) + '</span>';
   }
   if (latestVersion) {
-    html += '<span class="badge badge-accent">' + svgIcon('git-branch', 'sm') + ' v' + latestVersion + '</span>';
+    html += '<span class="badge badge-accent">' + svgIcon('git-branch', 'sm') + ' v' + escapeHTML(String(latestVersion)) + '</span>';
   }
   if (notesCount > 0) {
-    html += '<span class="badge badge-accent">' + svgIcon('note', 'sm') + ' ' + notesCount + '</span>';
+    html += '<span class="badge badge-accent">' + svgIcon('note', 'sm') + ' ' + format.formatNumber(notesCount) + '</span>';
   }
   if (checklistTotal > 0) {
-    html += '<span class="badge ' + (checklistDone === checklistTotal ? 'badge-success' : 'badge-default') + '">' + svgIcon('check', 'sm') + ' ' + checklistDone + '/' + checklistTotal + '</span>';
+    html += '<span class="badge ' + (checklistDone === checklistTotal ? 'badge-success' : 'badge-default') + '">' + svgIcon('check', 'sm') + ' ' + format.formatNumber(checklistDone) + '/' + format.formatNumber(checklistTotal) + '</span>';
   }
   if (proj.deadline) {
-    html += '<span class="badge ' + (over ? 'badge-danger' : '') + '">' + svgIcon('clock', 'sm') + ' ' + formatDate(proj.deadline) + '</span>';
+    html += '<span class="badge ' + (over ? 'badge-danger' : '') + '">' + svgIcon('clock', 'sm') + ' ' + escapeHTML(formatDate(proj.deadline)) + '</span>';
   }
   if (proj.tags) {
     for (var j = 0; j < proj.tags.length; j++) {
       html += '<span class="badge badge-default">' + escapeHTML(proj.tags[j]) + '</span>';
     }
   }
-  html += '<span class="card-created" data-hover-tip="Создан: ' + escapeHTML(formatDateFull(proj.created_at)) + '" aria-label="Создан: ' + escapeHTML(formatDateFull(proj.created_at)) + '">' + formatDateAbsolute(proj.created_at) + '</span>';
+  var createdTip = escapeHTML(t('projects:card.created', { date: formatDateFull(proj.created_at) }));
+  html += '<span class="card-created" data-hover-tip="' + createdTip + '" aria-label="' + createdTip + '">' + escapeHTML(formatDateAbsolute(proj.created_at)) + '</span>';
   html += '</div></div>';
 
   return html;
+}
+
+function templateLabels(tpl) {
+  var id = tpl && tpl.id ? String(tpl.id) : '';
+  var prefix = id.indexOf('builtin:') === 0 ? 'builtins:' + id.slice('builtin:'.length) + '.' : '';
+  var nameKey = prefix ? prefix + 'name' : '';
+  var descKey = prefix ? prefix + 'description' : '';
+  return {
+    name: nameKey && has(nameKey) ? t(nameKey) : (tpl && tpl.name) || '',
+    description: descKey && has(descKey) ? t(descKey) : (tpl && tpl.description) || ''
+  };
 }
 
 function renderEmptyState() {
@@ -788,21 +820,22 @@ function renderEmptyState() {
   html += '<div class="empty-state">';
   html += '<div class="empty-top-actions">';
   html += renderNotificationButton();
-  html += '<button class="btn-icon empty-save" id="btnSaveFile" data-hover-tip="ЛКМ — сохранить | ПКМ — загрузить" aria-label="ЛКМ — сохранить | ПКМ — загрузить">' + svgIcon('save') + '</button>';
+  html += '<button class="btn-icon empty-save" id="btnSaveFile" data-hover-tip="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '" aria-label="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '">' + svgIcon('save') + '</button>';
   if (store.hasPin) {
-    html += '<button class="btn-icon empty-lock" id="btnLockNow" data-hover-tip="Заблокировать приложение" aria-label="Заблокировать приложение">' + svgIcon('lock') + '</button>';
+    html += '<button class="btn-icon empty-lock" id="btnLockNow" data-hover-tip="' + escapeHTML(t('projects:toolbar.lock')) + '" aria-label="' + escapeHTML(t('projects:toolbar.lock')) + '">' + svgIcon('lock') + '</button>';
   }
   html += '</div>';
   html += '<div class="empty-icon">' + svgIcon('layers', 'xl') + '</div>';
-  html += '<h2>Нет проектов</h2>';
-  html += '<p style="margin-bottom:20px">Создайте первый проект или используйте шаблон</p>';
-  html += '<button class="btn btn-primary" id="emptyCreateBtn">' + svgIcon('plus', 'sm') + ' Создать проект</button>';
+  html += '<h2>' + escapeHTML(t('projects:empty.noProjects')) + '</h2>';
+  html += '<p style="margin-bottom:20px">' + escapeHTML(t('projects:empty.noProjectsHint')) + '</p>';
+  html += '<button class="btn btn-primary" id="emptyCreateBtn">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('projects:empty.createProject')) + '</button>';
   html += '<div class="templates-grid" style="margin-top:24px">';
   for (var i = 0; i < CONFIG.DEFAULT_TEMPLATES.length; i++) {
-    var t = CONFIG.DEFAULT_TEMPLATES[i];
-    html += '<div class="template-card" data-name="' + escapeHTML(t.name) + '" data-desc="' + escapeHTML(t.description) + '" data-tags="' + (t.tags || []).join(',') + '" data-status="' + t.status + '">';
-    html += '<strong>' + t.name + '</strong>';
-    html += '<p>' + t.description + '</p>';
+    var tpl = CONFIG.DEFAULT_TEMPLATES[i];
+    var tplLabels = templateLabels(tpl);
+    html += '<div class="template-card" data-id="' + escapeHTML(tpl.id || '') + '" data-name="' + escapeHTML(tpl.name) + '" data-desc="' + escapeHTML(tpl.description) + '" data-tags="' + (tpl.tags || []).join(',') + '" data-status="' + tpl.status + '">';
+    html += '<strong>' + escapeHTML(tplLabels.name) + '</strong>';
+    html += '<p>' + escapeHTML(tplLabels.description) + '</p>';
     html += '</div>';
   }
   html += '</div></div>';
@@ -881,11 +914,7 @@ function getFilteredProjects() {
     });
   } else if (store.sortOrder === 'name') {
     filtered.sort(function(a, b) {
-      var nameA = (a.name || '').toLowerCase();
-      var nameB = (b.name || '').toLowerCase();
-      if (nameA < nameB) return -1;
-      if (nameA > nameB) return 1;
-      return 0;
+      return format.compare(a.name || '', b.name || '');
     });
   } else if (store.sortOrder === 'deadline') {
     filtered.sort(function(a, b) {
@@ -943,20 +972,20 @@ function getAllTags() {
       }
     }
   }
-  var tags = Object.keys(tagSet);
-  tags.sort();
+  var tags = format.sort(Object.keys(tagSet));
   return tags;
 }
 
 function projectsCountLabel(n) {
-  if (store.currentFolderId && !store.showTrash && !store.showArchive) return n + ' в папке';
-  return n + (store.showArchive ? ' в архиве' : ' проектов');
+  if (store.currentFolderId && !store.showTrash && !store.showArchive) return t('projects:count.inFolder', { count: n });
+  if (store.showArchive) return t('projects:count.inArchive', { count: n });
+  return t('projects:count.all', { count: n });
 }
 
 function getSortLabel() {
-  if (store.sortOrder === 'newest') return 'Новые';
-  if (store.sortOrder === 'oldest') return 'Старые';
-  if (store.sortOrder === 'name') return 'По имени';
-  if (store.sortOrder === 'deadline') return 'По дедлайну';
-  return 'Сортировка';
+  if (store.sortOrder === 'newest') return t('projects:sort.newest');
+  if (store.sortOrder === 'oldest') return t('projects:sort.oldest');
+  if (store.sortOrder === 'name') return t('projects:sort.name');
+  if (store.sortOrder === 'deadline') return t('projects:sort.deadline');
+  return t('projects:sort.default');
 }

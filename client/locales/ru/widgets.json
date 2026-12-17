@@ -1,0 +1,410 @@
+{
+  "notifications.title": {
+    "message": "Уведомления",
+    "description": "Заголовок панели уведомлений и подпись кнопки-колокольчика."
+  },
+  "notifications.defaultTitle": {
+    "message": "Уведомление",
+    "description": "Запасной заголовок уведомления, если событие пришло без title."
+  },
+  "notifications.unread": {
+    "message": "Непрочитанное",
+    "description": "aria-label точки у непрочитанного уведомления."
+  },
+  "notifications.empty": {
+    "message": "Пока нет уведомлений",
+    "description": "Пустое состояние панели уведомлений."
+  },
+  "notifications.readAll": {
+    "message": "Прочитать все",
+    "description": "Кнопка панели уведомлений: отметить все уведомления прочитанными."
+  },
+  "notifications.clear": {
+    "message": "Очистить",
+    "description": "Кнопка панели уведомлений: очистить историю."
+  },
+  "notifications.close": {
+    "message": "Закрыть",
+    "description": "Подпись кнопки закрытия панели уведомлений."
+  },
+  "notifications.clearConfirm": {
+    "message": "Очистить историю уведомлений?",
+    "description": "Системное подтверждение очистки истории уведомлений."
+  },
+  "notifications.markFailed": {
+    "message": "Не удалось отметить уведомления",
+    "description": "Ошибка отметки всех уведомлений прочитанными."
+  },
+  "notifications.clearFailed": {
+    "message": "Не удалось очистить историю",
+    "description": "Ошибка очистки истории уведомлений."
+  },
+  "update.blockLabel": {
+    "message": "Обновления",
+    "description": "Заголовок блока обновлений в настройках."
+  },
+  "update.version": {
+    "message": "версия {version}",
+    "description": "Фраза с номером версии. {version} — номер версии."
+  },
+  "update.newVersion": {
+    "message": "новая версия",
+    "description": "Фраза для обновления без известного номера версии."
+  },
+  "update.genitiveVersion": {
+    "message": "версии {version}",
+    "description": "Форма для фразы «до ...». {version} — номер версии."
+  },
+  "update.genitiveNewVersion": {
+    "message": "новой версии",
+    "description": "Форма для фразы «до ...», если номер версии неизвестен."
+  },
+  "update.progressOf": {
+    "message": "{transferred} из {total}",
+    "description": "Строка прогресса загрузки. {transferred} и {total} — уже отформатированные размеры файлов."
+  },
+  "update.progressSpeed": {
+    "message": "{base} · {speed}/с",
+    "description": "Строка прогресса загрузки со скоростью. {base} — скачано из всего, {speed} — размер в секунду."
+  },
+  "update.banner.downloadError": {
+    "message": "Не удалось скачать обновление",
+    "description": "Заголовок баннера при ошибке скачивания без известной версии."
+  },
+  "update.banner.downloadErrorVersion": {
+    "message": "Не удалось скачать обновление {version}",
+    "description": "Заголовок баннера при ошибке скачивания. {version} — номер версии."
+  },
+  "update.banner.download": {
+    "message": "Скачать",
+    "description": "Кнопка баннера обновления в portable-версии."
+  },
+  "update.banner.retry": {
+    "message": "Повторить",
+    "description": "Кнопка баннера: повторить скачивание после ошибки."
+  },
+  "update.banner.available": {
+    "message": "Доступна {versionText}",
+    "description": "Заголовок баннера о доступном обновлении. {versionText} — «версия X» или «новая версия»."
+  },
+  "update.banner.portableHint": {
+    "message": "Portable-версия обновляется вручную — скачайте новый файл.",
+    "description": "Подсказка в баннере для portable-версии."
+  },
+  "update.banner.installHint": {
+    "message": "Нажмите «Обновить» — приложение скачает и установит новую версию.",
+    "description": "Подсказка в баннере для обычной установленной версии."
+  },
+  "update.banner.update": {
+    "message": "Обновить",
+    "description": "Кнопка баннера: скачать и установить обновление."
+  },
+  "update.banner.downloading": {
+    "message": "Загрузка обновления",
+    "description": "Заголовок баннера во время скачивания без известной версии."
+  },
+  "update.banner.downloadingVersion": {
+    "message": "Загрузка обновления {version}",
+    "description": "Заголовок баннера во время скачивания. {version} — номер версии."
+  },
+  "update.banner.downloadingHint": {
+    "message": "Приложение продолжит работу — можно не закрывать его.",
+    "description": "Подсказка во время скачивания обновления."
+  },
+  "update.banner.downloaded": {
+    "message": "Обновление готово",
+    "description": "Заголовок баннера после скачивания без известной версии."
+  },
+  "update.banner.downloadedVersion": {
+    "message": "Обновление {version} готово",
+    "description": "Заголовок баннера после скачивания. {version} — номер версии."
+  },
+  "update.banner.downloadedHint": {
+    "message": "Приложение перезапустится и откроется уже в новой версии.",
+    "description": "Подсказка после скачивания обновления."
+  },
+  "update.banner.restart": {
+    "message": "Перезапустить",
+    "description": "Кнопка баннера: перезапустить приложение и установить обновление."
+  },
+  "update.banner.error": {
+    "message": "Не удалось обновить до {target}",
+    "description": "Заголовок баннера при ошибке обновления. {target} — «версии X» или «новой версии»."
+  },
+  "update.banner.errorHint": {
+    "message": "Попробуйте ещё раз.",
+    "description": "Запасная подсказка при ошибке обновления без текста ошибки."
+  },
+  "update.banner.later": {
+    "message": "Позже",
+    "description": "Кнопка баннера: скрыть предложение об обновлении."
+  },
+  "update.about.unavailable": {
+    "message": "Проверка обновлений доступна только в приложении NeX Hub.",
+    "description": "Статус обновлений вне приложения."
+  },
+  "update.about.dev": {
+    "message": "Проверка обновлений доступна только в собранной версии приложения.",
+    "description": "Статус обновлений в режиме разработки."
+  },
+  "update.about.checking": {
+    "message": "Проверка обновлений…",
+    "description": "Статус во время проверки обновлений."
+  },
+  "update.about.upToDate": {
+    "message": "У вас последняя версия.",
+    "description": "Статус, когда обновлений нет."
+  },
+  "update.about.available": {
+    "message": "Доступна {versionText}.",
+    "description": "Статус доступного обновления. {versionText} — «версия X» или «новая версия»."
+  },
+  "update.about.downloading": {
+    "message": "Идёт загрузка обновления…",
+    "description": "Статус во время загрузки обновления."
+  },
+  "update.about.downloaded": {
+    "message": "Обновление загружено и готово к установке.",
+    "description": "Статус после загрузки обновления."
+  },
+  "update.about.error": {
+    "message": "Не удалось проверить обновления.",
+    "description": "Запасная ошибка проверки обновлений."
+  },
+  "update.about.notChecked": {
+    "message": "Проверка ещё не выполнялась.",
+    "description": "Статус до первой проверки обновлений."
+  },
+  "update.about.openReleases": {
+    "message": "Открыть страницу релизов",
+    "description": "Кнопка в блоке обновлений: открыть страницу релизов."
+  },
+  "update.about.checkingButton": {
+    "message": "Проверка…",
+    "description": "Неактивная кнопка во время проверки обновлений."
+  },
+  "update.about.downloadNew": {
+    "message": "Скачать новую версию",
+    "description": "Кнопка в блоке обновлений для portable-версии."
+  },
+  "update.about.checkAgain": {
+    "message": "Проверить снова",
+    "description": "Кнопка повторной проверки обновлений."
+  },
+  "update.about.downloadingButton": {
+    "message": "Загрузка…",
+    "description": "Неактивная кнопка во время загрузки обновления."
+  },
+  "update.about.restartAndInstall": {
+    "message": "Перезапустить и установить",
+    "description": "Кнопка установки скачанного обновления."
+  },
+  "update.about.checkUpdates": {
+    "message": "Проверить обновления",
+    "description": "Кнопка запуска проверки обновлений."
+  },
+  "update.about.releasesPage": {
+    "message": "Страница релизов",
+    "description": "Кнопка portable-версии: открыть страницу релизов."
+  },
+  "update.about.portableHint": {
+    "message": "Portable-версия не может обновиться автоматически. Скачайте новый файл со страницы релизов и замените старый.",
+    "description": "Подсказка в блоке обновлений для portable-версии."
+  },
+  "update.about.checkedAt": {
+    "message": "Последняя проверка: {date}",
+    "description": "Строка времени последней проверки. {date} — локализованные дата и время."
+  },
+  "update.toast.upToDate": {
+    "message": "У вас последняя версия",
+    "description": "Toast, когда обновлений нет."
+  },
+  "update.toast.available": {
+    "message": "Доступна {versionText}",
+    "description": "Toast о доступном обновлении. {versionText} — «версия X» или «новая версия»."
+  },
+  "update.toast.devOnly": {
+    "message": "Проверка доступна только в собранном приложении",
+    "description": "Toast при проверке обновлений в режиме разработки."
+  },
+  "update.toast.checkFailed": {
+    "message": "Не удалось проверить обновления",
+    "description": "Toast при ошибке проверки обновлений."
+  },
+  "update.toast.downloadFailed": {
+    "message": "Не удалось скачать обновление",
+    "description": "Toast при ошибке скачивания обновления."
+  },
+  "update.toast.restarting": {
+    "message": "Приложение перезапустится для установки",
+    "description": "Toast после запуска установки обновления."
+  },
+  "update.toast.installFailed": {
+    "message": "Не удалось запустить установку",
+    "description": "Toast при ошибке запуска установки обновления."
+  },
+  "update.toast.unavailable": {
+    "message": "Недоступно вне приложения",
+    "description": "Toast при попытке открыть релизы вне приложения."
+  },
+  "update.toast.releasesFailed": {
+    "message": "Не удалось открыть страницу релизов",
+    "description": "Toast при ошибке открытия страницы релизов."
+  },
+  "attachments.defaultLabel": {
+    "message": "Вложения (файлы проекта)",
+    "description": "Подпись поля вложений по умолчанию."
+  },
+  "attachments.dropHint": {
+    "message": "Перетащите файлы сюда или нажмите «Загрузить»",
+    "description": "Подсказка в зоне drag-and-drop вложений."
+  },
+  "attachments.uploadedFileOption": {
+    "message": "+ Загруженный файл…",
+    "description": "Первый пункт выбора уже загруженного файла."
+  },
+  "attachments.fromFolder": {
+    "message": "Из папки",
+    "description": "Кнопка выбора файла из папки проекта."
+  },
+  "attachments.upload": {
+    "message": "Загрузить",
+    "description": "Кнопка загрузки файлов."
+  },
+  "attachments.noUploadedFiles": {
+    "message": "Нет загруженных файлов",
+    "description": "Пункт селектора, если у проекта нет загруженных файлов."
+  },
+  "attachments.projectUndefined": {
+    "message": "Проект не определён",
+    "description": "Ошибка добавления вложения, если неизвестен проект."
+  },
+  "attachments.uploaded": {
+    "message": "{count, plural, one {Файл загружен} few {Файлы загружены} many {Файлы загружены} other {Файлы загружены}}",
+    "description": "Toast после загрузки файлов. {count} — число загруженных файлов."
+  },
+  "attachments.uploadFailed": {
+    "message": "Ошибка загрузки",
+    "description": "Запасная ошибка загрузки вложений."
+  },
+  "attachments.fileFallback": {
+    "message": "Файл #{id}",
+    "description": "Запасное название вложения по id. {id} — идентификатор загруженного файла."
+  },
+  "attachments.projectFolder": {
+    "message": "папка проекта",
+    "description": "Тип вложения-файла из папки проекта в подсказке."
+  },
+  "attachments.empty": {
+    "message": "Файлы не прикреплены",
+    "description": "Пустое состояние списка вложений."
+  },
+  "attachments.kindUploaded": {
+    "message": "загружен",
+    "description": "Метка загруженного файла в списке вложений."
+  },
+  "attachments.kindFolder": {
+    "message": "папка",
+    "description": "Метка файла из папки проекта в списке вложений."
+  },
+  "attachments.remove": {
+    "message": "Убрать",
+    "description": "title кнопки удаления вложения."
+  },
+  "attachments.treeEmpty": {
+    "message": "Пусто",
+    "description": "Пустая папка в дереве выбора файлов."
+  },
+  "attachments.pickerHint": {
+    "message": "Нажмите на файл, чтобы прикрепить его, и ещё раз — чтобы убрать. Папки можно раскрывать.",
+    "description": "Подсказка в модальном окне выбора файлов из папки проекта."
+  },
+  "attachments.pickerTitle": {
+    "message": "Файлы проекта",
+    "description": "Заголовок модального окна выбора файлов из папки проекта."
+  },
+  "attachments.done": {
+    "message": "Готово",
+    "description": "Кнопка завершения выбора файлов."
+  },
+  "attachments.folderNotSelected": {
+    "message": "Папка проекта не выбрана",
+    "description": "Ошибка открытия выбора файлов, если у проекта нет папки."
+  },
+  "attachments.loading": {
+    "message": "Загрузка…",
+    "description": "Индикатор загрузки дерева файлов."
+  },
+  "attachments.error": {
+    "message": "Ошибка",
+    "description": "Ошибка загрузки дерева файлов."
+  },
+  "attachments.fileNotFound": {
+    "message": "Файл не найден",
+    "description": "title чипа вложения, если загруженный файл отсутствует."
+  },
+  "attachments.fileNotFoundInFolder": {
+    "message": "Файл не найден в папке проекта",
+    "description": "title чипа вложения, если файл из папки проекта отсутствует."
+  },
+  "attachments.fileTypeFallback": {
+    "message": "ФАЙЛ",
+    "description": "Метка типа вложения, если у имени файла нет расширения."
+  },
+  "entityRefs.untitled": {
+    "message": "Без заголовка",
+    "description": "Запасное название заметки, если у неё нет заголовка."
+  },
+  "entityRefs.uncategorized": {
+    "message": "Без папки",
+    "description": "Группа задач без папки в выборе задач."
+  },
+  "entityRefs.folder": {
+    "message": "Папка",
+    "description": "Подпись выбора папки задач."
+  },
+  "entityRefs.chooseFolderTitle": {
+    "message": "Выберите папку задач",
+    "description": "title селектора папки задач."
+  },
+  "entityRefs.notSelected": {
+    "message": "Не выбрано",
+    "description": "Сводка выбора заметок или задач, когда ничего не отмечено."
+  },
+  "entityRefs.selectedOne": {
+    "message": "Выбрано: 1",
+    "description": "Запасная сводка выбора, если не удалось прочитать текст выбранного элемента."
+  },
+  "entityRefs.notesSelected": {
+    "message": "Выбрано заметок: {count, number}",
+    "description": "Сводка выбора нескольких заметок. {count} — число выбранных заметок."
+  },
+  "entityRefs.tasksSelected": {
+    "message": "Выбрано задач: {count, number}",
+    "description": "Сводка выбора нескольких задач. {count} — число выбранных задач."
+  },
+  "entityRefs.notes": {
+    "message": "Заметки",
+    "description": "Подпись группы заметок в связях по умолчанию."
+  },
+  "entityRefs.tasks": {
+    "message": "Задачи",
+    "description": "Подпись группы задач в связях по умолчанию."
+  },
+  "entityRefs.openNote": {
+    "message": "Открыть заметку",
+    "description": "title чипа связанной заметки."
+  },
+  "entityRefs.openTask": {
+    "message": "Открыть задачу в чеклисте",
+    "description": "title чипа связанной задачи."
+  },
+  "entityRefs.noteFallback": {
+    "message": "Заметка #{id}",
+    "description": "Запасная подпись отсутствующей заметки. {id} — идентификатор заметки."
+  },
+  "entityRefs.taskFallback": {
+    "message": "Задача #{id}",
+    "description": "Запасная подпись отсутствующей задачи. {id} — идентификатор задачи."
+  }
+}

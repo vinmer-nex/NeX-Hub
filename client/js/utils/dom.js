@@ -1,3 +1,6 @@
+import { getI18n } from '../i18n/runtime.mjs';
+import { createLocaleFormatHelpers } from './locale-format.mjs';
+
 export function $(selector, parent) {
   parent = parent || document;
   return parent.querySelector(selector);
@@ -84,105 +87,17 @@ export function userAvatar(user, opts) {
   return '<span class="' + cls + '"' + style + '>' + escapeHTML(initial) + '</span>';
 }
 
-export function formatDate(iso) {
-  if (!iso) return '';
-  var d = parseDate(iso);
-  var now = new Date();
-  if (isNaN(d.getTime())) return iso;
-  
-  // Если дата без времени (только YYYY-MM-DD) — показываем как есть
-  if (iso.length === 10 && iso.indexOf('T') === -1) {
-    return d.toLocaleDateString('ru', { day: 'numeric', month: 'short', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
-  }
-  
-  var diff = now - d;
-  if (diff < 0) diff = 0;
-  if (diff < 60000) return 'Только что';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин.';
-  if (diff < 86400000) return Math.floor(diff / 3600000) + ' ч.';
-  if (diff < 604800000) return Math.floor(diff / 86400000) + ' дн.';
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'short', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
-}
+const localeFormat = createLocaleFormatHelpers(getI18n);
 
-export function formatDateShort(iso) {
-  if (!iso) return '';
-  var d = parseDate(iso);
-  var now = new Date();
-  var diff = now - d;
-  if (diff < 0) diff = 0;
-  if (diff < 60000) return 'Только что';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин.';
-  if (diff < 86400000) return 'Сегодня';
-  if (diff < 172800000) return 'Вчера';
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' });
-}
-
-// Относительное время для индикаторов активности: «только что», «2 мин назад».
-export function formatRelativeTime(value) {
-  if (!value) return '';
-  var time = typeof value === 'number' ? value : new Date(value).getTime();
-  if (!isFinite(time)) return '';
-  var diff = Date.now() - time;
-  if (diff < 0) diff = 0;
-  if (diff < 60000) return 'только что';
-  if (diff < 3600000) return Math.floor(diff / 60000) + ' мин назад';
-  if (diff < 86400000) return Math.floor(diff / 3600000) + ' ч назад';
-  return Math.floor(diff / 86400000) + ' дн назад';
-}
-
-// Абсолютная дата без относительных формулировок: «14 нояб.»
-// Год добавляется только если дата не в текущем году.
-export function formatDateAbsolute(iso) {
-  if (!iso) return '';
-  var d = parseDate(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('ru', {
-    day: 'numeric',
-    month: 'short',
-    year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined
-  });
-}
-
-// Полная дата для подсказки: «14 ноября 2026 г.»
-export function formatDateFull(iso) {
-  if (!iso) return '';
-  var d = parseDate(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-
-// Парсит дату корректно, учитывая что SQLite хранит даты как строки без часового пояса
-// Эти строки представляют собой UTC время, поэтому парсим их как UTC
-function parseDate(iso) {
-  if (!iso) return new Date(NaN);
-  
-  // Если уже есть 'T' или 'Z' — стандартный ISO формат, используем обычный парсинг
-  if (iso.indexOf('T') !== -1 || iso.indexOf('Z') !== -1 || iso.indexOf('+') !== -1) {
-    var d = new Date(iso);
-    return isNaN(d.getTime()) ? new Date(NaN) : d;
-  }
-  
-  // Формат SQLite: "YYYY-MM-DD HH:MM:SS" — это UTC время
-  // Заменяем проброс на T для корректного парсинга
-  var d = new Date(iso.replace(' ', 'T') + 'Z');
-  if (!isNaN(d.getTime())) return d;
-  
-  // Если это просто дата без времени (YYYY-MM-DD)
-  if (iso.length === 10) {
-    return new Date(iso + 'T00:00:00Z');
-  }
-  
-  // Фоллбэк — обычный парсинг
-  d = new Date(iso);
-  return isNaN(d.getTime()) ? new Date(NaN) : d;
-}
-
-export function formatFileSize(bytes) {
-  if (!bytes) return '0 B';
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
-}
+// Legacy helpers keep their signatures; formatting follows the active locale.
+// The optional `now` argument is read by the date helpers for deterministic
+// tests and does not change existing callers.
+export const formatDate = localeFormat.formatDate;
+export const formatDateShort = localeFormat.formatDateShort;
+export const formatRelativeTime = localeFormat.formatRelativeTime;
+export const formatDateAbsolute = localeFormat.formatDateAbsolute;
+export const formatDateFull = localeFormat.formatDateFull;
+export const formatFileSize = localeFormat.formatFileSize;
 
 export function showToast(msg, error) {
   var root = document.getElementById('toast-root');

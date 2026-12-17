@@ -1,6 +1,24 @@
 import api from '../api.js';
 import CONFIG from '../config.js';
-import { svgIcon, showToast } from '../utils/dom.js';
+import { svgIcon, showToast, escapeHTML } from '../utils/dom.js';
+import { trackUnsavedInputs } from '../i18n/unsaved.mjs';
+import { t } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
+
+const STATUS_KEYS = {
+  active: 'common:status.active',
+  paused: 'common:status.paused',
+  done: 'common:status.done',
+  archive: 'common:status.archive'
+};
+
+const PRIORITY_KEYS = {
+  p0: 'common:priority.p0',
+  p1: 'common:priority.p1',
+  p2: 'common:priority.p2',
+  p3: 'common:priority.p3',
+  p4: 'common:priority.p4'
+};
 
 export function openModal(title, bodyHTML, onSave, opts) {
   opts = opts || {};
@@ -26,8 +44,13 @@ export function openModal(title, bodyHTML, onSave, opts) {
   `;
   document.body.appendChild(overlay);
 
+  // Пока в модалке есть правки, смена языка не должна перерисовывать экран
+  // под ней и терять черновик. Guard снимается при закрытии модалки.
+  const releaseUnsavedGuard = trackUnsavedInputs(overlay);
+
   let escHandler = null;
   const close = () => {
+    releaseUnsavedGuard();
     overlay.remove();
     if (escHandler) document.removeEventListener('keydown', escHandler);
   };
@@ -59,13 +82,13 @@ export function openModal(title, bodyHTML, onSave, opts) {
     saveBtn.addEventListener('click', async () => {
       saveBtn.disabled = true;
       const origText = saveBtn.textContent;
-      saveBtn.textContent = 'Сохранение...';
+      saveBtn.textContent = t('common:actions.saving');
       try {
         const result = await onSave(overlay);
         if (result !== false) close();
       } catch (err) {
         console.error(err);
-        showToast(err.message || 'Ошибка', true);
+        showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       } finally {
         saveBtn.disabled = false;
         saveBtn.textContent = origText;
@@ -83,7 +106,7 @@ export function wireLogoUpload(overlay, opts) {
   const input = overlay.querySelector('#logoInput');
   if (!preview || !input) return;
 
-  const emptyHTML = `${svgIcon('image', 'lg')}<span>Логотип</span><span class="clear-badge" style="display:none">×</span>`;
+  const emptyHTML = `${svgIcon('image', 'lg')}<span>${escapeHTML(t('common:projectForm.logo'))}</span><span class="clear-badge" style="display:none">×</span>`;
 
   const setEmpty = () => {
     preview.innerHTML = emptyHTML;
@@ -177,7 +200,7 @@ export function wireProjectForm(overlay, ids) {
       const pill = document.createElement('span');
       pill.className = 'tag-pill';
       pill.dataset.tag = val;
-      pill.innerHTML = '<span></span><button type="button" aria-label="Удалить">×</button>';
+      pill.innerHTML = '<span></span><button type="button" aria-label="' + escapeHTML(t('common:projectForm.tagsRemove')) + '">×</button>';
       pill.querySelector('span').textContent = val;
       pill.querySelector('button').addEventListener('click', () => { pill.remove(); sync(); });
       tagsField.insertBefore(pill, tagsInput);
@@ -208,11 +231,11 @@ export function openCreateProjectModal(onSuccess) {
   let tempLogo = null;
 
   const prioritiesHTML = CONFIG.PRIORITIES.map(p =>
-    `<button type="button" class="priority-pill${p === 'p3' ? ' active' : ''}" data-p="${p}" data-value="${p}">${CONFIG.PRIORITY_LABELS[p]}</button>`
+    `<button type="button" class="priority-pill${p === 'p3' ? ' active' : ''}" data-p="${p}" data-value="${p}">${escapeHTML(t(PRIORITY_KEYS[p]))}</button>`
   ).join('');
 
   const statusesHTML = CONFIG.STATUSES.map(s =>
-    `<button type="button" class="seg${s === 'active' ? ' active' : ''}" data-status="${s}" data-value="${s}"><span class="dot"></span><span class="txt">${CONFIG.STATUS_LABELS[s]}</span></button>`
+    `<button type="button" class="seg${s === 'active' ? ' active' : ''}" data-status="${s}" data-value="${s}"><span class="dot"></span><span class="txt">${escapeHTML(t(STATUS_KEYS[s]))}</span></button>`
   ).join('');
 
   const colorsHTML = CONFIG.COLORS.map((c, i) =>
@@ -225,57 +248,57 @@ export function openCreateProjectModal(onSuccess) {
     <div class="modal-hero">
       <div class="modal-logo" id="logoPreview">
         ${svgIcon('image', 'lg')}
-        <span>Логотип</span>
+        <span>${escapeHTML(t('common:projectForm.logo'))}</span>
         <span class="clear-badge" style="display:none">×</span>
       </div>
       <input type="file" id="logoInput" accept="image/*" style="display:none">
       <div class="modal-hero-fields">
         <div class="form-group">
-          <label class="form-label">Название <span class="req">*</span></label>
-          <input class="form-input" id="prName" maxlength="100" placeholder="Название проекта" autofocus>
+          <label class="form-label">${escapeHTML(t('common:projectForm.name'))} <span class="req">*</span></label>
+          <input class="form-input" id="prName" maxlength="100" placeholder="${escapeHTML(t('common:projectForm.namePlaceholder'))}" autofocus>
         </div>
         <div class="form-group">
-          <label class="form-label">Описание</label>
-          <textarea class="form-textarea" id="prDesc" maxlength="500" placeholder="О чём проект?"></textarea>
+          <label class="form-label">${escapeHTML(t('common:projectForm.description'))}</label>
+          <textarea class="form-textarea" id="prDesc" maxlength="500" placeholder="${escapeHTML(t('common:projectForm.descriptionPlaceholder'))}"></textarea>
         </div>
       </div>
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-label">Организация</div>
+      <div class="modal-section-label">${escapeHTML(t('common:projectForm.organization'))}</div>
       <div class="form-group">
-        <span class="form-label">Статус</span>
+        <span class="form-label">${escapeHTML(t('common:projectForm.status'))}</span>
         <div class="segmented">${statusesHTML}</div>
         <input type="hidden" id="prStatus" value="active">
       </div>
       <div class="form-group">
-        <span class="form-label">Приоритет</span>
+        <span class="form-label">${escapeHTML(t('common:projectForm.priority'))}</span>
         <div class="priority-pills">${prioritiesHTML}</div>
         <input type="hidden" id="prPriority" value="p3">
       </div>
       <div class="form-group">
-        <span class="form-label">Теги</span>
+        <span class="form-label">${escapeHTML(t('common:projectForm.tags'))}</span>
         <div class="tags-field">
-          <input class="tags-input" id="prTagsInput" placeholder="Добавить тег и Enter">
+          <input class="tags-input" id="prTagsInput" placeholder="${escapeHTML(t('common:projectForm.tagsPlaceholder'))}">
         </div>
         <input type="hidden" id="prTags" value="">
       </div>
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-label">Сроки и оценка</div>
+      <div class="modal-section-label">${escapeHTML(t('common:projectForm.schedule'))}</div>
       <div class="m-grid-4">
-        <div class="form-group"><label class="form-label">Старт</label><input class="form-input" type="date" id="prStartDate" value="${today}"></div>
-        <div class="form-group"><label class="form-label">Дедлайн</label><input class="form-input" type="date" id="prDeadline"></div>
-        <div class="form-group"><label class="form-label">Оценка, ч</label><input class="form-input" type="number" id="prEstimate" min="0" step="0.5" placeholder="40"></div>
-        <div class="form-group"><label class="form-label">Начальная версия</label><input class="form-input" id="prVersion" value="1.0.0" placeholder="1.0.0"></div>
+        <div class="form-group"><label class="form-label">${escapeHTML(t('common:projectForm.start'))}</label><input class="form-input" type="date" id="prStartDate" value="${today}"></div>
+        <div class="form-group"><label class="form-label">${escapeHTML(t('terms:deadline'))}</label><input class="form-input" type="date" id="prDeadline"></div>
+        <div class="form-group"><label class="form-label">${escapeHTML(t('common:projectForm.estimate'))}</label><input class="form-input" type="number" id="prEstimate" min="0" step="0.5" placeholder="40"></div>
+        <div class="form-group"><label class="form-label">${escapeHTML(t('common:projectForm.initialVersion'))}</label><input class="form-input" id="prVersion" value="1.0.0" placeholder="1.0.0"></div>
       </div>
     </div>
 
     <div class="modal-section">
-      <div class="modal-section-label">Оформление</div>
+      <div class="modal-section-label">${escapeHTML(t('common:projectForm.appearance'))}</div>
       <div class="inline-field">
-        <label class="form-label">Цвет</label>
+        <label class="form-label">${escapeHTML(t('common:projectForm.color'))}</label>
         <div class="color-options">${colorsHTML}</div>
         <input type="hidden" id="prColor" value="${CONFIG.COLORS[0]}">
       </div>
@@ -283,17 +306,17 @@ export function openCreateProjectModal(onSuccess) {
   `;
 
   const footer = `
-    <button class="btn btn-secondary modal-close-x" type="button">Отмена</button>
-    <button class="btn btn-primary" id="modalSaveBtn" type="button">Создать</button>
+    <button class="btn btn-secondary modal-close-x" type="button">${escapeHTML(t('common:actions.cancel'))}</button>
+    <button class="btn btn-primary" id="modalSaveBtn" type="button">${escapeHTML(t('common:actions.create'))}</button>
   `;
 
-  const overlay = openModal('Новый проект', body, async (el) => {
+  const overlay = openModal(t('common:projectForm.title'), body, async (el) => {
     const name = el.querySelector('#prName').value.trim();
-    if (!name) { showToast('Введите название', true); return false; }
+    if (!name) { showToast(t('common:projectForm.nameRequired'), true); return false; }
 
     const version = el.querySelector('#prVersion').value.trim() || '1.0.0';
     if (!/^\d+\.\d+\.\d+$/.test(version)) {
-      showToast('Формат версии: 1.2.3', true);
+      showToast(t('common:projectForm.versionFormat'), true);
       return false;
     }
 
@@ -312,16 +335,16 @@ export function openCreateProjectModal(onSuccess) {
         version
       });
 
-      showToast('Проект создан');
+      showToast(t('common:projectForm.created'));
       if (onSuccess) await onSuccess(created && created.project);
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
     size: 'lg',
-    subtitle: 'Заполни основное — остальное добавишь позже',
+    subtitle: t('common:projectForm.subtitle'),
     footer
   });
 

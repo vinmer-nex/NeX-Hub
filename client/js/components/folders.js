@@ -3,6 +3,21 @@ import api from '../api.js';
 import CONFIG from '../config.js';
 import { svgIcon, escapeHTML, showToast } from '../utils/dom.js';
 import { openModal } from './modal.js';
+import { t, format } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
+
+// Стабильные значения статусов → ключи каталога (как в списке проектов).
+var STATUS_KEYS = {
+  active: 'common:status.active',
+  paused: 'common:status.paused',
+  done: 'common:status.done',
+  archive: 'common:status.archive'
+};
+
+function statusLabel(status) {
+  var key = STATUS_KEYS[status];
+  return key ? t(key) : (status || '');
+}
 
 function findFolder(folderId) {
   var folders = store.folders || [];
@@ -42,27 +57,29 @@ function wireColorPicker(overlay) {
 function folderBody(name, color) {
   return `
     <div class="form-group">
-      <label class="form-label">Название папки <span class="req">*</span></label>
-      <input class="form-input" id="folderName" maxlength="80" placeholder="Например, Работа" value="${escapeHTML(name || '')}" autofocus>
+      <label class="form-label">${escapeHTML(t('project-forms:folder.name'))} <span class="req">*</span></label>
+      <input class="form-input" id="folderName" maxlength="80" placeholder="${escapeHTML(t('project-forms:folder.namePlaceholder'))}" value="${escapeHTML(name || '')}" autofocus>
     </div>
     <div class="form-group">
-      <span class="form-label">Цвет</span>
+      <span class="form-label">${escapeHTML(t('common:projectForm.color'))}</span>
       <div class="color-options" id="folderColorOptions">${colorOptionsHTML(color)}</div>
       <input type="hidden" id="folderColor" value="${escapeHTML(color || CONFIG.COLORS[0])}">
     </div>
   `;
 }
 
-const FOLDER_MODAL_FOOTER = `
-  <button class="btn btn-secondary modal-close-x" type="button">Отмена</button>
-  <button class="btn btn-primary" id="modalSaveBtn" type="button">Сохранить</button>
-`;
+function folderFooter() {
+  return `
+  <button class="btn btn-secondary modal-close-x" type="button">${escapeHTML(t('common:actions.cancel'))}</button>
+  <button class="btn btn-primary" id="modalSaveBtn" type="button">${escapeHTML(t('project-forms:actions.save'))}</button>
+  `;
+}
 
 export function openCreateFolderModal(onCreated) {
-  const overlay = openModal('Новая папка', folderBody('', CONFIG.COLORS[0]), async (el) => {
+  const overlay = openModal(escapeHTML(t('project-forms:folder.createTitle')), folderBody('', CONFIG.COLORS[0]), async (el) => {
     const name = el.querySelector('#folderName').value.trim();
     if (!name) {
-      showToast('Введите название папки', true);
+      showToast(t('project-forms:folder.validation.empty'), true);
       return false;
     }
 
@@ -71,17 +88,17 @@ export function openCreateFolderModal(onCreated) {
         name: name,
         color: el.querySelector('#folderColor').value
       });
-      showToast('Папка создана');
+      showToast(t('project-forms:folder.toast.created'));
       await refreshApp();
       if (onCreated) await onCreated();
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
-    subtitle: 'Соберите проекты по направлениям',
-    footer: FOLDER_MODAL_FOOTER
+    subtitle: escapeHTML(t('project-forms:folder.createSubtitle')),
+    footer: folderFooter()
   });
 
   wireColorPicker(overlay);
@@ -93,10 +110,10 @@ export function openEditFolderModal(folderId) {
   const folder = findFolder(folderId);
   if (!folder) return;
 
-  const overlay = openModal('Изменить папку', folderBody(folder.name, folder.color), async (el) => {
+  const overlay = openModal(escapeHTML(t('project-forms:folder.editTitle')), folderBody(folder.name, folder.color), async (el) => {
     const name = el.querySelector('#folderName').value.trim();
     if (!name) {
-      showToast('Введите название папки', true);
+      showToast(t('project-forms:folder.validation.empty'), true);
       return false;
     }
 
@@ -106,14 +123,14 @@ export function openEditFolderModal(folderId) {
         color: el.querySelector('#folderColor').value
       });
       await refreshApp();
-      showToast('Папка обновлена');
+      showToast(t('project-forms:folder.toast.updated'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
-    footer: FOLDER_MODAL_FOOTER
+    footer: folderFooter()
   });
 
   wireColorPicker(overlay);
@@ -126,23 +143,23 @@ export function openDeleteFolderModal(folderId) {
   if (!folder) return;
 
   const body = `
-    <p>Удалить папку <strong>${escapeHTML(folder.name)}</strong>?</p>
-    <p class="folder-modal-hint">Проекты останутся на месте — удалится только папка.</p>
+    <p>${escapeHTML(t('project-forms:folder.deleteBody', { name: folder.name }))}</p>
+    <p class="folder-modal-hint">${escapeHTML(t('project-forms:folder.deleteHint'))}</p>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x" type="button">Отмена</button>
-      <button class="btn btn-danger" id="modalSaveBtn" type="button">Удалить папку</button>
+      <button class="btn btn-secondary modal-close-x" type="button">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-danger" id="modalSaveBtn" type="button">${escapeHTML(t('project-forms:folder.deleteConfirm'))}</button>
     </div>
   `;
 
-  openModal('Удалить папку', body, async () => {
+  openModal(escapeHTML(t('project-forms:folder.deleteTitle')), body, async () => {
     try {
       await api.deleteFolder(folder.id);
       if (store.currentFolderId === folder.id) store.currentFolderId = null;
       await refreshApp();
-      showToast('Папка удалена');
+      showToast(t('project-forms:folder.toast.deleted'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -167,21 +184,21 @@ export function openProjectFoldersModal(projectId) {
       `;
     }).join('');
   } else {
-    rows = '<p class="folder-modal-empty">Папок пока нет.</p>';
+    rows = '<p class="folder-modal-empty">' + escapeHTML(t('project-forms:picker.noFolders')) + '</p>';
   }
 
   const body = `
     <div class="folder-picker-project">
-      <span class="folder-picker-project-name">${escapeHTML(project.name || 'Без названия')}</span>
-      <span class="folder-picker-project-hint">Отметьте папки, где должен быть проект</span>
+      <span class="folder-picker-project-name">${escapeHTML(project.name || t('common:untitled'))}</span>
+      <span class="folder-picker-project-hint">${escapeHTML(t('project-forms:picker.projectHint'))}</span>
     </div>
     <div class="folder-check-list">${rows}</div>
     <button class="btn btn-sm btn-secondary folder-create-inline" id="folderCreateFromPicker" type="button">
-      ${svgIcon('plus', 'sm')} Новая папка
+      ${svgIcon('plus', 'sm')} ${escapeHTML(t('project-forms:picker.newFolder'))}
     </button>
   `;
 
-  const overlay = openModal('Папки проекта', body, async () => {
+  const overlay = openModal(escapeHTML(t('project-forms:picker.projectTitle')), body, async () => {
     try {
       const changed = [];
       overlay.querySelectorAll('#folderProjectList input, .folder-check-list input[type="checkbox"]').forEach(function(input) {
@@ -199,15 +216,15 @@ export function openProjectFoldersModal(projectId) {
 
       await Promise.all(changed);
       await refreshApp();
-      showToast(changed.length ? 'Папки проекта обновлены' : 'Изменений нет');
+      showToast(changed.length ? t('project-forms:picker.projectSaved') : t('project-forms:picker.noChanges'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
-    subtitle: 'Проект может находиться сразу в нескольких папках',
-    footer: FOLDER_MODAL_FOOTER
+    subtitle: escapeHTML(t('project-forms:picker.projectSubtitle')),
+    footer: folderFooter()
   });
 
   const createBtn = overlay.querySelector('#folderCreateFromPicker');
@@ -236,24 +253,24 @@ export function openFolderProjectsModal(folderId) {
         <label class="folder-check-row">
           <input type="checkbox" value="${escapeHTML(project.id)}"${checked ? ' checked' : ''}>
           <span class="folder-check-dot" style="background:${escapeHTML(project.color || '#0071e3')}"></span>
-          <span class="folder-check-name">${escapeHTML(project.name || 'Без названия')}</span>
-          <span class="folder-check-meta">${escapeHTML(CONFIG.STATUS_LABELS[project.status] || project.status || '')}</span>
+          <span class="folder-check-name">${escapeHTML(project.name || t('common:untitled'))}</span>
+          <span class="folder-check-meta">${escapeHTML(statusLabel(project.status))}</span>
         </label>
       `;
     }).join('');
   } else {
-    rows = '<p class="folder-modal-empty">Нет доступных проектов.</p>';
+    rows = '<p class="folder-modal-empty">' + escapeHTML(t('project-forms:picker.noProjects')) + '</p>';
   }
 
   const body = `
     <div class="folder-picker-head">
-      <input class="form-input" id="folderProjectSearch" placeholder="Поиск проекта...">
-      <button class="btn btn-sm btn-secondary" id="folderProjectToggleAll" type="button">Выбрать все</button>
+      <input class="form-input" id="folderProjectSearch" placeholder="${escapeHTML(t('project-forms:picker.searchPlaceholder'))}">
+      <button class="btn btn-sm btn-secondary" id="folderProjectToggleAll" type="button">${escapeHTML(t('project-forms:picker.selectAll'))}</button>
     </div>
     <div class="folder-check-list folder-check-list-tall" id="folderProjectList">${rows}</div>
   `;
 
-  const overlay = openModal('Проекты в папке', body, async () => {
+  const overlay = openModal(escapeHTML(t('project-forms:picker.projectsTitle')), body, async () => {
     const available = {};
     projects.forEach(function(project) { available[project.id] = true; });
 
@@ -268,15 +285,15 @@ export function openFolderProjectsModal(folderId) {
     try {
       await api.setFolderProjects(folder.id, ids);
       await refreshApp();
-      showToast('Папка обновлена');
+      showToast(t('project-forms:picker.saved'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
     subtitle: escapeHTML(folder.name),
-    footer: FOLDER_MODAL_FOOTER
+    footer: folderFooter()
   });
 
   const search = overlay.querySelector('#folderProjectSearch');
@@ -306,7 +323,7 @@ export function openFolderProjectsModal(folderId) {
         const input = row.querySelector('input[type="checkbox"]');
         if (input) input.checked = !allChecked;
       });
-      toggleAll.textContent = allChecked ? 'Выбрать все' : 'Снять выбор';
+      toggleAll.textContent = allChecked ? t('project-forms:picker.selectAll') : t('project-forms:picker.deselectAll');
     });
   }
 }
@@ -332,23 +349,23 @@ export function openBulkFoldersModal(projectIds) {
           <input type="checkbox" data-folder-id="${escapeHTML(folder.id)}"${allIn ? ' checked' : ''}${someIn ? ' data-indeterminate="1"' : ''}>
           <span class="folder-check-dot" style="background:${escapeHTML(folder.color || '#0071e3')}"></span>
           <span class="folder-check-name">${escapeHTML(folder.name)}</span>
-          <span class="folder-check-meta">${inCount}/${projectIds.length}</span>
+          <span class="folder-check-meta">${format.formatNumber(inCount)}/${format.formatNumber(projectIds.length)}</span>
         </label>
       `;
     }).join('');
   } else {
-    rows = '<p class="folder-modal-empty">Папок пока нет.</p>';
+    rows = '<p class="folder-modal-empty">' + escapeHTML(t('project-forms:picker.noFolders')) + '</p>';
   }
 
   const body = `
-    <p class="folder-modal-hint">Выбрано проектов: <strong>${projectIds.length}</strong>. Отметьте папки, где они должны находиться.</p>
+    <p class="folder-modal-hint">${escapeHTML(t('project-forms:bulk.hint', { count: projectIds.length }))}</p>
     <div class="folder-check-list">${rows}</div>
     <button class="btn btn-sm btn-secondary folder-create-inline" id="bulkFolderCreate" type="button">
-      ${svgIcon('plus', 'sm')} Новая папка
+      ${svgIcon('plus', 'sm')} ${escapeHTML(t('project-forms:picker.newFolder'))}
     </button>
   `;
 
-  const overlay = openModal('Добавить в папки', body, async () => {
+  const overlay = openModal(escapeHTML(t('project-forms:bulk.title')), body, async () => {
     const updates = [];
 
     overlay.querySelectorAll('.folder-check-list input[type="checkbox"]').forEach(function(input) {
@@ -381,7 +398,7 @@ export function openBulkFoldersModal(projectIds) {
     });
 
     if (!updates.length) {
-      showToast('Изменений нет');
+      showToast(t('project-forms:picker.noChanges'));
       return true;
     }
 
@@ -390,15 +407,15 @@ export function openBulkFoldersModal(projectIds) {
       store.selectionMode = false;
       store.selectedIds = [];
       await refreshApp();
-      showToast(projectIds.length === 1 ? 'Проект перемещён в папки' : 'Проекты перемещены в папки');
+      showToast(projectIds.length === 1 ? t('project-forms:bulk.movedOne') : t('project-forms:bulk.movedMany'));
       return true;
     } catch (err) {
-      showToast(err.message || 'Ошибка', true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   }, {
-    subtitle: 'Можно выбрать несколько папок',
-    footer: FOLDER_MODAL_FOOTER
+    subtitle: escapeHTML(t('project-forms:bulk.subtitle')),
+    footer: folderFooter()
   });
 
   overlay.querySelectorAll('.folder-check-list input[data-indeterminate="1"]').forEach(function(input) {
@@ -427,7 +444,7 @@ export async function addProjectsToFolder(folderId, projectIds) {
   const newIds = projectIds.filter(function(id) { return !existing[id]; });
 
   if (!newIds.length) {
-    showToast('Проекты уже в папке «' + folder.name + '»');
+    showToast(t('project-forms:add.alreadyInFolder', { name: folder.name }));
     return;
   }
 
@@ -435,9 +452,9 @@ export async function addProjectsToFolder(folderId, projectIds) {
     await api.addProjectsToFolder(folderId, newIds);
     await refreshApp();
     showToast(newIds.length === 1
-      ? 'Проект добавлен в папку «' + folder.name + '»'
-      : 'Проекты добавлены в папку «' + folder.name + '»');
+      ? t('project-forms:add.addedOne', { name: folder.name })
+      : t('project-forms:add.addedMany', { name: folder.name }));
   } catch (err) {
-    showToast(err.message || 'Ошибка', true);
+    showToast(getErrorMessage(err, t, t('common:actions.error')), true);
   }
 }

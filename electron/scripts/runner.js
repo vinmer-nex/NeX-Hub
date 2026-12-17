@@ -5,6 +5,7 @@ const { BrowserWindow } = require('electron');
 const { v4: uuidv4 } = require('uuid');
 const shells = require('../lib/shells');
 const portsLib = require('../lib/ports');
+const backend = require('../lib/backend-i18n');
 
 const MAX_COMMAND_LENGTH = 4000;
 const MAX_OUTPUT_BYTES = 512 * 1024;
@@ -58,31 +59,23 @@ function resolveCwd(project, workdir) {
   let stat;
   try { stat = fs.statSync(root); } catch (e) { stat = null; }
   if (!stat || !stat.isDirectory()) {
-    const err = new Error('Папка проекта не найдена. Выберите её заново во вкладке «Файлы».');
-    err.code = 'FOLDER_MISSING';
-    throw err;
+    throw backend.backendError('PROJECT_FOLDER_MISSING');
   }
 
   const rel = String(workdir || '').trim();
   if (rel && path.isAbsolute(rel)) {
-    const err = new Error('Рабочая папка должна быть относительной');
-    err.code = 'INVALID_WORKDIR';
-    throw err;
+    throw backend.backendError('SCRIPT_WORKDIR_NOT_RELATIVE', {}, { field: 'workdir' });
   }
 
   const target = path.resolve(root, rel || '.');
   if (!isInside(root, target)) {
-    const err = new Error('Рабочая папка выходит за пределы папки проекта');
-    err.code = 'INVALID_WORKDIR';
-    throw err;
+    throw backend.backendError('SCRIPT_WORKDIR_OUTSIDE', {}, { field: 'workdir' });
   }
 
   let targetStat;
   try { targetStat = fs.statSync(target); } catch (e) { targetStat = null; }
   if (!targetStat || !targetStat.isDirectory()) {
-    const err = new Error('Рабочая папка «' + rel + '» не существует');
-    err.code = 'INVALID_WORKDIR';
-    throw err;
+    throw backend.backendError('SCRIPT_WORKDIR_MISSING', { path: rel }, { field: 'workdir' });
   }
 
   return target;
@@ -129,7 +122,7 @@ function emitChunk(run, type, chunk) {
       runId: run.runId,
       projectId: run.projectId,
       scriptId: run.scriptId,
-      chunk: '\n[вывод обрезан: превышен лимит ' + Math.round(MAX_OUTPUT_BYTES / 1024) + ' КБ]\n'
+      chunk: '\n' + backend.t('errors-scripts:terminal.output.truncated', { limitKb: Math.round(MAX_OUTPUT_BYTES / 1024) }) + '\n'
     });
     return;
   }
@@ -211,33 +204,22 @@ function killTree(runId) {
 }
 
 function start(project, script, options) {
-  if (!project || !project.id) throw new Error('Проект не найден');
-  if (!script || !script.id) throw new Error('Скрипт не найден');
-  if (!project.folder_path) {
-    const err = new Error('У проекта не выбрана папка');
-    err.code = 'FOLDER_MISSING';
-    throw err;
-  }
+  if (!project || !project.id) throw backend.backendError('PROJECT_NOT_FOUND');
+  if (!script || !script.id) throw backend.backendError('SCRIPT_NOT_FOUND');
+  if (!project.folder_path) throw backend.backendError('SCRIPT_FOLDER_NOT_SELECTED');
 
   const command = String(script.command || '').trim();
   if (!command) {
-    const err = new Error('Команда скрипта пуста');
-    err.code = 'INVALID_COMMAND';
-    throw err;
+    throw backend.backendError('SCRIPT_COMMAND_EMPTY', {}, { field: 'command' });
   }
   if (command.length > MAX_COMMAND_LENGTH) {
-    const err = new Error('Команда слишком длинная (максимум ' + MAX_COMMAND_LENGTH + ' символов)');
-    err.code = 'INVALID_COMMAND';
-    throw err;
+    throw backend.backendError('SCRIPT_COMMAND_TOO_LONG', { max: MAX_COMMAND_LENGTH }, { field: 'command' });
   }
 
   const key = runKey(project.id, script.id);
   const existing = scriptRuns.get(key);
   if (existing) {
-    const err = new Error('Скрипт уже запущен');
-    err.code = 'ALREADY_RUNNING';
-    err.runId = existing;
-    throw err;
+    throw backend.backendError('SCRIPT_ALREADY_RUNNING', {}, { runId: existing });
   }
 
   const cwd = resolveCwd(project, script.workdir);
@@ -256,9 +238,7 @@ function start(project, script, options) {
       detached: process.platform !== 'win32'
     });
   } catch (e) {
-    const err = new Error('Не удалось запустить оболочку: ' + (e.message || e));
-    err.code = 'SPAWN_FAILED';
-    throw err;
+    throw backend.backendError('SCRIPT_SPAWN_FAILED', {}, { detail: e && e.message ? e.message : String(e) });
   }
 
   const runId = uuidv4();
@@ -296,7 +276,7 @@ function start(project, script, options) {
       runId: run.runId,
       projectId: run.projectId,
       scriptId: run.scriptId,
-      message: 'Не удалось запустить процесс: ' + (err.message || err)
+      message: backend.t('errors-scripts:run.spawn_failed') + ': ' + (err.message || err)
     });
     finish(run, null, null);
   });
@@ -367,7 +347,7 @@ function emitTerminalChunk(term, type, chunk) {
       runId: term.runId,
       projectId: term.projectId,
       scriptId: term.scriptId,
-      chunk: '\n[вывод обрезан: превышен лимит ' + Math.round(MAX_OUTPUT_BYTES / 1024) + ' КБ]\n',
+      chunk: '\n' + backend.t('errors-scripts:terminal.output.truncated', { limitKb: Math.round(MAX_OUTPUT_BYTES / 1024) }) + '\n',
       terminal: true,
       shellKind: term.kind
     });
@@ -547,7 +527,7 @@ function normalizeNavPath(kind, value) {
 function denyNavigation(reason, root) {
   return {
     blocked: true,
-    message: reason + ' Доступна только папка проекта: ' + root
+    message: backend.t('errors-scripts:terminal.navigation.available_only', { reason: reason, root: root })
   };
 }
 
@@ -566,20 +546,20 @@ function validateNavSegment(nav, cwd, root, kind) {
     if (kind === 'cmd' && (word === 'cd' || word === 'chdir' || word === 'pushd')) {
       return { blocked: false };
     }
-    return denyNavigation('Переход в домашнюю папку запрещён.', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.home_forbidden'), root);
   }
 
   if (target === '-' || target.indexOf('~') === 0) {
-    return denyNavigation('Сокращённые пути запрещены.', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.short_path_forbidden'), root);
   }
   if (/^[\\/]{2}/.test(target)) {
-    return denyNavigation('Сетевые пути запрещены.', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.network_forbidden'), root);
   }
   if (target.indexOf('%') !== -1 || target.indexOf('$') !== -1) {
-    return denyNavigation('Переменные окружения в пути запрещены.', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.env_forbidden'), root);
   }
   if (process.platform === 'win32' && /^[a-zA-Z]:(?![\\/])/.test(target)) {
-    return denyNavigation('Пути относительно диска запрещены.', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.drive_relative_forbidden'), root);
   }
 
   let resolved;
@@ -595,7 +575,7 @@ function validateNavSegment(nav, cwd, root, kind) {
   }
 
   if (!isInsideFolder(root, resolved)) {
-    return denyNavigation('Выход за пределы папки проекта запрещён (' + resolved + ').', root);
+    return denyNavigation(backend.t('errors-scripts:terminal.navigation.outside_forbidden', { path: resolved }), root);
   }
 
   return { blocked: false, resolved: resolved };
@@ -662,7 +642,7 @@ function trackTerminalCwd(term, chunk) {
     term.child.stdin.write(terminalCdCommand(term.kind, term.root) + eol);
     term.child.stdin.write(terminalCwdQuery(term.kind) + eol);
   } catch (e) {}
-  emitTerminalChunk(term, 'stderr', '\nВыход за пределы папки проекта запрещён. Терминал возвращён в ' + term.root + '\n');
+  emitTerminalChunk(term, 'stderr', '\n' + backend.t('errors-scripts:terminal.navigation.returned', { root: term.root }) + '\n');
 }
 
 function ensureTerminal(project, options) {
@@ -690,9 +670,7 @@ function ensureTerminal(project, options) {
       detached: process.platform !== 'win32'
     });
   } catch (e) {
-    const err = new Error('Не удалось запустить оболочку: ' + (e.message || e));
-    err.code = 'SPAWN_FAILED';
-    throw err;
+    throw backend.backendError('SHELL_SPAWN_FAILED', {}, { detail: e && e.message ? e.message : String(e) });
   }
 
   const term = {
@@ -735,7 +713,7 @@ function ensureTerminal(project, options) {
 
   child.on('error', function(err) {
     if (term.finished) return;
-    emitTerminalChunk(term, 'stderr', 'Не удалось запустить процесс: ' + (err.message || err) + '\n');
+    emitTerminalChunk(term, 'stderr', backend.t('errors-scripts:run.spawn_failed') + ': ' + (err.message || err) + '\n');
     finishTerminal(term, null, null);
   });
 
@@ -770,24 +748,16 @@ function ensureTerminal(project, options) {
 // Отправляет строку в терминал выбранного скрипта. Терминал создаётся при
 // первой команде и живёт до сброса/выхода оболочки.
 function sendConsoleCommand(project, options) {
-  if (!project || !project.id) throw new Error('Проект не найден');
-  if (!project.folder_path) {
-    const err = new Error('У проекта не выбрана папка');
-    err.code = 'FOLDER_MISSING';
-    throw err;
-  }
+  if (!project || !project.id) throw backend.backendError('PROJECT_NOT_FOUND');
+  if (!project.folder_path) throw backend.backendError('SCRIPT_FOLDER_NOT_SELECTED');
 
   const opts = options || {};
   const command = String(opts.command || '').trim();
   if (!command) {
-    const err = new Error('Команда пуста');
-    err.code = 'INVALID_COMMAND';
-    throw err;
+    throw backend.backendError('SCRIPT_COMMAND_EMPTY', {}, { field: 'command' });
   }
   if (command.length > MAX_COMMAND_LENGTH) {
-    const err = new Error('Команда слишком длинная (максимум ' + MAX_COMMAND_LENGTH + ' символов)');
-    err.code = 'INVALID_COMMAND';
-    throw err;
+    throw backend.backendError('SCRIPT_COMMAND_TOO_LONG', { max: MAX_COMMAND_LENGTH }, { field: 'command' });
   }
 
   const existing = terminals.get(terminalKey(project.id, opts.scriptId));
@@ -858,9 +828,7 @@ function sendConsoleCommand(project, options) {
     // После каждой команды уточняем рабочую папку — клиент обновит приглашение.
     term.child.stdin.write(terminalCwdQuery(term.kind) + eol);
   } catch (e) {
-    const err = new Error('Терминал недоступен: ' + (e.message || e));
-    err.code = 'SPAWN_FAILED';
-    throw err;
+    throw backend.backendError('SCRIPT_TERMINAL_UNAVAILABLE', {}, { detail: e && e.message ? e.message : String(e) });
   }
 
   return {
@@ -919,8 +887,8 @@ function waitForRunEnd(runId, timeoutMs) {
 }
 
 async function restart(project, script, options) {
-  if (!project || !project.id) throw new Error('Проект не найден');
-  if (!script || !script.id) throw new Error('Скрипт не найден');
+  if (!project || !project.id) throw backend.backendError('PROJECT_NOT_FOUND');
+  if (!script || !script.id) throw backend.backendError('SCRIPT_NOT_FOUND');
 
   const key = runKey(project.id, script.id);
   const runId = scriptRuns.get(key);
@@ -931,9 +899,7 @@ async function restart(project, script, options) {
     await wait;
 
     if (isRunning(project.id, script.id)) {
-      const err = new Error('Не удалось остановить скрипт для перезапуска');
-      err.code = 'STOP_TIMEOUT';
-      throw err;
+      throw backend.backendError('SCRIPT_STOP_TIMEOUT');
     }
   }
 

@@ -7,14 +7,18 @@ import { getApiPresence } from '../api-presence.js';
 import { showMenu } from './context-menu.js';
 import { initSidebarTooltips, hideSidebarTooltip } from '../utils/sidebar-tooltip.js';
 import { closePanel as closeNotificationPanel } from '../notifications.js';
+import { t, format } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
+
+function escapeAttr(value) {
+  return escapeHTML(value).replace(/"/g, '&quot;');
+}
 
 function runtimeStartedLabel(ts) {
   if (!ts) return '';
-  var date = new Date(ts);
-  if (isNaN(date.getTime())) return '';
-  var hours = String(date.getHours()).padStart(2, '0');
-  var minutes = String(date.getMinutes()).padStart(2, '0');
-  return 'с ' + hours + ':' + minutes;
+  var time = format.formatTime(ts, { fallback: '' });
+  if (!time) return '';
+  return t('shell:sidebar.runtime.startedAt', { time: time });
 }
 
 function renderRuntimeGroups(runs) {
@@ -37,12 +41,12 @@ function renderRuntimeGroups(runs) {
     var project = (store.projects || []).find(function(item) {
       return String(item.id) === group.projectId;
     });
-    var projectName = (project && project.name) || group.projectName || 'Проект';
+    var projectName = (project && project.name) || group.projectName || t('shell:sidebar.runtime.projectFallback');
 
     var rows = group.runs.map(function(run) {
       var projectAttr = escapeHTML(String(run.projectId));
       var scriptAttr = escapeHTML(String(run.scriptId));
-      var scriptName = run.scriptName || 'Скрипт';
+      var scriptName = run.scriptName || t('shell:sidebar.runtime.scriptFallback');
       return '<div class="runtime-script" data-project-id="' + projectAttr + '" data-script-id="' + scriptAttr + '" role="button" tabindex="0">' +
         '<span class="runtime-dot"></span>' +
         '<span class="runtime-script-name">' + escapeHTML(scriptName) + '</span>' +
@@ -55,7 +59,7 @@ function renderRuntimeGroups(runs) {
       '<div class="runtime-project" data-project-id="' + escapeHTML(group.projectId) + '" role="button" tabindex="0">' +
         '<span class="runtime-project-ico">' + svgIcon('folder', 'sm') + '</span>' +
         '<span class="runtime-project-name">' + escapeHTML(projectName) + '</span>' +
-        '<span class="runtime-project-count">' + group.runs.length + '</span>' +
+        '<span class="runtime-project-count">' + escapeHTML(format.formatNumber(group.runs.length)) + '</span>' +
       '</div>' +
       rows +
     '</div>';
@@ -68,14 +72,16 @@ function renderRuntimeSection() {
 
   var limit = getRuntimeLimit();
   var count = runs.length;
-  var countLabel = limit > 0 ? count + '/' + limit : String(count);
+  var countLabel = limit > 0
+    ? format.formatNumber(count) + '/' + format.formatNumber(limit)
+    : format.formatNumber(count);
   var collapsed = store.runtimeCollapsed ? ' is-collapsed' : '';
 
   return '<div class="sidebar-runtime' + collapsed + '" id="sidebarRuntime">' +
-    '<button class="runtime-head" id="runtimeToggle" type="button" data-tip="Запущенные скрипты">' +
+    '<button class="runtime-head" id="runtimeToggle" type="button" data-tip="' + escapeAttr(t('shell:sidebar.runtime.title')) + '">' +
       '<span class="runtime-head-ico">' + svgIcon('terminal', 'sm') + '</span>' +
-      '<span class="runtime-label-text">Запущенные</span>' +
-      '<span class="runtime-count">' + countLabel + '</span>' +
+      '<span class="runtime-label-text">' + escapeHTML(t('shell:sidebar.runtime.label')) + '</span>' +
+      '<span class="runtime-count">' + escapeHTML(countLabel) + '</span>' +
       '<span class="runtime-chevron">' + svgIcon('chevron-down', 'sm') + '</span>' +
     '</button>' +
     '<div class="runtime-groups">' + renderRuntimeGroups(runs) + '</div>' +
@@ -89,20 +95,28 @@ export function updateRuntimeSection() {
   host.innerHTML = renderRuntimeSection();
 }
 
+function apiPresenceView(presence) {
+  var client = presence.clients && presence.clients.length ? presence.clients[0] : null;
+  var name = (client && client.name) || t('shell:sidebar.api.localName');
+  var version = client && client.version ? ' ' + client.version : '';
+  var time = formatRelativeTime(presence.lastActivityAt);
+  var clientLabel = name + version;
+  var tip = time
+    ? t('shell:sidebar.api.tooltipWithTime', { client: clientLabel, time: time })
+    : t('shell:sidebar.api.tooltipNoTime', { client: clientLabel });
+  return { name: name, time: time, tip: tip };
+}
+
 function renderApiPresence() {
   var presence = getApiPresence();
   if (!presence || !presence.visible) return '';
 
-  var client = presence.clients && presence.clients.length ? presence.clients[0] : null;
-  var name = (client && client.name) || 'Локальный API';
-  var version = client && client.version ? ' ' + client.version : '';
-  var time = formatRelativeTime(presence.lastActivityAt);
-  var tip = 'Недавняя активность: ' + name + version + (time ? ', ' + time : '') + '. Открыть настройки MCP и API.';
+  var view = apiPresenceView(presence);
 
-  return '<button class="sidebar-api' + (presence.active ? ' is-active' : '') + '" id="sidebarApi" type="button" data-tip="' + escapeHTML(tip) + '" aria-label="' + escapeHTML(tip) + '">' +
+  return '<button class="sidebar-api' + (presence.active ? ' is-active' : '') + '" id="sidebarApi" type="button" data-tip="' + escapeAttr(view.tip) + '" aria-label="' + escapeAttr(view.tip) + '">' +
     '<span class="sidebar-api-dot"></span>' +
-    '<span class="sidebar-api-name">' + escapeHTML(name) + '</span>' +
-    '<span class="sidebar-api-time">' + escapeHTML(time) + '</span>' +
+    '<span class="sidebar-api-name">' + escapeHTML(view.name) + '</span>' +
+    '<span class="sidebar-api-time">' + escapeHTML(view.time) + '</span>' +
   '</button>';
 }
 
@@ -116,19 +130,15 @@ export function updateApiPresence() {
   // Периодическое обновление времени не должно пересоздавать кнопку,
   // иначе при наведении пропадает подсказка.
   if (btn && presence && presence.visible) {
-    var client = presence.clients && presence.clients.length ? presence.clients[0] : null;
-    var name = (client && client.name) || 'Локальный API';
-    var version = client && client.version ? ' ' + client.version : '';
-    var time = formatRelativeTime(presence.lastActivityAt);
-    var tip = 'Недавняя активность: ' + name + version + (time ? ', ' + time : '') + '. Открыть настройки MCP и API.';
+    var view = apiPresenceView(presence);
 
     var nameEl = btn.querySelector('.sidebar-api-name');
     var timeEl = btn.querySelector('.sidebar-api-time');
-    if (nameEl) nameEl.textContent = name;
-    if (timeEl) timeEl.textContent = time;
+    if (nameEl) nameEl.textContent = view.name;
+    if (timeEl) timeEl.textContent = view.time;
     btn.classList.toggle('is-active', !!presence.active);
-    btn.setAttribute('data-tip', tip);
-    btn.setAttribute('aria-label', tip);
+    btn.setAttribute('data-tip', view.tip);
+    btn.setAttribute('aria-label', view.tip);
     return;
   }
 
@@ -162,7 +172,7 @@ export function renderHeader() {
 
   var foldersHTML = '';
   foldersHTML += '<div class="nav-label nav-label-row">';
-  foldersHTML += '<span>Папки</span>';
+  foldersHTML += '<span>' + escapeHTML(t('shell:sidebar.folders')) + '</span>';
   foldersHTML += '<button class="nav-add" id="btnAddFolder" type="button">' + svgIcon('plus', 'sm') + '</button>';
   foldersHTML += '</div>';
 
@@ -178,44 +188,48 @@ export function renderHeader() {
       foldersHTML += '<button class="nav-item folder-item' + (isActive ? ' active' : '') + '" data-folder-id="' + escapeHTML(folder.id) + '" data-tip="' + escapeHTML(folder.name) + '">';
       foldersHTML += '<span class="folder-ico" style="color:' + escapeHTML(folder.color || '#0071e3') + '">' + svgIcon('folder') + '</span>';
       foldersHTML += '<span>' + escapeHTML(folder.name) + '</span>';
-      foldersHTML += '<span class="count">' + folderCount + '</span>';
+      foldersHTML += '<span class="count">' + escapeHTML(format.formatNumber(folderCount)) + '</span>';
       foldersHTML += '</button>';
     }
   } else {
-    foldersHTML += '<button class="nav-folder-empty" id="btnAddFolderEmpty" type="button" data-tip="Создать папку">' + svgIcon('plus', 'sm') + ' <span>Создать папку</span></button>';
+    foldersHTML += '<button class="nav-folder-empty" id="btnAddFolderEmpty" type="button" data-tip="' + escapeAttr(t('shell:sidebar.folder.create')) + '">' + svgIcon('plus', 'sm') + ' <span>' + escapeHTML(t('shell:sidebar.folder.create')) + '</span></button>';
   }
+
+  var toggleTip = collapsed ? t('shell:sidebar.toggleExpand') : t('shell:sidebar.toggleCollapse');
+  var archiveCountText = archiveCount ? '<span class="count">' + escapeHTML(format.formatNumber(archiveCount)) + '</span>' : '';
+  var trashCountText = trashCount ? '<span class="count">' + escapeHTML(format.formatNumber(trashCount)) + '</span>' : '';
 
   return `
     <aside class="sidebar${collapsed ? ' collapsed' : ''}">
       <div class="sidebar-actions">
-        <button class="btn btn-primary btn-block" id="btnCreate" data-tip="Создать проект">
-          ${svgIcon('plus', 'sm')} <span>Создать проект</span>
+        <button class="btn btn-primary btn-block" id="btnCreate" data-tip="${escapeAttr(t('shell:sidebar.createProject'))}">
+          ${svgIcon('plus', 'sm')} <span>${escapeHTML(t('shell:sidebar.createProject'))}</span>
         </button>
-        <button class="sidebar-toggle" id="btnSidebarToggle" type="button" data-tip="${collapsed ? 'Развернуть меню' : 'Свернуть меню'}">
+        <button class="sidebar-toggle" id="btnSidebarToggle" type="button" data-tip="${escapeAttr(toggleTip)}">
           ${svgIcon('panel-left', 'sm')}
         </button>
       </div>
       <nav class="nav">
-        <div class="nav-label">Основное</div>
-        <button class="${navClass('list')}" id="btnList" data-tip="Проекты">
-          ${svgIcon('folder')} <span>Проекты</span>
+        <div class="nav-label">${escapeHTML(t('shell:sidebar.nav.main'))}</div>
+        <button class="${navClass('list')}" id="btnList" data-tip="${escapeAttr(t('shell:sidebar.nav.projects'))}">
+          ${svgIcon('folder')} <span>${escapeHTML(t('shell:sidebar.nav.projects'))}</span>
         </button>
-        <button class="${navClass('dashboard')}" id="btnDashboard" data-tip="Дашборд">
-          ${svgIcon('bar-chart')} <span>Дашборд</span>
+        <button class="${navClass('dashboard')}" id="btnDashboard" data-tip="${escapeAttr(t('shell:sidebar.nav.dashboard'))}">
+          ${svgIcon('bar-chart')} <span>${escapeHTML(t('shell:sidebar.nav.dashboard'))}</span>
         </button>
-        <button class="${navClass('calendar')}" id="btnCalendar" data-tip="Календарь">
-          ${svgIcon('calendar')} <span>Календарь</span>
+        <button class="${navClass('calendar')}" id="btnCalendar" data-tip="${escapeAttr(t('shell:sidebar.nav.calendar'))}">
+          ${svgIcon('calendar')} <span>${escapeHTML(t('shell:sidebar.nav.calendar'))}</span>
         </button>
-        <button class="${navClass('kanban')}" id="btnKanban" data-tip="Kanban">
-          ${svgIcon('columns')} <span>Kanban</span>
+        <button class="${navClass('kanban')}" id="btnKanban" data-tip="${escapeAttr(t('shell:sidebar.nav.kanban'))}">
+          ${svgIcon('columns')} <span>${escapeHTML(t('shell:sidebar.nav.kanban'))}</span>
         </button>
-        <button class="${navClass('archive')}" id="btnArchive" data-tip="Архив">
-          ${svgIcon('archive')} <span>Архив</span>
-          ${archiveCount ? `<span class="count">${archiveCount}</span>` : ''}
+        <button class="${navClass('archive')}" id="btnArchive" data-tip="${escapeAttr(t('shell:sidebar.nav.archive'))}">
+          ${svgIcon('archive')} <span>${escapeHTML(t('shell:sidebar.nav.archive'))}</span>
+          ${archiveCountText}
         </button>
-        <button class="${navClass('trash')}" id="btnTrash" data-tip="Корзина">
-          ${svgIcon('trash')} <span>Корзина</span>
-          ${trashCount ? `<span class="count">${trashCount}</span>` : ''}
+        <button class="${navClass('trash')}" id="btnTrash" data-tip="${escapeAttr(t('shell:sidebar.nav.trash'))}">
+          ${svgIcon('trash')} <span>${escapeHTML(t('shell:sidebar.nav.trash'))}</span>
+          ${trashCountText}
         </button>
         <div class="nav-sep"></div>
         <div id="sidebarRuntimeHost">${renderRuntimeSection()}</div>
@@ -226,15 +240,15 @@ export function renderHeader() {
         <div class="profile-wrap">
           <div class="profile-menu" role="menu">
             <button class="profile-menu-item" id="btnSettings" role="menuitem">
-              ${svgIcon('settings', 'sm')} <span>Настройки</span>
+              ${svgIcon('settings', 'sm')} <span>${escapeHTML(t('shell:sidebar.nav.settings'))}</span>
             </button>
             <button class="profile-menu-item danger" id="btnLogout" role="menuitem">
-              ${svgIcon('log-out', 'sm')} <span>Выйти</span>
+              ${svgIcon('log-out', 'sm')} <span>${escapeHTML(t('shell:sidebar.nav.logout'))}</span>
             </button>
           </div>
           <button class="user-card" id="btnProfile">
             ${userAvatar(auth.user)}
-            <span class="user-name">${auth.user?.username || 'Профиль'}</span>
+            <span class="user-name">${escapeHTML((auth.user && auth.user.username) || t('shell:sidebar.profileFallback'))}</span>
             <span class="user-more">${svgIcon('ellipsis', 'sm')}</span>
           </button>
         </div>
@@ -311,7 +325,7 @@ export function bindHeaderEvents() {
     localStorage.setItem('sidebarCollapsed', store.sidebarCollapsed ? '1' : '0');
     const sidebar = document.querySelector('.sidebar');
     if (sidebar) sidebar.classList.toggle('collapsed', store.sidebarCollapsed);
-    btnSidebarToggle.dataset.tip = store.sidebarCollapsed ? 'Развернуть меню' : 'Свернуть меню';
+    btnSidebarToggle.dataset.tip = store.sidebarCollapsed ? t('shell:sidebar.toggleExpand') : t('shell:sidebar.toggleCollapse');
     btnSidebarToggle.setAttribute('aria-label', btnSidebarToggle.dataset.tip);
     hideSidebarTooltip();
   });
@@ -462,10 +476,10 @@ async function stopRuntimeScript(button) {
   button.classList.add('is-stopping');
   try {
     await stopActiveRun(projectId, scriptId);
-    showToast('Останавливаю скрипт');
+    showToast(t('shell:sidebar.runtime.stopping'));
   } catch (err) {
     button.classList.remove('is-stopping');
-    showToast(err.message || 'Не удалось остановить скрипт', true);
+    showToast(getErrorMessage(err, t, t('shell:sidebar.runtime.stopFailed')), true);
   }
 }
 
@@ -476,8 +490,8 @@ function expandSidebar() {
   if (sidebar) sidebar.classList.remove('collapsed');
   const toggle = document.getElementById('btnSidebarToggle');
   if (toggle) {
-    toggle.dataset.tip = 'Свернуть меню';
-    toggle.setAttribute('aria-label', 'Свернуть меню');
+    toggle.dataset.tip = t('shell:sidebar.toggleCollapse');
+    toggle.setAttribute('aria-label', t('shell:sidebar.toggleCollapse'));
   }
   hideSidebarTooltip();
 }
@@ -535,13 +549,13 @@ async function openFolderMenu(e, folderId) {
   const clearHighlight = () => { if (folderEl) folderEl.classList.remove('is-context-target'); };
 
   showMenu(e, [
-    { label: 'Открыть', icon: 'folder-open', action: () => openFolder(folderId) },
-    { label: 'Переименовать', icon: 'edit', action: async () => {
+    { label: t('shell:sidebar.folder.menu.open'), icon: 'folder-open', action: () => openFolder(folderId) },
+    { label: t('shell:sidebar.folder.menu.rename'), icon: 'edit', action: async () => {
       const { openEditFolderModal } = await import('./folders.js');
       openEditFolderModal(folderId);
     } },
     { separator: true },
-    { label: 'Удалить папку', icon: 'trash', danger: true, action: async () => {
+    { label: t('shell:sidebar.folder.menu.delete'), icon: 'trash', danger: true, action: async () => {
       const { openDeleteFolderModal } = await import('./folders.js');
       openDeleteFolderModal(folderId);
     } }

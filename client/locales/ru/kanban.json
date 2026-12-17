@@ -1,0 +1,250 @@
+{
+  "page.title": {
+    "message": "Kanban",
+    "description": "Заголовок экрана Kanban-доски. Название режима, не переводится как обычное слово."
+  },
+  "page.back": {
+    "message": "К проектам",
+    "description": "Кнопка возврата из Kanban к списку проектов."
+  },
+  "page.undo": {
+    "message": "Отменить",
+    "description": "Кнопка отмены последнего перемещения карточки между колонками Kanban."
+  },
+  "filters.search": {
+    "message": "Поиск по карточкам...",
+    "description": "Placeholder поиска в панели фильтров Kanban: ищет по названию, описанию и тегам проектов."
+  },
+  "filters.favorite": {
+    "message": "Избранное",
+    "description": "Кнопка-фильтр Kanban: показывает только избранные проекты."
+  },
+  "filters.group": {
+    "message": "Группировка",
+    "description": "Подпись селектора группировки карточек Kanban."
+  },
+  "filters.groupByStatus": {
+    "message": "По статусу",
+    "description": "Вариант группировки Kanban: колонки по статусу проекта."
+  },
+  "filters.groupByPriority": {
+    "message": "По приоритету",
+    "description": "Вариант группировки Kanban: дорожки по приоритету проекта."
+  },
+  "filters.groupByTag": {
+    "message": "По тегу",
+    "description": "Вариант группировки Kanban: дорожки по тегам проектов."
+  },
+  "subtitle.total": {
+    "message": "{count, plural, one {# проект} few {# проекта} many {# проектов} other {# проекта}}",
+    "description": "Подзаголовок доски Kanban без активных фильтров. {count} — число проектов на доске."
+  },
+  "subtitle.filtered": {
+    "message": "{shown, number} из {total, plural, one {# проекта} few {# проектов} many {# проектов} other {# проекта}}",
+    "description": "Подзаголовок доски Kanban с активными фильтрами: сколько проектов показано из общего числа. {shown} — показано, {total} — всего."
+  },
+  "overview.byStatus": {
+    "message": "Распределение по статусам",
+    "description": "Заголовок панели обзора Kanban с полосой и легендой по статусам проектов."
+  },
+  "overview.tasksDone": {
+    "message": "Задач выполнено ({done, number}/{total, number})",
+    "description": "KPI-плитка Kanban. {done} — выполненных пунктов чек-листов, {total} — всего пунктов."
+  },
+  "overview.overdue": {
+    "message": "Просрочено",
+    "description": "KPI-плитка Kanban: число проектов с прошедшим дедлайном."
+  },
+  "overview.staleKpi": {
+    "message": "Застой >{days} дн.",
+    "description": "KPI-плитка Kanban: проекты без активности дольше N дней. {days} — порог в днях, сейчас 14."
+  },
+  "overview.doneProjects": {
+    "message": "Завершено проектов",
+    "description": "KPI-плитка Kanban: число проектов в статусе «Завершён»."
+  },
+  "status.active": {
+    "message": "В работе",
+    "description": "Подпись статуса проекта active. В данных хранится только стабильное значение active."
+  },
+  "status.paused": {
+    "message": "На паузе",
+    "description": "Подпись статуса проекта paused. В данных хранится только стабильное значение paused."
+  },
+  "status.done": {
+    "message": "Завершён",
+    "description": "Подпись статуса проекта done. В данных хранится только стабильное значение done."
+  },
+  "status.archive": {
+    "message": "Архив",
+    "description": "Подпись статуса проекта archive. В данных хранится только стабильное значение archive."
+  },
+  "priority.p0": {
+    "message": "P0 — Крит",
+    "description": "Заголовок дорожки группировки по приоритету. P0 — стабильный код приоритета."
+  },
+  "priority.p1": {
+    "message": "P1 — Высокий",
+    "description": "Заголовок дорожки группировки по приоритету. P1 — стабильный код приоритета."
+  },
+  "priority.p2": {
+    "message": "P2 — Средний",
+    "description": "Заголовок дорожки группировки по приоритету. P2 — стабильный код приоритета."
+  },
+  "priority.p3": {
+    "message": "P3 — Низкий",
+    "description": "Заголовок дорожки группировки по приоритету. P3 — стабильный код приоритета."
+  },
+  "priority.p4": {
+    "message": "P4 — Фон",
+    "description": "Заголовок дорожки группировки по приоритету. P4 — стабильный код приоритета."
+  },
+  "card.untitled": {
+    "message": "Без названия",
+    "description": "Запасное название карточки Kanban, если у проекта пустое имя."
+  },
+  "card.favoriteToggle": {
+    "message": "В избранное",
+    "description": "Подсказка (title) звёздочки на карточке Kanban. Переключает избранное у проекта."
+  },
+  "card.tasks": {
+    "message": "Задачи",
+    "description": "Подпись прогресса чек-листа на карточке Kanban и в превью проекта. Рядом показывается «выполнено/всего»."
+  },
+  "card.hours": {
+    "message": "{hours}ч",
+    "description": "Оценка трудозатрат на карточке Kanban. {hours} — уже отформатированное число; пробел перед «ч» не ставится, как в исходном интерфейсе."
+  },
+  "card.stale": {
+    "message": "застой",
+    "description": "Бейдж на карточке Kanban: по проекту давно не было активности."
+  },
+  "card.deadline.overdue": {
+    "message": "просрочено",
+    "description": "Подпись дедлайна на карточке Kanban, если срок уже прошёл."
+  },
+  "card.deadline.today": {
+    "message": "сегодня",
+    "description": "Подпись дедлайна на карточке Kanban, если срок сегодня."
+  },
+  "card.deadline.inDays": {
+    "message": "{days, plural, one {через # дн.} few {через # дн.} many {через # дн.} other {через # дн.}}",
+    "description": "Подпись дедлайна на карточке Kanban, если срок наступит в ближайшие 1–3 дня. {days} — целое число дней; «дн.» — сокращение, не склоняется."
+  },
+  "card.deadline.title": {
+    "message": "Дедлайн: {date}",
+    "description": "Подсказка (title) чипа дедлайна на карточке Kanban. {date} — дата, уже отформатированная по локали."
+  },
+  "empty": {
+    "message": "Пусто",
+    "description": "Пустое состояние колонки, дорожки или чек-листа в Kanban."
+  },
+  "column.add": {
+    "message": "Добавить",
+    "description": "Кнопка добавления проекта в конкретную колонку Kanban."
+  },
+  "column.collapse": {
+    "message": "Свернуть",
+    "description": "Подсказка (title) кнопки сворачивания колонки Kanban."
+  },
+  "column.expand": {
+    "message": "Развернуть",
+    "description": "Подсказка (title) кнопки разворачивания свёрнутой колонки Kanban."
+  },
+  "column.totalHours": {
+    "message": "Суммарно ≈ {hours}ч",
+    "description": "Итог по колонке Kanban: сумма оценок проектов в часах. {hours} — уже отформатированное число, пробел перед «ч» не ставится."
+  },
+  "peek.progress": {
+    "message": "Прогресс",
+    "description": "Заголовок секции превью проекта в Kanban."
+  },
+  "peek.details": {
+    "message": "Детали",
+    "description": "Заголовок секции превью проекта в Kanban с метаданными."
+  },
+  "peek.status": {
+    "message": "Статус",
+    "description": "Подпись строки «Статус» в превью проекта."
+  },
+  "peek.priority": {
+    "message": "Приоритет",
+    "description": "Подпись строки «Приоритет» в превью проекта. Значение показывается стабильным кодом (P0–P4)."
+  },
+  "peek.estimate": {
+    "message": "Оценка",
+    "description": "Подпись строки «Оценка» (трудозатраты) в превью проекта."
+  },
+  "peek.estimateHours": {
+    "message": "{hours} ч",
+    "description": "Значение оценки трудозатрат в превью проекта. {hours} — уже отформатированное число; здесь пробел перед «ч» есть."
+  },
+  "peek.version": {
+    "message": "Версия",
+    "description": "Подпись строки «Версия» в превью проекта. Номер версии — техническое значение."
+  },
+  "peek.created": {
+    "message": "Создан",
+    "description": "Подпись строки «Создан» в превью проекта: дата создания проекта."
+  },
+  "peek.checklist": {
+    "message": "Чеклист",
+    "description": "Заголовок секции чек-листа в превью проекта."
+  },
+  "peek.activity": {
+    "message": "Активность",
+    "description": "Заголовок секции счётчиков заметок, файлов, фото и комментариев в превью проекта."
+  },
+  "peek.notes": {
+    "message": "Заметки",
+    "description": "Подпись счётчика заметок в превью проекта."
+  },
+  "peek.files": {
+    "message": "Файлы",
+    "description": "Подпись счётчика файлов в превью проекта."
+  },
+  "peek.photos": {
+    "message": "Фото",
+    "description": "Подпись счётчика фотографий в превью проекта."
+  },
+  "peek.comments": {
+    "message": "Комментарии",
+    "description": "Подпись счётчика комментариев в превью проекта."
+  },
+  "peek.open": {
+    "message": "Открыть проект",
+    "description": "Кнопка превью, открывающая карточку проекта."
+  },
+  "peek.close": {
+    "message": "Закрыть",
+    "description": "Кнопка закрытия превью проекта и aria-label крестика в его шапке."
+  },
+  "toast.creatingIn": {
+    "message": "Создание в «{status}»",
+    "description": "Уведомление при создании проекта из колонки Kanban. {status} — локализованная подпись статуса."
+  },
+  "toast.statusChanged": {
+    "message": "Статус: {status}",
+    "description": "Уведомление после перемещения карточки. {status} — локализованная подпись нового статуса."
+  },
+  "toast.statusError": {
+    "message": "Ошибка изменения статуса",
+    "description": "Уведомление об ошибке сохранения нового статуса после drag & drop."
+  },
+  "toast.nothingToUndo": {
+    "message": "Нечего отменять",
+    "description": "Уведомление по кнопке «Отменить», когда перемещений ещё не было."
+  },
+  "toast.moveUndone": {
+    "message": "Перемещение отменено",
+    "description": "Уведомление об успешной отмене перемещения карточки."
+  },
+  "toast.undoFailed": {
+    "message": "Не удалось отменить",
+    "description": "Уведомление об ошибке отмены перемещения карточки."
+  },
+  "toast.favoriteFailed": {
+    "message": "Не удалось обновить",
+    "description": "Уведомление об ошибке переключения избранного у проекта."
+  }
+}

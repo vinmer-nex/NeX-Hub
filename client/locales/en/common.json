@@ -1,0 +1,368 @@
+{
+  "actions.cancel": {
+    "message": "Cancel"
+  },
+  "actions.create": {
+    "message": "Create"
+  },
+  "actions.open": {
+    "message": "Open"
+  },
+  "actions.edit": {
+    "message": "Edit"
+  },
+  "actions.refresh": {
+    "message": "Refresh"
+  },
+  "actions.start": {
+    "message": "Run"
+  },
+  "actions.done": {
+    "message": "Done"
+  },
+  "actions.close": {
+    "message": "Close"
+  },
+  "actions.saving": {
+    "message": "Saving..."
+  },
+  "actions.error": {
+    "message": "Error"
+  },
+  "untitled": {
+    "message": "Untitled"
+  },
+  "loading": {
+    "message": "Loading…"
+  },
+  "time.justNow": {
+    "message": "Just now"
+  },
+  "time.justNowLower": {
+    "message": "just now"
+  },
+  "date.today": {
+    "message": "Today"
+  },
+  "date.yesterday": {
+    "message": "Yesterday"
+  },
+  "fileSize.bytes": {
+    "message": "{value} B"
+  },
+  "fileSize.kb": {
+    "message": "{value} KB"
+  },
+  "fileSize.mb": {
+    "message": "{value} MB"
+  },
+  "fileSize.gb": {
+    "message": "{value} GB"
+  },
+  "status.active": {
+    "message": "Active"
+  },
+  "status.paused": {
+    "message": "Paused"
+  },
+  "status.done": {
+    "message": "Done"
+  },
+  "status.archive": {
+    "message": "Archived"
+  },
+  "priority.p0": {
+    "message": "P0 — Critical"
+  },
+  "priority.p1": {
+    "message": "P1 — High"
+  },
+  "priority.p2": {
+    "message": "P2 — Medium"
+  },
+  "priority.p3": {
+    "message": "P3 — Low"
+  },
+  "priority.p4": {
+    "message": "P4 — Background"
+  },
+  "editorMenu.notFound": {
+    "message": "No editors found"
+  },
+  "editorMenu.refresh": {
+    "message": "Refresh list"
+  },
+  "editorMenu.opened": {
+    "message": "Opened"
+  },
+  "editorMenu.searching": {
+    "message": "Searching for editors…"
+  },
+  "editorMenu.loadFailed": {
+    "message": "Couldn’t get the list of editors"
+  },
+  "projectForm.title": {
+    "message": "New project"
+  },
+  "projectForm.subtitle": {
+    "message": "Fill in the basics — you can add the rest later"
+  },
+  "projectForm.logo": {
+    "message": "Logo"
+  },
+  "projectForm.name": {
+    "message": "Name"
+  },
+  "projectForm.namePlaceholder": {
+    "message": "Project name"
+  },
+  "projectForm.description": {
+    "message": "Description"
+  },
+  "projectForm.descriptionPlaceholder": {
+    "message": "What is the project about?"
+  },
+  "projectForm.organization": {
+    "message": "Organization"
+  },
+  "projectForm.status": {
+    "message": "Status"
+  },
+  "projectForm.priority": {
+    "message": "Priority"
+  },
+  "projectForm.tags": {
+    "message": "Tags"
+  },
+  "projectForm.tagsPlaceholder": {
+    "message": "Add a tag and press Enter"
+  },
+  "projectForm.tagsRemove": {
+    "message": "Delete"
+  },
+  "projectForm.schedule": {
+    "message": "Dates and estimate"
+  },
+  "projectForm.start": {
+    "message": "Start"
+  },
+  "projectForm.estimate": {
+    "message": "Estimate, h"
+  },
+  "projectForm.initialVersion": {
+    "message": "Initial version"
+  },
+  "projectForm.appearance": {
+    "message": "Appearance"
+  },
+  "projectForm.color": {
+    "message": "Color"
+  },
+  "projectForm.nameRequired": {
+    "message": "Enter a name"
+  },
+  "projectForm.versionFormat": {
+    "message": "Version format: 1.2.3"
+  },
+  "projectForm.created": {
+    "message": "Project created"
+  },
+  "dataIO.exportPassword": {
+    "message": "Confirm exporting account data to a file."
+  },
+  "dataIO.jsonFileType": {
+    "message": "JSON file"
+  },
+  "dataIO.saved": {
+    "message": "✅ Saved {count, plural, one {# project} other {# projects}}"
+  },
+  "dataIO.saveFailed": {
+    "message": "❌ Error: {message}"
+  },
+  "dataIO.imported": {
+    "message": "Imported: {count, plural, one {# project} other {# projects}}"
+  },
+  "dataIO.importedWithErrors": {
+    "message": "Imported: {imported, plural, one {# project} other {# projects}}, errors: {failed, number}"
+  },
+  "dataIO.importedRenamed": {
+    "message": "Imported: {imported, plural, one {# project} other {# projects}} ({renamed} got a new ID, the old one was taken)"
+  },
+  "dataIO.invalidFormat": {
+    "message": "Invalid file format"
+  },
+  "dataIO.importFailed": {
+    "message": "Import error: {message}"
+  },
+  "contextMenu.loadFailed": {
+    "message": "Couldn’t load"
+  },
+  "contextMenu.restore": {
+    "message": "Restore"
+  },
+  "contextMenu.select": {
+    "message": "Select"
+  },
+  "contextMenu.deleteForever": {
+    "message": "Delete forever"
+  },
+  "contextMenu.restoreFromArchive": {
+    "message": "Restore from Archive"
+  },
+  "contextMenu.toTrash": {
+    "message": "Move to Trash"
+  },
+  "contextMenu.removeFavorite": {
+    "message": "Remove from Favorites"
+  },
+  "contextMenu.addFavorite": {
+    "message": "Add to Favorites"
+  },
+  "contextMenu.toFolder": {
+    "message": "Move to folder"
+  },
+  "contextMenu.removeFromFolder": {
+    "message": "Remove from this folder"
+  },
+  "contextMenu.toArchive": {
+    "message": "Move to Archive"
+  },
+  "contextMenu.duplicate": {
+    "message": "Duplicate"
+  },
+  "contextMenu.scripts": {
+    "message": "Scripts"
+  },
+  "contextMenu.pinFolder": {
+    "message": "Pin in folder"
+  },
+  "contextMenu.unpinFolder": {
+    "message": "Unpin in folder"
+  },
+  "contextMenu.pin": {
+    "message": "Pin"
+  },
+  "contextMenu.unpin": {
+    "message": "Unpin"
+  },
+  "contextMenu.status": {
+    "message": "Status"
+  },
+  "contextMenu.more": {
+    "message": "More"
+  },
+  "contextMenu.openScriptsSection": {
+    "message": "Open the “Scripts” section"
+  },
+  "contextMenu.chooseFolderFirst": {
+    "message": "Choose a project folder first"
+  },
+  "contextMenu.noScripts": {
+    "message": "No scripts"
+  },
+  "contextMenu.scriptsLoadFailed": {
+    "message": "Couldn’t load scripts"
+  },
+  "contextMenu.scriptDefaultName": {
+    "message": "Script"
+  },
+  "contextMenu.scriptRestart": {
+    "message": "{name} — restart"
+  },
+  "contextMenu.stopAllScripts": {
+    "message": "Stop all scripts"
+  },
+  "contextMenu.scriptRunToast": {
+    "message": "Script “{name}” started"
+  },
+  "contextMenu.scriptRestartToast": {
+    "message": "Restarting “{name}”"
+  },
+  "contextMenu.scriptStopAllToast": {
+    "message": "All scripts stopped"
+  },
+  "contextMenu.scriptRunFailed": {
+    "message": "Couldn’t run the script"
+  },
+  "contextMenu.scriptRestartFailed": {
+    "message": "Couldn’t restart the script"
+  },
+  "contextMenu.scriptStopFailed": {
+    "message": "Couldn’t stop the scripts"
+  },
+  "contextMenu.scriptConfirmTitle": {
+    "message": "Run script"
+  },
+  "contextMenu.scriptConfirm": {
+    "message": "Run {name}?"
+  },
+  "contextMenu.duplicateName": {
+    "message": "{name} (copy)"
+  },
+  "contextMenu.projectDuplicated": {
+    "message": "Project duplicated"
+  },
+  "contextMenu.pinnedInFolder": {
+    "message": "Project pinned in folder"
+  },
+  "contextMenu.unpinnedInFolder": {
+    "message": "Project unpinned in folder"
+  },
+  "contextMenu.pinned": {
+    "message": "Project pinned"
+  },
+  "contextMenu.unpinned": {
+    "message": "Project unpinned"
+  },
+  "contextMenu.removedFromFolder": {
+    "message": "Project removed from folder"
+  },
+  "contextMenu.statusChanged": {
+    "message": "Status changed"
+  },
+  "contextMenu.archived": {
+    "message": "Project archived"
+  },
+  "contextMenu.restoredFromArchive": {
+    "message": "Project restored from archive"
+  },
+  "contextMenu.movedToTrash": {
+    "message": "Project moved to Trash"
+  },
+  "contextMenu.restored": {
+    "message": "Project restored"
+  },
+  "contextMenu.deleted": {
+    "message": "Project deleted"
+  },
+  "contextMenu.trashPrompt": {
+    "message": "Confirm moving the project to Trash."
+  },
+  "contextMenu.trashTitle": {
+    "message": "Delete project"
+  },
+  "contextMenu.trashBody": {
+    "message": "Move project {name} to Trash?"
+  },
+  "contextMenu.deletePrompt": {
+    "message": "Confirm deleting the project forever."
+  },
+  "contextMenu.deleteTitle": {
+    "message": "Delete forever"
+  },
+  "contextMenu.deleteBody": {
+    "message": "Delete project {name} forever?"
+  },
+  "contextMenu.deleteWarning": {
+    "message": "This action can’t be undone."
+  },
+  "projectForm.editTitle": {
+    "message": "Editing project"
+  },
+  "projectForm.saved": {
+    "message": "Saved"
+  },
+  "projectForm.loadFailed": {
+    "message": "Couldn’t load project"
+  }
+}

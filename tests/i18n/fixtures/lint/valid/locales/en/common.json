@@ -1,0 +1,8 @@
+{
+  "save": {
+    "message": "Save"
+  },
+  "files": {
+    "message": "{count, plural, one {# file} other {# files}}"
+  }
+}

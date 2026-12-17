@@ -1,0 +1,383 @@
+{
+  "note.createTitle": {
+    "message": "New note"
+  },
+  "note.editTitle": {
+    "message": "Edit note"
+  },
+  "note.heading": {
+    "message": "Title"
+  },
+  "note.headingPlaceholder": {
+    "message": "What’s the note about?"
+  },
+  "note.text": {
+    "message": "Text"
+  },
+  "note.textAria": {
+    "message": "Note text"
+  },
+  "note.textPlaceholder": {
+    "message": "Note text…"
+  },
+  "note.formatHint": {
+    "message": "Select text and right-click to format — it applies immediately. Ctrl+K — insert a link."
+  },
+  "note.tags": {
+    "message": "Tags"
+  },
+  "note.tagsPlaceholder": {
+    "message": "Enter a tag and press Enter"
+  },
+  "note.removeTag": {
+    "message": "Remove"
+  },
+  "format.bold": {
+    "message": "Bold"
+  },
+  "format.italic": {
+    "message": "Italic"
+  },
+  "format.code": {
+    "message": "Code"
+  },
+  "format.strike": {
+    "message": "Strikethrough"
+  },
+  "format.link": {
+    "message": "Link"
+  },
+  "format.heading": {
+    "message": "Heading"
+  },
+  "format.removeHint": {
+    "message": "Click again to remove formatting"
+  },
+  "link.edit": {
+    "message": "Edit link"
+  },
+  "link.title": {
+    "message": "Link"
+  },
+  "link.textPlaceholder": {
+    "message": "Link text (optional)"
+  },
+  "link.remove": {
+    "message": "Remove link"
+  },
+  "link.insert": {
+    "message": "Insert"
+  },
+  "link.invalid": {
+    "message": "Enter a valid link (http://, https://, or mailto:)"
+  },
+  "actions.save": {
+    "message": "Save"
+  },
+  "actions.add": {
+    "message": "Add"
+  },
+  "note.validation.empty": {
+    "message": "Enter a title or text"
+  },
+  "note.validation.tooLong": {
+    "message": "Note text is too long (maximum 5000 characters)"
+  },
+  "note.toast.updated": {
+    "message": "Note updated"
+  },
+  "note.toast.added": {
+    "message": "Note added"
+  },
+  "task.createTitle": {
+    "message": "New task"
+  },
+  "task.editTitle": {
+    "message": "Edit task"
+  },
+  "task.text": {
+    "message": "Task"
+  },
+  "task.textPlaceholder": {
+    "message": "What needs to be done?"
+  },
+  "task.folder": {
+    "message": "Folder"
+  },
+  "task.noFolder": {
+    "message": "No folder"
+  },
+  "task.priority": {
+    "message": "Priority"
+  },
+  "task.validation.empty": {
+    "message": "Enter task text"
+  },
+  "task.toast.updated": {
+    "message": "Task updated"
+  },
+  "task.toast.added": {
+    "message": "Task added"
+  },
+  "category.createTitle": {
+    "message": "New folder"
+  },
+  "category.editTitle": {
+    "message": "Edit folder"
+  },
+  "category.name": {
+    "message": "Folder name"
+  },
+  "category.namePlaceholder": {
+    "message": "For example: Development"
+  },
+  "category.validation.empty": {
+    "message": "Enter a folder name"
+  },
+  "category.toast.created": {
+    "message": "Folder created"
+  },
+  "category.toast.updated": {
+    "message": "Folder updated"
+  },
+  "subtask.createTitle": {
+    "message": "New subtask"
+  },
+  "subtask.editTitle": {
+    "message": "Edit subtask"
+  },
+  "subtask.label": {
+    "message": "Subtask"
+  },
+  "subtask.placeholder": {
+    "message": "For example: prepare a mockup"
+  },
+  "subtask.validation.empty": {
+    "message": "Enter text"
+  },
+  "subtask.toast.updated": {
+    "message": "Subtask updated"
+  },
+  "subtask.toast.added": {
+    "message": "Subtask added"
+  },
+  "milestone.createTitle": {
+    "message": "New milestone"
+  },
+  "milestone.editTitle": {
+    "message": "Edit milestone"
+  },
+  "milestone.titleLabel": {
+    "message": "Milestone name"
+  },
+  "milestone.titlePlaceholder": {
+    "message": "For example: MVP, Beta, Release"
+  },
+  "milestone.date": {
+    "message": "Date"
+  },
+  "milestone.description": {
+    "message": "Description"
+  },
+  "milestone.descriptionPlaceholder": {
+    "message": "Milestone details"
+  },
+  "milestone.validation.empty": {
+    "message": "Enter a name"
+  },
+  "milestone.toast.updated": {
+    "message": "Milestone updated"
+  },
+  "milestone.toast.added": {
+    "message": "Milestone added"
+  },
+  "version.createTitle": {
+    "message": "New version"
+  },
+  "version.editTitle": {
+    "message": "Edit version"
+  },
+  "version.number": {
+    "message": "Version number"
+  },
+  "version.type": {
+    "message": "Version type"
+  },
+  "version.major": {
+    "message": "Major"
+  },
+  "version.minor": {
+    "message": "Minor"
+  },
+  "version.patch": {
+    "message": "Patch"
+  },
+  "version.description": {
+    "message": "Description of changes"
+  },
+  "version.descriptionPlaceholder": {
+    "message": "What changed?"
+  },
+  "version.validation.format": {
+    "message": "Format: 1.2.3"
+  },
+  "version.toast.updated": {
+    "message": "Version updated"
+  },
+  "version.toast.added": {
+    "message": "Version added"
+  },
+  "comment.createTitle": {
+    "message": "New comment"
+  },
+  "comment.editTitle": {
+    "message": "Edit comment"
+  },
+  "comment.author": {
+    "message": "Your name"
+  },
+  "comment.authorPlaceholder": {
+    "message": "Anonymous"
+  },
+  "comment.anonymous": {
+    "message": "Anonymous"
+  },
+  "comment.text": {
+    "message": "Comment"
+  },
+  "comment.textPlaceholder": {
+    "message": "Comment text..."
+  },
+  "comment.validation.empty": {
+    "message": "Enter text"
+  },
+  "comment.toast.updated": {
+    "message": "Comment updated"
+  },
+  "comment.toast.added": {
+    "message": "Comment added"
+  },
+  "event.title": {
+    "message": "Event"
+  },
+  "event.type": {
+    "message": "Event type"
+  },
+  "event.typeMilestone": {
+    "message": "Milestone"
+  },
+  "event.typeDeadline": {
+    "message": "Deadline"
+  },
+  "event.project": {
+    "message": "Project"
+  },
+  "event.validation.noDate": {
+    "message": "Set a date"
+  },
+  "event.toast.deadlineMoved": {
+    "message": "Deadline moved to {date}"
+  },
+  "folder.name": {
+    "message": "Folder name"
+  },
+  "folder.namePlaceholder": {
+    "message": "For example, Work"
+  },
+  "folder.createTitle": {
+    "message": "New folder"
+  },
+  "folder.editTitle": {
+    "message": "Edit folder"
+  },
+  "folder.createSubtitle": {
+    "message": "Organize projects by area"
+  },
+  "folder.deleteTitle": {
+    "message": "Delete folder"
+  },
+  "folder.deleteBody": {
+    "message": "Delete folder {name}?"
+  },
+  "folder.deleteHint": {
+    "message": "Projects will stay in place — only the folder will be deleted."
+  },
+  "folder.deleteConfirm": {
+    "message": "Delete folder"
+  },
+  "folder.validation.empty": {
+    "message": "Enter a folder name"
+  },
+  "folder.toast.created": {
+    "message": "Folder created"
+  },
+  "folder.toast.updated": {
+    "message": "Folder updated"
+  },
+  "folder.toast.deleted": {
+    "message": "Folder deleted"
+  },
+  "picker.projectTitle": {
+    "message": "Project folders"
+  },
+  "picker.projectSubtitle": {
+    "message": "A project can be in multiple folders at once"
+  },
+  "picker.projectHint": {
+    "message": "Check the folders the project should belong to"
+  },
+  "picker.projectSaved": {
+    "message": "Project folders updated"
+  },
+  "picker.searchPlaceholder": {
+    "message": "Search project..."
+  },
+  "picker.selectAll": {
+    "message": "Select all"
+  },
+  "picker.deselectAll": {
+    "message": "Deselect all"
+  },
+  "picker.noProjects": {
+    "message": "No available projects."
+  },
+  "picker.projectsTitle": {
+    "message": "Projects in folder"
+  },
+  "picker.saved": {
+    "message": "Folder updated"
+  },
+  "picker.noFolders": {
+    "message": "No folders yet."
+  },
+  "picker.newFolder": {
+    "message": "New folder"
+  },
+  "picker.noChanges": {
+    "message": "No changes"
+  },
+  "bulk.title": {
+    "message": "Add to folders"
+  },
+  "bulk.subtitle": {
+    "message": "You can select multiple folders"
+  },
+  "bulk.hint": {
+    "message": "Projects selected: {count}. Check the folders they should be in."
+  },
+  "bulk.movedOne": {
+    "message": "Project moved to folders"
+  },
+  "bulk.movedMany": {
+    "message": "Projects moved to folders"
+  },
+  "add.alreadyInFolder": {
+    "message": "Projects are already in the folder “{name}”"
+  },
+  "add.addedOne": {
+    "message": "Project added to folder “{name}”"
+  },
+  "add.addedMany": {
+    "message": "Projects added to folder “{name}”"
+  }
+}

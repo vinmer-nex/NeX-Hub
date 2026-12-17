@@ -5,32 +5,58 @@ import { showToast, escapeHTML, svgIcon } from '../utils/dom.js';
 import { attachmentsFieldHTML, bindAttachments, getAttachments } from './attachments.js';
 import { refsFieldHTML, bindRefsPicker, readRefs } from './entity-refs.js';
 import CONFIG from '../config.js';
+import { t, format, has } from '../i18n/runtime.mjs';
+import { getErrorMessage } from '../utils/errors.mjs';
+
+function builtinDisplay(value, fallback) {
+  if (typeof value === 'string' && value.indexOf('builtin:') === 0) {
+    var key = 'builtins:' + value.slice('builtin:'.length);
+    if (has(key)) return t(key);
+    return fallback || '';
+  }
+  return value || fallback || '';
+}
+
+// Стабильные коды приоритета → ключи каталога (русские подписи не берутся из
+// CONFIG.PRIORITY_LABELS в разметке формы).
+var PRIORITY_KEYS = {
+  p0: 'common:priority.p0',
+  p1: 'common:priority.p1',
+  p2: 'common:priority.p2',
+  p3: 'common:priority.p3',
+  p4: 'common:priority.p4'
+};
+
+function priorityLabel(priority) {
+  var key = PRIORITY_KEYS[priority];
+  return key ? t(key) : (priority || '');
+}
 
 // ============= ЗАМЕТКА (создание + редактирование) =============
 export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
   const isEdit = !!editNote;
-  const title = isEdit ? 'Редактировать заметку' : 'Новая заметка';
+  const title = isEdit ? t('project-forms:note.editTitle') : t('project-forms:note.createTitle');
 
   let project = null;
   try { const d = await api.getProject(projectId); project = d.project; } catch (e) {}
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Заголовок</span>
+      <span class="form-label">${escapeHTML(t('project-forms:note.heading'))}</span>
       <input class="form-input" id="noteTitle" maxlength="150" 
-             placeholder="О чём заметка?" value="${escapeHTML(editNote?.title || '')}">
+             placeholder="${escapeHTML(t('project-forms:note.headingPlaceholder'))}" value="${escapeHTML(editNote?.title || '')}">
     </div>
     <div class="form-group">
-      <span class="form-label">Текст</span>
+      <span class="form-label">${escapeHTML(t('project-forms:note.text'))}</span>
       <div class="form-textarea note-editor${editNote?.text ? '' : ' is-empty'}" id="noteText" contenteditable="true"
-           role="textbox" aria-multiline="true" aria-label="Текст заметки" data-placeholder="Текст заметки…">${noteMarkdownToHTML(editNote?.text || '')}</div>
-      <div class="form-hint">Выделите текст и нажмите ПКМ для форматирования — оно применится сразу. Ctrl+K — вставить ссылку.</div>
+           role="textbox" aria-multiline="true" aria-label="${escapeHTML(t('project-forms:note.textAria'))}" data-placeholder="${escapeHTML(t('project-forms:note.textPlaceholder'))}">${noteMarkdownToHTML(editNote?.text || '')}</div>
+      <div class="form-hint">${escapeHTML(t('project-forms:note.formatHint'))}</div>
     </div>
     <div class="form-group">
-      <span class="form-label">Теги</span>
+      <span class="form-label">${escapeHTML(t('project-forms:note.tags'))}</span>
       <div class="tag-editor" id="noteTagEditor">
         <div class="tag-editor-chips" id="noteTagChips"></div>
-        <input class="form-input tag-editor-input" id="noteTagInput" maxlength="32" placeholder="Введите тег и Enter">
+        <input class="form-input tag-editor-input" id="noteTagInput" maxlength="32" placeholder="${escapeHTML(t('project-forms:note.tagsPlaceholder'))}">
       </div>
     </div>
     ${refsFieldHTML('noteRefs', project, {
@@ -39,21 +65,21 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
     }, { excludeNoteId: editNote && editNote.id, showNotes: false })}
     ${attachmentsFieldHTML('noteAtt')}
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  const overlay = openModal(title, body, async (ov) => {
+  const overlay = openModal(escapeHTML(title), body, async (ov) => {
     const titleVal = ov.querySelector('#noteTitle').value.trim();
     const textVal = noteEditorMarkdown(ov.querySelector('#noteText')).trim();
 
     if (!titleVal && !textVal) {
-      showToast('Заполните заголовок или текст', true);
+      showToast(t('project-forms:note.validation.empty'), true);
       return false;
     }
     if (textVal.length > 5000) {
-      showToast('Текст заметки слишком длинный (максимум 5000 символов)', true);
+      showToast(t('project-forms:note.validation.tooLong'), true);
       return false;
     }
 
@@ -72,15 +98,15 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
     try {
       if (isEdit) {
         await api.updateNote(projectId, editNote.id, payload);
-        showToast('Заметка обновлена');
+        showToast(t('project-forms:note.toast.updated'));
       } else {
         await api.addNote(projectId, payload);
-        showToast('Заметка добавлена');
+        showToast(t('project-forms:note.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -94,12 +120,12 @@ export async function openAddNoteModal(projectId, onSuccess, editNote = null) {
 // В редакторе пользователь видит сразу оформленный текст, а в базе по-прежнему
 // хранится Markdown — поэтому карточки заметок, поиск и экспорт работают как раньше.
 const NOTE_FORMAT_ITEMS = [
-  { label: 'Жирный', icon: 'bold', cmd: 'bold', state: 'bold' },
-  { label: 'Курсив', icon: 'italic', cmd: 'italic', state: 'italic' },
-  { label: 'Код', icon: 'code', code: true, state: 'code' },
-  { label: 'Зачёркнутый', icon: 'strike', cmd: 'strikeThrough', state: 'strike' },
-  { label: 'Ссылка', icon: 'link', link: true, state: 'link' },
-  { label: 'Заголовок', icon: 'heading', heading: true, state: 'heading' }
+  { labelKey: 'project-forms:format.bold', icon: 'bold', cmd: 'bold', state: 'bold' },
+  { labelKey: 'project-forms:format.italic', icon: 'italic', cmd: 'italic', state: 'italic' },
+  { labelKey: 'project-forms:format.code', icon: 'code', code: true, state: 'code' },
+  { labelKey: 'project-forms:format.strike', icon: 'strike', cmd: 'strikeThrough', state: 'strike' },
+  { labelKey: 'project-forms:format.link', icon: 'link', link: true, state: 'link' },
+  { labelKey: 'project-forms:format.heading', icon: 'heading', heading: true, state: 'heading' }
 ];
 
 // Не даём автозамене срабатывать на одиночные символы вроде "2 * 3 * 4":
@@ -257,8 +283,9 @@ function bindNoteEditor(overlay) {
 
   // Ctrl/Cmd+K — вставить ссылку (можно и без выделения)
   editor.addEventListener('keydown', (e) => {
-    // e.code не зависит от раскладки, поэтому Ctrl+K работает и с русской
-    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key === 'k' || e.key === 'K' || e.key === 'л' || e.key === 'Л')) {
+    // e.code не зависит от раскладки, поэтому Ctrl+K работает и с нелатинской
+    // раскладкой; e.key оставлен запасным вариантом для старых движков.
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
       openNoteLinkPopover(editor);
     }
@@ -322,8 +349,8 @@ function showNoteFormatMenu(x, y, editor, overlay) {
     const active = !!(item.state && state[item.state]);
     const el = document.createElement('div');
     el.className = 'context-menu-item' + (active ? ' is-active' : '');
-    el.innerHTML = `${svgIcon(item.icon, 'sm')} ${item.label}${active ? '<span class="nfm-check">✓</span>' : ''}`;
-    el.title = active ? 'Повторное нажатие снимет форматирование' : '';
+    el.innerHTML = `${svgIcon(item.icon, 'sm')} ${escapeHTML(t(item.labelKey))}${active ? '<span class="nfm-check">✓</span>' : ''}`;
+    el.title = active ? t('project-forms:format.removeHint') : '';
     el.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
@@ -573,13 +600,13 @@ function openNoteLinkPopover(editor) {
   const pop = document.createElement('div');
   pop.className = 'note-link-popover';
   pop.innerHTML = `
-    <div class="nlp-head">${svgIcon('link', 'sm')}<span>${existingLink ? 'Изменить ссылку' : 'Ссылка'}</span><span class="nlp-hint">Ctrl+K</span></div>
+    <div class="nlp-head">${svgIcon('link', 'sm')}<span>${escapeHTML(existingLink ? t('project-forms:link.edit') : t('project-forms:link.title'))}</span><span class="nlp-hint">Ctrl+K</span></div>
     <input class="form-input nlp-url" type="text" spellcheck="false" placeholder="https://example.com">
-    <input class="form-input nlp-text" type="text" maxlength="200" placeholder="Текст ссылки (необязательно)">
+    <input class="form-input nlp-text" type="text" maxlength="200" placeholder="${escapeHTML(t('project-forms:link.textPlaceholder'))}">
     <div class="nlp-actions">
-      <button type="button" class="btn btn-secondary btn-xs nlp-remove"${existingLink ? '' : ' style="display:none"'}>Убрать ссылку</button>
-      <button type="button" class="btn btn-secondary btn-xs nlp-cancel">Отмена</button>
-      <button type="button" class="btn btn-primary btn-xs nlp-insert">${existingLink ? 'Сохранить' : 'Вставить'}</button>
+      <button type="button" class="btn btn-secondary btn-xs nlp-remove"${existingLink ? '' : ' style="display:none"'}>${escapeHTML(t('project-forms:link.remove'))}</button>
+      <button type="button" class="btn btn-secondary btn-xs nlp-cancel">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button type="button" class="btn btn-primary btn-xs nlp-insert">${escapeHTML(existingLink ? t('project-forms:actions.save') : t('project-forms:link.insert'))}</button>
     </div>
   `;
   document.body.appendChild(pop);
@@ -620,7 +647,7 @@ function openNoteLinkPopover(editor) {
   const insert = () => {
     const url = normalizeNoteLink(urlInput.value);
     if (!url) {
-      showToast('Введите корректную ссылку (http://, https:// или mailto:)', true);
+      showToast(t('project-forms:link.invalid'), true);
       urlInput.focus();
       return;
     }
@@ -704,8 +731,8 @@ function bindTagEditor(overlay, initial) {
   overlay._noteTags = tags;
 
   const render = () => {
-    chipsEl.innerHTML = tags.map((t, i) =>
-      `<span class="tag-chip">${escapeHTML(t)}<button type="button" class="tag-chip-x" data-i="${i}" title="Убрать">${svgIcon('x', 'sm')}</button></span>`
+    chipsEl.innerHTML = tags.map((tag, i) =>
+      `<span class="tag-chip">${escapeHTML(tag)}<button type="button" class="tag-chip-x" data-i="${i}" title="${escapeHTML(t('project-forms:note.removeTag'))}">${svgIcon('x', 'sm')}</button></span>`
     ).join('');
   };
 
@@ -713,7 +740,7 @@ function bindTagEditor(overlay, initial) {
     const v = input.value.trim().replace(/,+$/, '').trim();
     input.value = '';
     if (!v || tags.length >= 20) return;
-    if (tags.some(t => t.toLowerCase() === v.toLowerCase())) return;
+    if (tags.some(tag => tag.toLowerCase() === v.toLowerCase())) return;
     tags.push(v.slice(0, 32));
     render();
   };
@@ -736,13 +763,13 @@ function bindTagEditor(overlay, initial) {
 // ============= ЧЕКЛИСТ (создание + редактирование) =============
 export async function openAddChecklistModal(projectId, onSuccess, editItem = null, presetCategoryId = null) {
   const isEdit = !!editItem;
-  const title = isEdit ? 'Редактировать задачу' : 'Новая задача';
+  const title = isEdit ? t('project-forms:task.editTitle') : t('project-forms:task.createTitle');
 
   let project = null;
   try { const d = await api.getProject(projectId); project = d.project; } catch (e) {}
 
   const prioritiesHTML = CONFIG.PRIORITIES.map(p =>
-    `<option value="${p}" ${(editItem?.priority || 'p3') === p ? 'selected' : ''}>${CONFIG.PRIORITY_LABELS[p]}</option>`
+    `<option value="${p}" ${(editItem?.priority || 'p3') === p ? 'selected' : ''}>${escapeHTML(priorityLabel(p))}</option>`
   ).join('');
 
   const categories = (project && project.checklistCategories) || [];
@@ -755,32 +782,32 @@ export async function openAddChecklistModal(projectId, onSuccess, editItem = nul
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Задача</span>
+      <span class="form-label">${escapeHTML(t('project-forms:task.text'))}</span>
       <input class="form-input" id="chkText"
-             placeholder="Что нужно сделать?" value="${escapeHTML(editItem?.text || '')}">
+             placeholder="${escapeHTML(t('project-forms:task.textPlaceholder'))}" value="${escapeHTML(editItem?.text || '')}">
     </div>
     <div class="form-group">
-      <span class="form-label">Папка</span>
+      <span class="form-label">${escapeHTML(t('project-forms:task.folder'))}</span>
       <select class="form-select" id="chkCategory">
-        <option value="">Без папки</option>
+        <option value="">${escapeHTML(t('project-forms:task.noFolder'))}</option>
         ${categoriesHTML}
       </select>
     </div>
     <div class="form-group">
-      <span class="form-label">Приоритет</span>
+      <span class="form-label">${escapeHTML(t('project-forms:task.priority'))}</span>
       <select class="form-select" id="chkPriority">${prioritiesHTML}</select>
     </div>
     ${attachmentsFieldHTML('chkAtt')}
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  const overlay = openModal(title, body, async (ov) => {
+  const overlay = openModal(escapeHTML(title), body, async (ov) => {
     const textVal = ov.querySelector('#chkText').value.trim();
     if (!textVal) {
-      showToast('Введите текст задачи', true);
+      showToast(t('project-forms:task.validation.empty'), true);
       return false;
     }
 
@@ -795,15 +822,15 @@ export async function openAddChecklistModal(projectId, onSuccess, editItem = nul
     try {
       if (isEdit) {
         await api.updateChecklistItem(projectId, editItem.id, payload);
-        showToast('Задача обновлена');
+        showToast(t('project-forms:task.toast.updated'));
       } else {
         await api.addChecklistItem(projectId, payload);
-        showToast('Задача добавлена');
+        showToast(t('project-forms:task.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -828,12 +855,12 @@ export function openChecklistCategoryModal(projectId, onSuccess, editCategory = 
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Название папки</span>
+      <span class="form-label">${escapeHTML(t('project-forms:category.name'))}</span>
       <input class="form-input" id="chkCategoryName" maxlength="40"
-             placeholder="Например: Разработка" value="${escapeHTML(editCategory?.name || '')}">
+             placeholder="${escapeHTML(t('project-forms:category.namePlaceholder'))}" value="${escapeHTML(editCategory?.name || '')}">
     </div>
     <div class="form-group">
-      <span class="form-label">Цвет</span>
+      <span class="form-label">${escapeHTML(t('common:projectForm.color'))}</span>
       <div class="checklist-color-picker" id="chkCategoryColor">
         ${CHECKLIST_CATEGORY_COLORS.map(c =>
           `<button type="button" class="checklist-color-swatch ${c === selectedColor ? 'active' : ''}" data-color="${c}" style="--swatch-color:${c}" title="${c}"></button>`
@@ -841,30 +868,30 @@ export function openChecklistCategoryModal(projectId, onSuccess, editCategory = 
       </div>
     </div>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Создать'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('common:actions.create'))}</button>
     </div>
   `;
 
-  const overlay = openModal(isEdit ? 'Редактировать папку' : 'Новая папка', body, async (ov) => {
+  const overlay = openModal(escapeHTML(isEdit ? t('project-forms:category.editTitle') : t('project-forms:category.createTitle')), body, async (ov) => {
     const name = ov.querySelector('#chkCategoryName').value.trim();
     if (!name) {
-      showToast('Введите название папки', true);
+      showToast(t('project-forms:category.validation.empty'), true);
       return false;
     }
 
     try {
       if (isEdit) {
         await api.updateChecklistCategory(projectId, editCategory.id, { name, color: selectedColor });
-        showToast('Папка обновлена');
+        showToast(t('project-forms:category.toast.updated'));
       } else {
         await api.addChecklistCategory(projectId, { name, color: selectedColor });
-        showToast('Папка создана');
+        showToast(t('project-forms:category.toast.created'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -889,34 +916,34 @@ export function openAddSubtaskModal(projectId, itemId, onSuccess, editSubtask = 
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Подзадача</span>
-      <input class="form-input" id="subText" maxlength="150" placeholder="Например: подготовить макет" value="${val}">
+      <span class="form-label">${escapeHTML(t('project-forms:subtask.label'))}</span>
+      <input class="form-input" id="subText" maxlength="150" placeholder="${escapeHTML(t('project-forms:subtask.placeholder'))}" value="${val}">
     </div>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  openModal(isEdit ? 'Редактировать подзадачу' : 'Новая подзадача', body, async (overlay) => {
+  openModal(escapeHTML(isEdit ? t('project-forms:subtask.editTitle') : t('project-forms:subtask.createTitle')), body, async (overlay) => {
     const text = overlay.querySelector('#subText').value.trim();
     if (!text) {
-      showToast('Введите текст', true);
+      showToast(t('project-forms:subtask.validation.empty'), true);
       return false;
     }
 
     try {
       if (isEdit) {
         await api.updateSubtask(projectId, itemId, editSubtask.id, { text });
-        showToast('Подзадача обновлена');
+        showToast(t('project-forms:subtask.toast.updated'));
       } else {
         await api.addSubtask(projectId, itemId, { text });
-        showToast('Подзадача добавлена');
+        showToast(t('project-forms:subtask.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -931,27 +958,27 @@ export function openAddMilestoneModal(projectId, onSuccess, editMilestone = null
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Название вехи</span>
-      <input class="form-input" id="msTitle" maxlength="100" placeholder="Например: MVP, Бета, Релиз" value="${titleValue}">
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.titleLabel'))}</span>
+      <input class="form-input" id="msTitle" maxlength="100" placeholder="${escapeHTML(t('project-forms:milestone.titlePlaceholder'))}" value="${titleValue}">
     </div>
     <div class="form-group">
-      <span class="form-label">Дата</span>
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.date'))}</span>
       <input class="form-input" type="date" id="msDate" value="${dateValue}">
     </div>
     <div class="form-group">
-      <span class="form-label">Описание</span>
-      <textarea class="form-textarea" id="msDesc" maxlength="200" style="min-height:60px" placeholder="Детали вехи">${descValue}</textarea>
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.description'))}</span>
+      <textarea class="form-textarea" id="msDesc" maxlength="200" style="min-height:60px" placeholder="${escapeHTML(t('project-forms:milestone.descriptionPlaceholder'))}">${descValue}</textarea>
     </div>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  openModal(isEdit ? 'Редактировать веху' : 'Новая веха', body, async (overlay) => {
+  openModal(escapeHTML(isEdit ? t('project-forms:milestone.editTitle') : t('project-forms:milestone.createTitle')), body, async (overlay) => {
     const titleVal = overlay.querySelector('#msTitle').value.trim();
     if (!titleVal) {
-      showToast('Введите название', true);
+      showToast(t('project-forms:milestone.validation.empty'), true);
       return false;
     }
 
@@ -963,15 +990,15 @@ export function openAddMilestoneModal(projectId, onSuccess, editMilestone = null
       };
       if (isEdit) {
         await api.updateMilestone(projectId, editMilestone.id, payload);
-        showToast('Веха обновлена');
+        showToast(t('project-forms:milestone.toast.updated'));
       } else {
         await api.addMilestone(projectId, payload);
-        showToast('Веха добавлена');
+        showToast(t('project-forms:milestone.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -981,7 +1008,9 @@ export function openAddMilestoneModal(projectId, onSuccess, editMilestone = null
 export async function openAddVersionModal(projectId, onSuccess, editVersion = null) {
   const isEdit = !!editVersion;
   const numVal = isEdit ? escapeHTML(editVersion.number || '') : '1.0.0';
-  const descVal = isEdit ? escapeHTML(editVersion.description || '') : '';
+  const rawVersionDescription = isEdit ? (editVersion.description || '') : '';
+  const versionDescriptionDisplay = builtinDisplay(rawVersionDescription, '');
+  const descVal = escapeHTML(versionDescriptionDisplay);
 
   let project = null;
   try { const d = await api.getProject(projectId); project = d.project; } catch (e) {}
@@ -993,54 +1022,57 @@ export async function openAddVersionModal(projectId, onSuccess, editVersion = nu
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Номер версии</span>
+      <span class="form-label">${escapeHTML(t('project-forms:version.number'))}</span>
       <input class="form-input" id="verNumber" placeholder="1.0.0" value="${numVal}">
     </div>
     <div class="form-group">
-      <span class="form-label">Тип версии</span>
+      <span class="form-label">${escapeHTML(t('project-forms:version.type'))}</span>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='2.0.0'">Major</button>
-        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='1.1.0'">Minor</button>
-        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='1.0.1'">Patch</button>
+        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='2.0.0'">${escapeHTML(t('project-forms:version.major'))}</button>
+        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='1.1.0'">${escapeHTML(t('project-forms:version.minor'))}</button>
+        <button class="btn btn-sm btn-secondary" type="button" onclick="document.getElementById('verNumber').value='1.0.1'">${escapeHTML(t('project-forms:version.patch'))}</button>
       </div>
     </div>
     <div class="form-group">
-      <span class="form-label">Описание изменений</span>
-      <textarea class="form-textarea" id="verDesc" maxlength="300" style="min-height:70px" placeholder="Что изменилось?">${descVal}</textarea>
+      <span class="form-label">${escapeHTML(t('project-forms:version.description'))}</span>
+      <textarea class="form-textarea" id="verDesc" maxlength="300" style="min-height:70px" placeholder="${escapeHTML(t('project-forms:version.descriptionPlaceholder'))}">${descVal}</textarea>
     </div>
     ${refsHTML}
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  const overlay = openModal(isEdit ? 'Редактировать версию' : 'Новая версия', body, async (ov) => {
+  const overlay = openModal(escapeHTML(isEdit ? t('project-forms:version.editTitle') : t('project-forms:version.createTitle')), body, async (ov) => {
     const number = ov.querySelector('#verNumber').value.trim();
     if (!/^\d+\.\d+\.\d+$/.test(number)) {
-      showToast('Формат: 1.2.3', true);
+      showToast(t('project-forms:version.validation.format'), true);
       return false;
     }
 
     const refs = readRefs(ov, 'verRefs');
     try {
+      const descValue = ov.querySelector('#verDesc').value.trim();
+      const keepBuiltin = isEdit && rawVersionDescription.indexOf('builtin:') === 0 &&
+        descValue === versionDescriptionDisplay.trim();
       const payload = {
         number,
-        description: ov.querySelector('#verDesc').value.trim(),
+        description: keepBuiltin ? rawVersionDescription : descValue,
         note_ids: refs.note_ids,
         checklist_ids: refs.checklist_ids
       };
       if (isEdit) {
         await api.updateVersion(projectId, editVersion.id, payload);
-        showToast('Версия обновлена');
+        showToast(t('project-forms:version.toast.updated'));
       } else {
         await api.addVersion(projectId, payload);
-        showToast('Версия добавлена');
+        showToast(t('project-forms:version.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -1051,44 +1083,51 @@ export async function openAddVersionModal(projectId, onSuccess, editVersion = nu
 // ============= КОММЕНТАРИЙ =============
 export function openAddCommentModal(projectId, onSuccess, editComment = null) {
   const isEdit = !!editComment;
+  const rawCommentAuthor = isEdit ? (editComment.author || '') : '';
+  const commentAuthorDisplay = builtinDisplay(rawCommentAuthor, '');
   const body = `
     <div class="form-group">
-      <span class="form-label">Ваше имя</span>
-      <input class="form-input" id="cmAuthor" maxlength="50" placeholder="Аноним" value="${escapeHTML(editComment?.author || '')}">
+      <span class="form-label">${escapeHTML(t('project-forms:comment.author'))}</span>
+      <input class="form-input" id="cmAuthor" maxlength="50" placeholder="${escapeHTML(t('project-forms:comment.authorPlaceholder'))}" value="${escapeHTML(commentAuthorDisplay)}">
     </div>
     <div class="form-group">
-      <span class="form-label">Комментарий</span>
-      <textarea class="form-textarea" id="cmText" maxlength="1000" style="min-height:80px" placeholder="Текст комментария...">${escapeHTML(editComment?.text || '')}</textarea>
+      <span class="form-label">${escapeHTML(t('project-forms:comment.text'))}</span>
+      <textarea class="form-textarea" id="cmText" maxlength="1000" style="min-height:80px" placeholder="${escapeHTML(t('project-forms:comment.textPlaceholder'))}">${escapeHTML(editComment?.text || '')}</textarea>
     </div>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">${isEdit ? 'Сохранить' : 'Добавить'}</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(isEdit ? t('project-forms:actions.save') : t('project-forms:actions.add'))}</button>
     </div>
   `;
 
-  openModal(isEdit ? 'Редактировать комментарий' : 'Новый комментарий', body, async (overlay) => {
+  openModal(escapeHTML(isEdit ? t('project-forms:comment.editTitle') : t('project-forms:comment.createTitle')), body, async (overlay) => {
     const text = overlay.querySelector('#cmText').value.trim();
     if (!text) {
-      showToast('Введите текст', true);
+      showToast(t('project-forms:comment.validation.empty'), true);
       return false;
     }
 
     try {
+      const authorValue = overlay.querySelector('#cmAuthor').value.trim();
+      const keepBuiltinAuthor = isEdit && rawCommentAuthor.indexOf('builtin:') === 0 &&
+        authorValue === commentAuthorDisplay.trim();
       const payload = {
-        author: overlay.querySelector('#cmAuthor').value.trim() || 'Аноним',
+        author: keepBuiltinAuthor
+          ? rawCommentAuthor
+          : (authorValue || 'builtin:comment.authorAnonymous'),
         text
       };
       if (isEdit) {
         await api.updateComment(projectId, editComment.id, payload);
-        showToast('Комментарий обновлён');
+        showToast(t('project-forms:comment.toast.updated'));
       } else {
         await api.addComment(projectId, payload);
-        showToast('Комментарий добавлен');
+        showToast(t('project-forms:comment.toast.added'));
       }
       if (onSuccess) await onSuccess();
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });
@@ -1096,70 +1135,70 @@ export function openAddCommentModal(projectId, onSuccess, editComment = null) {
 
 // ============= СОБЫТИЕ КАЛЕНДАРЯ (веха / дедлайн / старт) =============
 function fmtDay(s) {
-  const d = new Date(String(s).slice(0, 10) + 'T00:00');
-  return isNaN(d.getTime()) ? s : d.toLocaleDateString('ru', { day: 'numeric', month: 'short' });
+  const value = String(s).slice(0, 10);
+  return format.formatDateOnly(value, { day: 'numeric', month: 'short', fallback: s });
 }
 
 export function openCalendarEventModal(opts) {
   opts = opts || {};
   const projects = (store.projects || []).filter(p => !p.deleted_at && p.status !== 'archive');
   const dateKey = opts.dateKey || new Date().toISOString().slice(0, 10);
-  const types = [['milestone', 'Веха'], ['deadline', 'Дедлайн']];
+  const types = [['milestone', t('project-forms:event.typeMilestone')], ['deadline', t('project-forms:event.typeDeadline')]];
   const projOptions = projects.map(p => `<option value="${p.id}">${escapeHTML(p.name)}</option>`).join('');
 
   const body = `
     <div class="form-group">
-      <span class="form-label">Тип события</span>
+      <span class="form-label">${escapeHTML(t('project-forms:event.type'))}</span>
       <div class="segmented" id="ceType">
-        ${types.map((t, i) => `<button type="button" class="seg${i === 0 ? ' active' : ''}" data-type="${t[0]}">${t[1]}</button>`).join('')}
+        ${types.map((type, i) => `<button type="button" class="seg${i === 0 ? ' active' : ''}" data-type="${type[0]}">${escapeHTML(type[1])}</button>`).join('')}
       </div>
     </div>
     <div class="form-group">
-      <span class="form-label">Проект</span>
+      <span class="form-label">${escapeHTML(t('project-forms:event.project'))}</span>
       <select class="form-input" id="ceProject">${projOptions}</select>
     </div>
     <div class="form-group" id="ceTitleGroup">
-      <span class="form-label">Название вехи</span>
-      <input class="form-input" id="ceTitle" maxlength="100" placeholder="Например: MVP, Бета, Релиз">
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.titleLabel'))}</span>
+      <input class="form-input" id="ceTitle" maxlength="100" placeholder="${escapeHTML(t('project-forms:milestone.titlePlaceholder'))}">
     </div>
     <div class="form-group">
-      <span class="form-label">Дата</span>
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.date'))}</span>
       <input class="form-input" type="date" id="ceDate" value="${dateKey}">
     </div>
     <div class="form-group" id="ceDescGroup">
-      <span class="form-label">Описание</span>
-      <textarea class="form-textarea" id="ceDesc" maxlength="200" style="min-height:60px" placeholder="Детали вехи"></textarea>
+      <span class="form-label">${escapeHTML(t('project-forms:milestone.description'))}</span>
+      <textarea class="form-textarea" id="ceDesc" maxlength="200" style="min-height:60px" placeholder="${escapeHTML(t('project-forms:milestone.descriptionPlaceholder'))}"></textarea>
     </div>
     <div class="form-row">
-      <button class="btn btn-secondary modal-close-x">Отмена</button>
-      <button class="btn btn-primary" id="modalSaveBtn">Добавить</button>
+      <button class="btn btn-secondary modal-close-x">${escapeHTML(t('common:actions.cancel'))}</button>
+      <button class="btn btn-primary" id="modalSaveBtn">${escapeHTML(t('project-forms:actions.add'))}</button>
     </div>
   `;
 
   let type = 'milestone';
 
-  const overlay = openModal('Событие', body, async (el) => {
+  const overlay = openModal(escapeHTML(t('project-forms:event.title')), body, async (el) => {
     const projectId = el.querySelector('#ceProject').value;
     const date = el.querySelector('#ceDate').value || null;
-    if (!date) { showToast('Укажите дату', true); return false; }
+    if (!date) { showToast(t('project-forms:event.validation.noDate'), true); return false; }
 
     try {
       if (type === 'milestone') {
         const titleVal = el.querySelector('#ceTitle').value.trim();
-        if (!titleVal) { showToast('Введите название вехи', true); return false; }
+        if (!titleVal) { showToast(t('project-forms:milestone.validation.empty'), true); return false; }
         await api.addMilestone(projectId, {
           title: titleVal, date,
           description: el.querySelector('#ceDesc').value.trim()
         });
-        showToast('Веха добавлена');
+        showToast(t('project-forms:milestone.toast.added'));
       } else {
         await api.updateProject(projectId, { deadline: date });
-        showToast('Дедлайн перенесён на ' + fmtDay(date));
+        showToast(t('project-forms:event.toast.deadlineMoved', { date: fmtDay(date) }));
       }
       if (opts.onSuccess) await opts.onSuccess(date);
       return true;
     } catch (err) {
-      showToast(err.message, true);
+      showToast(getErrorMessage(err, t, t('common:actions.error')), true);
       return false;
     }
   });

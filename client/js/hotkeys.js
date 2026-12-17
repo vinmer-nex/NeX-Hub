@@ -1,36 +1,58 @@
 /* Централизованные горячие клавиши NeX Hub. */
 
+import { t } from './i18n/runtime.mjs';
+
 const STORAGE_KEY = 'nexhub.hotkeys.v1';
 
 export const HOTKEY_GROUPS = [
-  { id: 'general', label: 'Основные' },
-  { id: 'navigation', label: 'Навигация' },
-  { id: 'project', label: 'В проекте' }
+  { id: 'general', get label() { return t('shell:hotkeys.group.general'); } },
+  { id: 'navigation', get label() { return t('shell:hotkeys.group.navigation'); } },
+  { id: 'project', get label() { return t('shell:hotkeys.group.project'); } }
 ];
 
-export const HOTKEY_ACTIONS = [
-  { id: 'new-project', label: 'Новый проект', desc: 'Открыть окно создания проекта', group: 'general', defaultCombo: 'Ctrl+N' },
-  { id: 'focus-search', label: 'Поиск', desc: 'Перейти к поиску в текущем разделе (также Ctrl+K)', group: 'general', defaultCombo: 'Ctrl+F' },
-  { id: 'save-form', label: 'Сохранить форму', desc: 'Сохранить открытое окно редактирования', group: 'general', defaultCombo: 'Ctrl+Enter', allowInModal: true, allowInInput: true },
-  { id: 'open-settings', label: 'Настройки', desc: 'Открыть настройки приложения', group: 'general', defaultCombo: 'Ctrl+,' },
-  { id: 'toggle-sidebar', label: 'Боковое меню', desc: 'Свернуть или развернуть меню', group: 'general', defaultCombo: 'Ctrl+B' },
-  { id: 'go-projects', label: 'Проекты', desc: 'Перейти к списку проектов', group: 'navigation', defaultCombo: 'Ctrl+1' },
-  { id: 'go-dashboard', label: 'Дашборд', desc: 'Открыть дашборд', group: 'navigation', defaultCombo: 'Ctrl+2' },
-  { id: 'go-calendar', label: 'Календарь', desc: 'Открыть календарь', group: 'navigation', defaultCombo: 'Ctrl+3' },
-  { id: 'go-kanban', label: 'Kanban', desc: 'Открыть Kanban-доску', group: 'navigation', defaultCombo: 'Ctrl+4' },
-  { id: 'go-back', label: 'Назад', desc: 'Вернуться к предыдущему экрану', group: 'navigation', defaultCombo: 'Alt+ArrowLeft' },
-  { id: 'new-note', label: 'Новая заметка', desc: 'Создать заметку в открытом проекте', group: 'project', defaultCombo: 'Ctrl+Shift+N' },
-  { id: 'new-task', label: 'Новая задача', desc: 'Добавить задачу в чеклист проекта', group: 'project', defaultCombo: 'Ctrl+Shift+T' },
-  { id: 'new-version', label: 'Новая версия', desc: 'Добавить версию проекта', group: 'project', defaultCombo: 'Ctrl+Shift+V' },
-  { id: 'new-comment', label: 'Новый комментарий', desc: 'Оставить комментарий к проекту', group: 'project', defaultCombo: 'Ctrl+Shift+M' }
+const HOTKEY_DEFS = [
+  { id: 'new-project', labelKey: 'shell:hotkeys.action.new-project.label', descKey: 'shell:hotkeys.action.new-project.desc', group: 'general', defaultCombo: 'Ctrl+N' },
+  { id: 'focus-search', labelKey: 'shell:hotkeys.action.focus-search.label', descKey: 'shell:hotkeys.action.focus-search.desc', group: 'general', defaultCombo: 'Ctrl+F' },
+  { id: 'save-form', labelKey: 'shell:hotkeys.action.save-form.label', descKey: 'shell:hotkeys.action.save-form.desc', group: 'general', defaultCombo: 'Ctrl+Enter', allowInModal: true, allowInInput: true },
+  { id: 'open-settings', labelKey: 'shell:hotkeys.action.open-settings.label', descKey: 'shell:hotkeys.action.open-settings.desc', group: 'general', defaultCombo: 'Ctrl+,' },
+  { id: 'toggle-sidebar', labelKey: 'shell:hotkeys.action.toggle-sidebar.label', descKey: 'shell:hotkeys.action.toggle-sidebar.desc', group: 'general', defaultCombo: 'Ctrl+B' },
+  { id: 'go-projects', labelKey: 'shell:hotkeys.action.go-projects.label', descKey: 'shell:hotkeys.action.go-projects.desc', group: 'navigation', defaultCombo: 'Ctrl+1' },
+  { id: 'go-dashboard', labelKey: 'shell:hotkeys.action.go-dashboard.label', descKey: 'shell:hotkeys.action.go-dashboard.desc', group: 'navigation', defaultCombo: 'Ctrl+2' },
+  { id: 'go-calendar', labelKey: 'shell:hotkeys.action.go-calendar.label', descKey: 'shell:hotkeys.action.go-calendar.desc', group: 'navigation', defaultCombo: 'Ctrl+3' },
+  { id: 'go-kanban', labelKey: 'shell:hotkeys.action.go-kanban.label', descKey: 'shell:hotkeys.action.go-kanban.desc', group: 'navigation', defaultCombo: 'Ctrl+4' },
+  { id: 'go-back', labelKey: 'shell:hotkeys.action.go-back.label', descKey: 'shell:hotkeys.action.go-back.desc', group: 'navigation', defaultCombo: 'Alt+ArrowLeft' },
+  { id: 'new-note', labelKey: 'shell:hotkeys.action.new-note.label', descKey: 'shell:hotkeys.action.new-note.desc', group: 'project', defaultCombo: 'Ctrl+Shift+N' },
+  { id: 'new-task', labelKey: 'shell:hotkeys.action.new-task.label', descKey: 'shell:hotkeys.action.new-task.desc', group: 'project', defaultCombo: 'Ctrl+Shift+T' },
+  { id: 'new-version', labelKey: 'shell:hotkeys.action.new-version.label', descKey: 'shell:hotkeys.action.new-version.desc', group: 'project', defaultCombo: 'Ctrl+Shift+V' },
+  { id: 'new-comment', labelKey: 'shell:hotkeys.action.new-comment.label', descKey: 'shell:hotkeys.action.new-comment.desc', group: 'project', defaultCombo: 'Ctrl+Shift+M' }
 ];
 
-export const SYSTEM_SHORTCUTS = [
-  { label: 'Закрыть окно, отменить или вернуться назад', desc: 'Работает в модальных окнах, режиме выбора и на вложенных экранах.', combo: 'Escape' },
-  { label: 'Вставить ссылку в заметке', desc: 'Работает в редакторе текста заметки при выделенном фрагменте.', combo: 'Ctrl+K' },
-  { label: 'Подготовить все файлы к коммиту', desc: 'Работает на вкладке Git в разделе «Изменения».', combo: 'Ctrl+A' },
-  { label: 'Обновить статус Git', desc: 'Работает на вкладке Git. Перечитывает локальное состояние репозитория.', combo: 'R' }
+export const HOTKEY_ACTIONS = HOTKEY_DEFS.map(function(def) {
+  return {
+    id: def.id,
+    group: def.group,
+    defaultCombo: def.defaultCombo,
+    allowInModal: def.allowInModal,
+    allowInInput: def.allowInInput,
+    get label() { return t(def.labelKey); },
+    get desc() { return t(def.descKey); }
+  };
+});
+
+const SYSTEM_SHORTCUT_DEFS = [
+  { labelKey: 'shell:hotkeys.system.close.label', descKey: 'shell:hotkeys.system.close.desc', combo: 'Escape' },
+  { labelKey: 'shell:hotkeys.system.link.label', descKey: 'shell:hotkeys.system.link.desc', combo: 'Ctrl+K' },
+  { labelKey: 'shell:hotkeys.system.stage.label', descKey: 'shell:hotkeys.system.stage.desc', combo: 'Ctrl+A' },
+  { labelKey: 'shell:hotkeys.system.refresh.label', descKey: 'shell:hotkeys.system.refresh.desc', combo: 'R' }
 ];
+
+export const SYSTEM_SHORTCUTS = SYSTEM_SHORTCUT_DEFS.map(function(def) {
+  return {
+    combo: def.combo,
+    get label() { return t(def.labelKey); },
+    get desc() { return t(def.descKey); }
+  };
+});
 
 const SPECIAL_KEYS = {
   Escape: 'Escape',
@@ -246,15 +268,15 @@ export function formatComboTokens(combo) {
 
 export function validateCombo(combo) {
   const normalized = normalizeStoredCombo(combo);
-  if (!normalized) return 'Нажмите хотя бы одну клавишу';
-  if (RESERVED_COMBOS[normalized]) return 'Это сочетание зарезервировано приложением';
+  if (!normalized) return t('shell:hotkeys.validation.empty');
+  if (RESERVED_COMBOS[normalized]) return t('shell:hotkeys.validation.reserved');
   const parts = normalized.split('+');
   const key = parts[parts.length - 1];
   const hasModifier = parts.length > 1;
-  if (key === 'Escape') return 'Esc зарезервирован для закрытия окон';
+  if (key === 'Escape') return t('shell:hotkeys.validation.escapeReserved');
   if (!hasModifier) {
-    if (/^[A-Z0-9]$/.test(key)) return 'Добавьте Ctrl, Alt или Shift к этой клавише';
-    if (RESERVED_PLAIN_KEYS[key]) return 'Для этой клавиши нужен модификатор Ctrl, Alt или Shift';
+    if (/^[A-Z0-9]$/.test(key)) return t('shell:hotkeys.validation.needModifier');
+    if (RESERVED_PLAIN_KEYS[key]) return t('shell:hotkeys.validation.needModifierPlain');
   }
   return '';
 }

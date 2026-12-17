@@ -1,0 +1,302 @@
+{
+  "quickCapture.savedTask": {
+    "message": "Задача · {projectName}",
+    "description": "Toast в главном окне после сохранения быстрой задачи. {projectName} — название проекта или NeX Hub, если проект не определён."
+  },
+  "quickCapture.savedNote": {
+    "message": "Заметка · {projectName}",
+    "description": "Toast в главном окне после сохранения быстрой заметки. {projectName} — название проекта или NeX Hub, если проект не определён."
+  },
+  "detail.tabHidden": {
+    "message": "Эта вкладка скрыта в настройках оформления",
+    "description": "Предупреждение при попытке открыть вкладку проекта горячей клавишей, когда вкладка отключена в настройках оформления."
+  },
+  "sidebar.createProject": {
+    "message": "Создать проект",
+    "description": "Главная кнопка вверху бокового меню и её подсказка; открывает форму создания проекта."
+  },
+  "sidebar.toggleCollapse": {
+    "message": "Свернуть меню",
+    "description": "Подсказка кнопки сворачивания бокового меню, когда меню развёрнуто."
+  },
+  "sidebar.toggleExpand": {
+    "message": "Развернуть меню",
+    "description": "Подсказка кнопки сворачивания бокового меню, когда меню свёрнуто."
+  },
+  "sidebar.nav.main": {
+    "message": "Основное",
+    "description": "Заголовок группы основных разделов в боковом меню."
+  },
+  "sidebar.nav.projects": {
+    "message": "Проекты",
+    "description": "Пункт бокового меню: список проектов. Текст используется и как подпись, и как подсказка."
+  },
+  "sidebar.nav.dashboard": {
+    "message": "Дашборд",
+    "description": "Пункт бокового меню: экран дашборда."
+  },
+  "sidebar.nav.calendar": {
+    "message": "Календарь",
+    "description": "Пункт бокового меню: экран календаря."
+  },
+  "sidebar.nav.kanban": {
+    "message": "Kanban",
+    "description": "Пункт бокового меню: Kanban-доска. Название раздела оставлено в фирменном написании Kanban."
+  },
+  "sidebar.nav.archive": {
+    "message": "Архив",
+    "description": "Пункт бокового меню: архив проектов."
+  },
+  "sidebar.nav.trash": {
+    "message": "Корзина",
+    "description": "Пункт бокового меню: корзина проектов."
+  },
+  "sidebar.nav.settings": {
+    "message": "Настройки",
+    "description": "Пункт меню профиля внизу бокового меню: настройки приложения."
+  },
+  "sidebar.nav.logout": {
+    "message": "Выйти",
+    "description": "Пункт меню профиля: выход из аккаунта."
+  },
+  "sidebar.profileFallback": {
+    "message": "Профиль",
+    "description": "Запасная подпись имени пользователя в карточке профиля, если имя не загружено."
+  },
+  "sidebar.folders": {
+    "message": "Папки",
+    "description": "Заголовок группы пользовательских папок проектов в боковом меню."
+  },
+  "sidebar.folder.create": {
+    "message": "Создать папку",
+    "description": "Кнопка и подсказка создания папки, когда папок ещё нет."
+  },
+  "sidebar.folder.menu.open": {
+    "message": "Открыть",
+    "description": "Пункт контекстного меню папки: открыть содержимое папки."
+  },
+  "sidebar.folder.menu.rename": {
+    "message": "Переименовать",
+    "description": "Пункт контекстного меню папки: изменить название."
+  },
+  "sidebar.folder.menu.delete": {
+    "message": "Удалить папку",
+    "description": "Пункт контекстного меню папки: удалить папку."
+  },
+  "sidebar.runtime.title": {
+    "message": "Запущенные скрипты",
+    "description": "Подсказка заголовка блока активных запусков скриптов в боковом меню."
+  },
+  "sidebar.runtime.label": {
+    "message": "Запущенные",
+    "description": "Короткая подпись блока активных запусков скриптов в боковом меню."
+  },
+  "sidebar.runtime.projectFallback": {
+    "message": "Проект",
+    "description": "Запасное название группы активных скриптов, если проект не найден в списке."
+  },
+  "sidebar.runtime.scriptFallback": {
+    "message": "Скрипт",
+    "description": "Запасное название активного скрипта, если имя скрипта не пришло."
+  },
+  "sidebar.runtime.startedAt": {
+    "message": "с {time}",
+    "description": "Время запуска активного скрипта в списке запусков. {time} — время в формате текущей локали."
+  },
+  "sidebar.runtime.stopping": {
+    "message": "Останавливаю скрипт",
+    "description": "Toast после запроса остановки активного скрипта."
+  },
+  "sidebar.runtime.stopFailed": {
+    "message": "Не удалось остановить скрипт",
+    "description": "Запасной текст ошибки, если остановка скрипта не удалась и API не вернул сообщение."
+  },
+  "sidebar.api.localName": {
+    "message": "Локальный API",
+    "description": "Название локального API в индикаторе присутствия, если клиент API не передал имя."
+  },
+  "sidebar.api.tooltipWithTime": {
+    "message": "Недавняя активность: {client}, {time}. Открыть настройки MCP и API.",
+    "description": "Подсказка индикатора присутствия API, когда известно время последней активности. {client} — имя и версия клиента, {time} — относительное время."
+  },
+  "sidebar.api.tooltipNoTime": {
+    "message": "Недавняя активность: {client}. Открыть настройки MCP и API.",
+    "description": "Подсказка индикатора присутствия API, когда время последней активности неизвестно. {client} — имя и версия клиента."
+  },
+  "hotkeys.group.general": {
+    "message": "Основные",
+    "description": "Название группы основных горячих клавиш в настройках."
+  },
+  "hotkeys.group.navigation": {
+    "message": "Навигация",
+    "description": "Название группы горячих клавиш навигации по приложению."
+  },
+  "hotkeys.group.project": {
+    "message": "В проекте",
+    "description": "Название группы горячих клавиш, работающих в открытом проекте."
+  },
+  "hotkeys.action.new-project.label": {
+    "message": "Новый проект",
+    "description": "Название действия горячих клавиш: открыть форму создания проекта."
+  },
+  "hotkeys.action.new-project.desc": {
+    "message": "Открыть окно создания проекта",
+    "description": "Описание действия «Новый проект» в настройках горячих клавиш."
+  },
+  "hotkeys.action.focus-search.label": {
+    "message": "Поиск",
+    "description": "Название действия горячих клавиш: перейти к поиску текущего раздела."
+  },
+  "hotkeys.action.focus-search.desc": {
+    "message": "Перейти к поиску в текущем разделе (также Ctrl+K)",
+    "description": "Описание действия «Поиск» в настройках горячих клавиш."
+  },
+  "hotkeys.action.save-form.label": {
+    "message": "Сохранить форму",
+    "description": "Название действия горячих клавиш: сохранить открытое окно редактирования."
+  },
+  "hotkeys.action.save-form.desc": {
+    "message": "Сохранить открытое окно редактирования",
+    "description": "Описание действия «Сохранить форму» в настройках горячих клавиш."
+  },
+  "hotkeys.action.open-settings.label": {
+    "message": "Настройки",
+    "description": "Название действия горячих клавиш: открыть настройки приложения."
+  },
+  "hotkeys.action.open-settings.desc": {
+    "message": "Открыть настройки приложения",
+    "description": "Описание действия «Настройки» в настройках горячих клавиш."
+  },
+  "hotkeys.action.toggle-sidebar.label": {
+    "message": "Боковое меню",
+    "description": "Название действия горячих клавиш: свернуть или развернуть боковое меню."
+  },
+  "hotkeys.action.toggle-sidebar.desc": {
+    "message": "Свернуть или развернуть меню",
+    "description": "Описание действия «Боковое меню» в настройках горячих клавиш."
+  },
+  "hotkeys.action.go-projects.label": {
+    "message": "Проекты",
+    "description": "Название действия горячих клавиш: перейти к списку проектов."
+  },
+  "hotkeys.action.go-projects.desc": {
+    "message": "Перейти к списку проектов",
+    "description": "Описание действия «Проекты» в настройках горячих клавиш."
+  },
+  "hotkeys.action.go-dashboard.label": {
+    "message": "Дашборд",
+    "description": "Название действия горячих клавиш: открыть дашборд."
+  },
+  "hotkeys.action.go-dashboard.desc": {
+    "message": "Открыть дашборд",
+    "description": "Описание действия «Дашборд» в настройках горячих клавиш."
+  },
+  "hotkeys.action.go-calendar.label": {
+    "message": "Календарь",
+    "description": "Название действия горячих клавиш: открыть календарь."
+  },
+  "hotkeys.action.go-calendar.desc": {
+    "message": "Открыть календарь",
+    "description": "Описание действия «Календарь» в настройках горячих клавиш."
+  },
+  "hotkeys.action.go-kanban.label": {
+    "message": "Kanban",
+    "description": "Название действия горячих клавиш: открыть Kanban-доску."
+  },
+  "hotkeys.action.go-kanban.desc": {
+    "message": "Открыть Kanban-доску",
+    "description": "Описание действия «Kanban» в настройках горячих клавиш."
+  },
+  "hotkeys.action.go-back.label": {
+    "message": "Назад",
+    "description": "Название действия горячих клавиш: вернуться к предыдущему экрану."
+  },
+  "hotkeys.action.go-back.desc": {
+    "message": "Вернуться к предыдущему экрану",
+    "description": "Описание действия «Назад» в настройках горячих клавиш."
+  },
+  "hotkeys.action.new-note.label": {
+    "message": "Новая заметка",
+    "description": "Название действия горячих клавиш: создать заметку в открытом проекте."
+  },
+  "hotkeys.action.new-note.desc": {
+    "message": "Создать заметку в открытом проекте",
+    "description": "Описание действия «Новая заметка» в настройках горячих клавиш."
+  },
+  "hotkeys.action.new-task.label": {
+    "message": "Новая задача",
+    "description": "Название действия горячих клавиш: добавить задачу в чек-лист проекта."
+  },
+  "hotkeys.action.new-task.desc": {
+    "message": "Добавить задачу в чеклист проекта",
+    "description": "Описание действия «Новая задача» в настройках горячих клавиш."
+  },
+  "hotkeys.action.new-version.label": {
+    "message": "Новая версия",
+    "description": "Название действия горячих клавиш: добавить версию проекта."
+  },
+  "hotkeys.action.new-version.desc": {
+    "message": "Добавить версию проекта",
+    "description": "Описание действия «Новая версия» в настройках горячих клавиш."
+  },
+  "hotkeys.action.new-comment.label": {
+    "message": "Новый комментарий",
+    "description": "Название действия горячих клавиш: оставить комментарий к проекту."
+  },
+  "hotkeys.action.new-comment.desc": {
+    "message": "Оставить комментарий к проекту",
+    "description": "Описание действия «Новый комментарий» в настройках горячих клавиш."
+  },
+  "hotkeys.system.close.label": {
+    "message": "Закрыть окно, отменить или вернуться назад",
+    "description": "Название системной горячей клавиши Escape в списке настроек."
+  },
+  "hotkeys.system.close.desc": {
+    "message": "Работает в модальных окнах, режиме выбора и на вложенных экранах.",
+    "description": "Описание системной горячей клавиши Escape."
+  },
+  "hotkeys.system.link.label": {
+    "message": "Вставить ссылку в заметке",
+    "description": "Название системной горячей клавиши Ctrl+K в редакторе заметки."
+  },
+  "hotkeys.system.link.desc": {
+    "message": "Работает в редакторе текста заметки при выделенном фрагменте.",
+    "description": "Описание системной горячей клавиши вставки ссылки в заметке."
+  },
+  "hotkeys.system.stage.label": {
+    "message": "Подготовить все файлы к коммиту",
+    "description": "Название системной горячей клавиши Ctrl+A на вкладке Git."
+  },
+  "hotkeys.system.stage.desc": {
+    "message": "Работает на вкладке Git в разделе «Изменения».",
+    "description": "Описание системной горячей клавиши подготовки файлов к коммиту."
+  },
+  "hotkeys.system.refresh.label": {
+    "message": "Обновить статус Git",
+    "description": "Название системной горячей клавиши R на вкладке Git."
+  },
+  "hotkeys.system.refresh.desc": {
+    "message": "Работает на вкладке Git. Перечитывает локальное состояние репозитория.",
+    "description": "Описание системной горячей клавиши обновления статуса Git."
+  },
+  "hotkeys.validation.empty": {
+    "message": "Нажмите хотя бы одну клавишу",
+    "description": "Ошибка записи горячей клавиши: пользователь ещё не нажал ни одной клавиши."
+  },
+  "hotkeys.validation.reserved": {
+    "message": "Это сочетание зарезервировано приложением",
+    "description": "Ошибка записи горячей клавиши: сочетание занято системным действием приложения."
+  },
+  "hotkeys.validation.escapeReserved": {
+    "message": "Esc зарезервирован для закрытия окон",
+    "description": "Ошибка записи горячей клавиши: Escape нельзя назначить действию."
+  },
+  "hotkeys.validation.needModifier": {
+    "message": "Добавьте Ctrl, Alt или Shift к этой клавише",
+    "description": "Ошибка записи горячей клавиши: буква или цифра без модификатора."
+  },
+  "hotkeys.validation.needModifierPlain": {
+    "message": "Для этой клавиши нужен модификатор Ctrl, Alt или Shift",
+    "description": "Ошибка записи горячей клавиши: служебная клавиша без модификатора."
+  }
+}

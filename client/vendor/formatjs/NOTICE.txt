@@ -1,0 +1,11 @@
+FormatJS offline bundle
+This directory contains third-party code bundled for offline use by the renderer.
+
+intl-messageformat is distributed under the BSD-3-Clause license.
+Bundled packages:
+  - intl-messageformat@12.2.1
+  - @formatjs/icu-messageformat-parser@3.5.23
+  - @formatjs/icu-skeleton-parser@2.1.13
+  - @formatjs/fast-memoize@3.1.8
+
+The license texts of the bundled packages are stored next to this file.

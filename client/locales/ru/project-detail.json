@@ -1,0 +1,914 @@
+{
+  "header.back": {
+    "message": "Все проекты",
+    "description": "Кнопка возврата из карточки проекта к списку проектов."
+  },
+  "header.noDescription": {
+    "message": "Нет описания",
+    "description": "Заглушка в шапке проекта, если описание не заполнено."
+  },
+  "header.favorite": {
+    "message": "Избранное",
+    "description": "Бейдж в шапке проекта: проект находится в избранном."
+  },
+  "header.pinned": {
+    "message": "Закреплён",
+    "description": "Бейдж в шапке проекта: проект закреплён в общем списке."
+  },
+  "header.pinnedInFolder": {
+    "message": "Закреплён в папке",
+    "description": "Бейдж в шапке проекта: проект закреплён внутри папки."
+  },
+  "header.startDate": {
+    "message": "Старт: {date}",
+    "description": "Бейдж даты старта проекта в шапке. {date} — уже отформатированная дата."
+  },
+  "header.estimatedHours": {
+    "message": "⏱ {hours}ч",
+    "description": "Бейдж оценки трудозатрат в шапке проекта. {hours} — уже отформатированное число часов."
+  },
+  "header.favoriteOnInFolder": {
+    "message": "В избранном в папке",
+    "description": "Кнопка в шапке проекта: проект уже в избранном, карточка открыта внутри папки."
+  },
+  "header.favoriteOn": {
+    "message": "В избранном",
+    "description": "Кнопка в шапке проекта: проект уже в избранном."
+  },
+  "header.favoriteOffInFolder": {
+    "message": "В избранное в папке",
+    "description": "Кнопка в шапке проекта: добавить проект в избранное, карточка открыта внутри папки."
+  },
+  "header.favoriteOff": {
+    "message": "В избранное",
+    "description": "Кнопка в шапке проекта: добавить проект в избранное."
+  },
+  "tab.notes": {
+    "message": "Заметки",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.checklist": {
+    "message": "Чеклист",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.milestones": {
+    "message": "Вехи",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.versions": {
+    "message": "Версии",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.photos": {
+    "message": "Фото",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.comments": {
+    "message": "Комментарии",
+    "description": "Название вкладки карточки проекта."
+  },
+  "tab.commentsShort": {
+    "message": "Комм.",
+    "description": "Сокращённая подпись вкладки комментариев в узком окне."
+  },
+  "tab.activity": {
+    "message": "Лог",
+    "description": "Название вкладки журнала активности проекта."
+  },
+  "tab.files": {
+    "message": "Файлы",
+    "description": "Название вкладки файлов проекта."
+  },
+  "tab.scripts": {
+    "message": "Скрипты",
+    "description": "Название вкладки скриптов проекта."
+  },
+  "action.add": {
+    "message": "Добавить",
+    "description": "Кнопка добавления записи на вкладках карточки проекта."
+  },
+  "action.delete": {
+    "message": "Удалить",
+    "description": "Пункт меню и кнопка подтверждения удаления сущности."
+  },
+  "mindmap.loading": {
+    "message": "Загрузка Mind Map...",
+    "description": "Заглушка, пока модуль Mind Map грузится."
+  },
+  "mindmap.rootLinks": {
+    "message": "Связи с проектом",
+    "description": "Кнопка на вкладке Mind Map: показывать связи карты с проектом."
+  },
+  "mindmap.rootLinksHidden": {
+    "message": "Связи скрыты",
+    "description": "Кнопка на вкладке Mind Map: связи карты с проектом сейчас скрыты."
+  },
+  "mindmap.menuTitle": {
+    "message": "Действия с картой",
+    "description": "title и aria-label кнопки меню действий Mind Map."
+  },
+  "mindmap.searchPlaceholder": {
+    "message": "Поиск по блокам карты",
+    "description": "Placeholder поиска по узлам Mind Map."
+  },
+  "toast.projectNotFound": {
+    "message": "Проект не найден",
+    "description": "Toast, если карточка проекта не загрузилась."
+  },
+  "notes.title": {
+    "message": "Заметки",
+    "description": "Заголовок секции заметок на вкладке проекта."
+  },
+  "notes.empty": {
+    "message": "Заметок пока нет.",
+    "description": "Пустое состояние вкладки заметок."
+  },
+  "notes.searchPlaceholder": {
+    "message": "Поиск по заметкам",
+    "description": "Placeholder поиска по заметкам проекта."
+  },
+  "notes.noResults": {
+    "message": "Ничего не найдено.",
+    "description": "Строка под списком заметок, если поиск или фильтр тегов ничего не нашёл."
+  },
+  "notes.sort.new": {
+    "message": "Сначала новые",
+    "description": "Вариант сортировки заметок."
+  },
+  "notes.sort.old": {
+    "message": "Сначала старые",
+    "description": "Вариант сортировки заметок."
+  },
+  "notes.sort.title": {
+    "message": "По заголовку",
+    "description": "Вариант сортировки заметок."
+  },
+  "notes.updated": {
+    "message": "Обновлено {date}",
+    "description": "Метка времени карточки заметки, если она изменялась. {date} — уже отформатированная дата."
+  },
+  "notes.createdTitle": {
+    "message": "Создано: {date}",
+    "description": "Подсказка времени карточки заметки: дата создания. {date} — уже отформатированная дата."
+  },
+  "notes.updatedTitle": {
+    "message": "Обновлено: {date}",
+    "description": "Подсказка времени карточки заметки: дата изменения. {date} — уже отформатированная дата."
+  },
+  "notes.untitled": {
+    "message": "Без заголовка",
+    "description": "Заглушка заголовка заметки, если он пустой."
+  },
+  "notes.pinnedTitle": {
+    "message": "Закреплено",
+    "description": "Подсказка метки закреплённой заметки."
+  },
+  "notes.expand": {
+    "message": "Показать полностью",
+    "description": "Кнопка раскрытия длинного текста заметки."
+  },
+  "notes.collapse": {
+    "message": "Свернуть",
+    "description": "Кнопка сворачивания раскрытого текста заметки."
+  },
+  "checklist.title": {
+    "message": "Чеклист",
+    "description": "Заголовок вкладки задач проекта."
+  },
+  "checklist.folder": {
+    "message": "Папка",
+    "description": "Кнопка создания папки задач в чеклисте."
+  },
+  "checklist.allFolders": {
+    "message": "Все папки",
+    "description": "Вариант фильтра задач: показывать все папки."
+  },
+  "checklist.uncategorized": {
+    "message": "Без папки",
+    "description": "Папка задач по умолчанию и вариант фильтра задач без папки."
+  },
+  "checklist.searchPlaceholder": {
+    "message": "Поиск по задачам и подзадачам",
+    "description": "Placeholder поиска в чеклисте."
+  },
+  "checklist.hideDoneTitle": {
+    "message": "Скрыть выполненные задачи",
+    "description": "Подсказка переключателя скрытия выполненных задач."
+  },
+  "checklist.hideDone": {
+    "message": "Скрыть выполненные",
+    "description": "Подпись переключателя скрытия выполненных задач."
+  },
+  "checklist.empty": {
+    "message": "Чеклист пуст. Создайте папку или добавьте первую задачу.",
+    "description": "Пустое состояние чеклиста."
+  },
+  "checklist.emptyCategory": {
+    "message": "В этой папке пока нет задач.",
+    "description": "Пустое состояние папки задач."
+  },
+  "checklist.noResults": {
+    "message": "Ничего не найдено.",
+    "description": "Строка под чеклистом, если поиск или фильтр ничего не нашёл."
+  },
+  "checklist.categoryMenuHint": {
+    "message": "ПКМ — действия с папкой",
+    "description": "Подсказка заголовка папки задач: правая кнопка мыши открывает меню."
+  },
+  "checklist.categoryAddHint": {
+    "message": "ПКМ — добавить задачу",
+    "description": "Подсказка заголовка папки «Без папки»: правая кнопка мыши добавляет задачу."
+  },
+  "checklist.collapseFolder": {
+    "message": "Свернуть папку",
+    "description": "aria-label кнопки сворачивания папки задач."
+  },
+  "checklist.addToFolder": {
+    "message": "Добавить задачу в папку",
+    "description": "title и aria-label кнопки добавления задачи в конкретную папку."
+  },
+  "checklist.subtaskActions": {
+    "message": "Действия с подзадачей",
+    "description": "title и aria-label кнопки меню подзадачи."
+  },
+  "checklist.taskActions": {
+    "message": "Действия с задачей",
+    "description": "title и aria-label кнопки меню задачи."
+  },
+  "checklist.subtasksShow": {
+    "message": "Показать подзадачи",
+    "description": "Подсказка переключателя подзадач задачи, когда они свёрнуты."
+  },
+  "checklist.subtasksHide": {
+    "message": "Свернуть подзадачи",
+    "description": "Подсказка переключателя подзадач задачи, когда они раскрыты."
+  },
+  "menu.addSubtask": {
+    "message": "Добавить подзадачу",
+    "description": "Пункт контекстного меню задачи."
+  },
+  "menu.copyText": {
+    "message": "Копировать текст",
+    "description": "Пункт контекстного меню заметки, задачи или подзадачи."
+  },
+  "menu.copyWithSubtasks": {
+    "message": "Копировать с подзадачами",
+    "description": "Пункт контекстного меню задачи, у которой есть подзадачи."
+  },
+  "menu.duplicateTask": {
+    "message": "Дублировать задачу",
+    "description": "Пункт контекстного меню задачи."
+  },
+  "menu.moveToFolder": {
+    "message": "Переместить в папку",
+    "description": "Пункт контекстного меню задачи с подменю папок."
+  },
+  "menu.markDone": {
+    "message": "Отметить выполненной",
+    "description": "Пункт контекстного меню незавершённой подзадачи."
+  },
+  "menu.markUndone": {
+    "message": "Вернуть в работу",
+    "description": "Пункт контекстного меню выполненной подзадачи."
+  },
+  "menu.duplicateSubtask": {
+    "message": "Дублировать подзадачу",
+    "description": "Пункт контекстного меню подзадачи."
+  },
+  "menu.addTask": {
+    "message": "Добавить задачу",
+    "description": "Пункт контекстного меню папки задач."
+  },
+  "menu.editFolder": {
+    "message": "Редактировать папку",
+    "description": "Пункт контекстного меню папки задач."
+  },
+  "menu.deleteFolder": {
+    "message": "Удалить папку",
+    "description": "Пункт контекстного меню папки задач."
+  },
+  "menu.removeFromMap": {
+    "message": "Убрать с карты",
+    "description": "Пункт контекстного меню файла, который уже есть на Mind Map."
+  },
+  "menu.addToMap": {
+    "message": "Добавить на карту",
+    "description": "Пункт контекстного меню файла, которого нет на Mind Map."
+  },
+  "menu.open": {
+    "message": "Открыть",
+    "description": "Пункт контекстного меню файла из папки проекта: открыть предпросмотр."
+  },
+  "menu.openInNewTab": {
+    "message": "Открыть в новой вкладке",
+    "description": "Пункт контекстного меню загруженного файла."
+  },
+  "menu.openInBrowser": {
+    "message": "Открыть в браузере",
+    "description": "Пункт контекстного меню HTML-файла."
+  },
+  "toast.notePinned": {
+    "message": "Заметка закреплена",
+    "description": "Успешный toast закрепления заметки."
+  },
+  "toast.noteUnpinned": {
+    "message": "Заметка откреплена",
+    "description": "Успешный toast открепления заметки."
+  },
+  "toast.copiedText": {
+    "message": "Текст скопирован",
+    "description": "Успешный toast копирования текста заметки."
+  },
+  "toast.copied": {
+    "message": "Скопировано",
+    "description": "Успешный toast копирования текста задачи или подзадачи."
+  },
+  "toast.copyFailed": {
+    "message": "Не удалось скопировать",
+    "description": "Ошибка копирования текста в буфер обмена."
+  },
+  "modal.deleteNote.title": {
+    "message": "Удаление заметки",
+    "description": "Заголовок подтверждения удаления заметки."
+  },
+  "modal.deleteNote.body": {
+    "message": "Удалить заметку {name}?",
+    "description": "Текст подтверждения удаления заметки. {name} — название заметки или «Без заголовка»."
+  },
+  "toast.folderDeleted": {
+    "message": "Папка удалена, задачи перенесены",
+    "description": "Toast после удаления папки задач: задачи сохранились."
+  },
+  "modal.deleteFolder.title": {
+    "message": "Удаление папки",
+    "description": "Заголовок подтверждения удаления папки задач."
+  },
+  "modal.deleteFolder.body": {
+    "message": "Удалить папку {name}?",
+    "description": "Текст подтверждения удаления папки задач. {name} — название папки."
+  },
+  "modal.deleteFolder.warning": {
+    "message": "Задачи из этой папки не удалятся, а перейдут в «Без папки».",
+    "description": "Предупреждение в подтверждении удаления папки задач."
+  },
+  "toast.subtaskDuplicated": {
+    "message": "Подзадача дублирована",
+    "description": "Успешный toast дублирования подзадачи."
+  },
+  "copySuffix": {
+    "message": "(копия)",
+    "description": "Суффикс, который добавляется к тексту задачи или подзадачи при дублировании."
+  },
+  "toast.subtaskDeleted": {
+    "message": "Подзадача удалена",
+    "description": "Успешный toast удаления подзадачи."
+  },
+  "toast.taskDuplicated": {
+    "message": "Задача дублирована",
+    "description": "Успешный toast дублирования задачи."
+  },
+  "toast.taskMoved": {
+    "message": "Задача перемещена",
+    "description": "Успешный toast переноса задачи в другую папку."
+  },
+  "toast.taskDeleted": {
+    "message": "Задача удалена",
+    "description": "Успешный toast удаления задачи."
+  },
+  "milestones.title": {
+    "message": "Вехи",
+    "description": "Заголовок секции вех проекта."
+  },
+  "milestones.empty": {
+    "message": "Вех пока нет.",
+    "description": "Пустое состояние вех проекта."
+  },
+  "versions.title": {
+    "message": "Версии",
+    "description": "Заголовок секции версий проекта."
+  },
+  "versions.empty": {
+    "message": "Версий пока нет.",
+    "description": "Пустое состояние версий проекта."
+  },
+  "versions.add": {
+    "message": "Новая",
+    "description": "Кнопка создания новой версии проекта."
+  },
+  "modal.deleteVersion.title": {
+    "message": "Удаление версии",
+    "description": "Заголовок подтверждения удаления версии."
+  },
+  "modal.deleteVersion.body": {
+    "message": "Удалить версию {name}?",
+    "description": "Текст подтверждения удаления версии. {name} — номер версии."
+  },
+  "toast.versionDeleted": {
+    "message": "Версия удалена",
+    "description": "Успешный toast удаления версии."
+  },
+  "comments.title": {
+    "message": "Комментарии",
+    "description": "Заголовок секции комментариев проекта."
+  },
+  "comments.empty": {
+    "message": "Комментариев пока нет.",
+    "description": "Пустое состояние комментариев проекта."
+  },
+  "comments.anonymous": {
+    "message": "Аноним",
+    "description": "Заглушка автора комментария, если имя не сохранено."
+  },
+  "modal.deleteComment.title": {
+    "message": "Удаление комментария",
+    "description": "Заголовок подтверждения удаления комментария."
+  },
+  "modal.deleteComment.body": {
+    "message": "Удалить этот комментарий?",
+    "description": "Текст подтверждения удаления комментария."
+  },
+  "toast.commentDeleted": {
+    "message": "Комментарий удалён",
+    "description": "Успешный toast удаления комментария."
+  },
+  "photos.title": {
+    "message": "Фото ({count})",
+    "description": "Заголовок секции фото проекта. {count} — уже отформатированное число фотографий."
+  },
+  "photos.empty": {
+    "message": "Фотографий пока нет.",
+    "description": "Пустое состояние фотографий проекта."
+  },
+  "photos.alt": {
+    "message": "Фото",
+    "description": "alt-подпись изображения проекта, если не сохранено исходное имя."
+  },
+  "photoViewer.prev": {
+    "message": "← Назад",
+    "description": "Кнопка предыдущего фото в просмотрщике."
+  },
+  "photoViewer.next": {
+    "message": "Вперёд →",
+    "description": "Кнопка следующего фото в просмотрщике."
+  },
+  "modal.deletePhoto.title": {
+    "message": "Удаление фото",
+    "description": "Заголовок подтверждения удаления фото."
+  },
+  "modal.deletePhoto.body": {
+    "message": "Удалить это фото?",
+    "description": "Текст подтверждения удаления фото."
+  },
+  "toast.photosUploaded": {
+    "message": "Фото загружены",
+    "description": "Успешный toast загрузки фотографий."
+  },
+  "toast.photoDeleted": {
+    "message": "Фото удалено",
+    "description": "Успешный toast удаления фото."
+  },
+  "toast.uploadFailed": {
+    "message": "Ошибка загрузки",
+    "description": "Toast ошибки загрузки фото или файлов."
+  },
+  "toast.filesUploaded": {
+    "message": "Файлы загружены",
+    "description": "Успешный toast загрузки файлов."
+  },
+  "activity.title": {
+    "message": "Лог активности",
+    "description": "Заголовок панели журнала активности проекта."
+  },
+  "activity.searchPlaceholder": {
+    "message": "Поиск по логу…",
+    "description": "Placeholder поиска в журнале активности."
+  },
+  "activity.refreshTitle": {
+    "message": "Обновить лог",
+    "description": "Подсказка кнопки обновления журнала активности до первой загрузки."
+  },
+  "activity.refreshTitleWithStatus": {
+    "message": "Обновить лог · {status}",
+    "description": "Подсказка кнопки обновления журнала. {status} — состояние загрузки или время последнего обновления."
+  },
+  "activity.updatedRefreshing": {
+    "message": "обновляется…",
+    "description": "Состояние журнала: идёт обновление."
+  },
+  "activity.updatedLoading": {
+    "message": "загрузка…",
+    "description": "Состояние журнала: первая загрузка ещё не завершена."
+  },
+  "activity.updatedAt": {
+    "message": "обновлено в {time}",
+    "description": "Состояние журнала: время последнего обновления. {time} — уже отформатированное время."
+  },
+  "activity.loadingMore": {
+    "message": "Загружаем…",
+    "description": "Индикатор подгрузки старых записей журнала."
+  },
+  "activity.type.unknown": {
+    "message": "Событие",
+    "description": "Заглушка типа события журнала, если тип неизвестен."
+  },
+  "activity.type.created": {
+    "message": "Проект создан",
+    "description": "Подпись события журнала: создание проекта."
+  },
+  "activity.type.edited": {
+    "message": "Проект изменён",
+    "description": "Подпись события журнала: изменение проекта."
+  },
+  "activity.type.folder_set": {
+    "message": "Выбрана папка",
+    "description": "Подпись события журнала: к проекту подключена папка."
+  },
+  "activity.type.note_add": {
+    "message": "Заметка добавлена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.note_edit": {
+    "message": "Заметка изменена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.note_delete": {
+    "message": "Заметка удалена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.version_add": {
+    "message": "Новая версия",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.checklist_add": {
+    "message": "Задача добавлена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.checklist_toggle": {
+    "message": "Задача обновлена",
+    "description": "Подпись события журнала: отмечено выполнение задачи."
+  },
+  "activity.type.checklist_delete": {
+    "message": "Задача удалена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.category_add": {
+    "message": "Папка задач создана",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.category_edit": {
+    "message": "Папка задач изменена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.category_delete": {
+    "message": "Папка задач удалена",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.milestone_add": {
+    "message": "Новая веха",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.comment_add": {
+    "message": "Комментарий",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.comment_edit": {
+    "message": "Комментарий изменён",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.comment_delete": {
+    "message": "Комментарий удалён",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.photos_add": {
+    "message": "Фото добавлены",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.photo_delete": {
+    "message": "Фото удалено",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.files_add": {
+    "message": "Файлы добавлены",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.file_delete": {
+    "message": "Файл удалён",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_add": {
+    "message": "Скрипт добавлен",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_edit": {
+    "message": "Скрипт изменён",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_delete": {
+    "message": "Скрипт удалён",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_run": {
+    "message": "Скрипт запущен",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_stop": {
+    "message": "Скрипт остановлен",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.script_autostart": {
+    "message": "Скрипт запущен автоматически",
+    "description": "Подпись события журнала."
+  },
+  "activity.type.trashed": {
+    "message": "В корзину",
+    "description": "Подпись события журнала: проект перемещён в корзину."
+  },
+  "activity.type.restored": {
+    "message": "Восстановлен",
+    "description": "Подпись события журнала: проект восстановлен из корзины."
+  },
+  "activity.type.archived": {
+    "message": "В архиве",
+    "description": "Подпись события журнала: проект отправлен в архив."
+  },
+  "activity.type.unarchived": {
+    "message": "Возвращён из архива",
+    "description": "Подпись события журнала: проект возвращён из архива."
+  },
+  "activity.type.deleted_permanent": {
+    "message": "Удалён навсегда",
+    "description": "Подпись события журнала: проект удалён безвозвратно."
+  },
+  "activity.type.import": {
+    "message": "Импорт данных",
+    "description": "Подпись события журнала: импорт проекта из файла."
+  },
+  "activity.category.all": {
+    "message": "Все",
+    "description": "Фильтр журнала активности: все категории."
+  },
+  "activity.category.project": {
+    "message": "Проект",
+    "description": "Фильтр журнала активности: события проекта."
+  },
+  "activity.category.notes": {
+    "message": "Заметки",
+    "description": "Фильтр журнала активности: события заметок."
+  },
+  "activity.category.tasks": {
+    "message": "Задачи",
+    "description": "Фильтр журнала активности: события задач."
+  },
+  "activity.category.files": {
+    "message": "Файлы",
+    "description": "Фильтр журнала активности: события файлов и фото."
+  },
+  "activity.category.scripts": {
+    "message": "Скрипты",
+    "description": "Фильтр журнала активности: события скриптов."
+  },
+  "activity.category.comments": {
+    "message": "Комментарии",
+    "description": "Фильтр журнала активности: события комментариев."
+  },
+  "activity.day.earlier": {
+    "message": "Ранее",
+    "description": "Заголовок группы событий журнала, если дата не распознана."
+  },
+  "activity.relative.minutes": {
+    "message": "{count, number} мин назад",
+    "description": "Относительное время события журнала: минуты. {count} — целое число минут."
+  },
+  "activity.relative.hours": {
+    "message": "{count, number} ч назад",
+    "description": "Относительное время события журнала: часы. {count} — целое число часов."
+  },
+  "activity.relative.days": {
+    "message": "{days, plural, one {# день назад} few {# дня назад} many {# дней назад} other {# дня назад}}",
+    "description": "Относительное время события журнала: дни. {days} — целое число дней."
+  },
+  "activity.relative.yesterday": {
+    "message": "вчера",
+    "description": "Относительное время события журнала: событие было вчера. Со строчной буквы."
+  },
+  "activity.empty.noResults": {
+    "message": "Ничего не найдено",
+    "description": "Пустое состояние журнала при активном поиске или фильтре."
+  },
+  "activity.empty.searchHint": {
+    "message": "Попробуйте изменить запрос или сбросить фильтр",
+    "description": "Подсказка пустого состояния журнала при поиске."
+  },
+  "activity.empty.reset": {
+    "message": "Сбросить фильтры",
+    "description": "Кнопка сброса поиска и фильтра журнала активности."
+  },
+  "activity.empty.noRecords": {
+    "message": "Пока нет записей",
+    "description": "Пустое состояние журнала, когда событий ещё нет."
+  },
+  "activity.empty.noRecordsHint": {
+    "message": "Здесь появятся действия по проекту",
+    "description": "Подсказка пустого журнала активности."
+  },
+  "activity.error.load": {
+    "message": "Не удалось загрузить лог",
+    "description": "Ошибка первой загрузки журнала активности."
+  },
+  "activity.error.loadMore": {
+    "message": "Не удалось загрузить старые записи",
+    "description": "Ошибка подгрузки старых записей журнала."
+  },
+  "activity.error.refresh": {
+    "message": "Не удалось обновить лог",
+    "description": "Ошибка обновления журнала активности."
+  },
+  "activity.refreshed": {
+    "message": "Лог обновлён: {count, plural, one {# новое событие} few {# новых события} many {# новых событий} other {# новых события}}",
+    "description": "Toast обновления журнала. {count} — число новых событий."
+  },
+  "activity.noNewEvents": {
+    "message": "Новых событий нет",
+    "description": "Toast обновления журнала, когда новых событий не появилось."
+  },
+  "files.title": {
+    "message": "Файлы проекта",
+    "description": "Заголовок секции файлов проекта."
+  },
+  "files.changeFolder": {
+    "message": "Сменить папку",
+    "description": "Кнопка выбора другой папки проекта."
+  },
+  "files.chooseFolder": {
+    "message": "Выбрать папку",
+    "description": "Кнопка выбора папки проекта, когда папка ещё не подключена."
+  },
+  "files.editor": {
+    "message": "Редактор",
+    "description": "Кнопка меню открытия файла во внешнем редакторе."
+  },
+  "files.editorTitle": {
+    "message": "Открыть в редакторе",
+    "description": "Подсказка кнопки открытия во внешнем редакторе."
+  },
+  "files.explorer": {
+    "message": "Проводник",
+    "description": "Кнопка открытия папки проекта в проводнике."
+  },
+  "files.explorerTitle": {
+    "message": "Открыть в проводнике",
+    "description": "Подсказка кнопки открытия в проводнике."
+  },
+  "files.treeAria": {
+    "message": "Дерево файлов проекта",
+    "description": "aria-label дерева файлов проекта."
+  },
+  "files.resizeAria": {
+    "message": "Изменить ширину дерева файлов",
+    "description": "aria-label разделителя, меняющего ширину дерева файлов."
+  },
+  "files.resizeTitle": {
+    "message": "Потяните, чтобы изменить ширину",
+    "description": "Подсказка разделителя дерева файлов."
+  },
+  "files.previewHint": {
+    "message": "Выберите файл в дереве",
+    "description": "Заглушка панели предпросмотра, пока файл не выбран."
+  },
+  "files.noFolder": {
+    "message": "Папка проекта не выбрана",
+    "description": "Заглушка вкладки файлов, когда папка проекта не подключена."
+  },
+  "files.noFolderHint": {
+    "message": "Нажмите «Выбрать папку», чтобы подключить её и увидеть дерево файлов.",
+    "description": "Подсказка вкладки файлов без подключённой папки."
+  },
+  "files.uploaded": {
+    "message": "Загруженные файлы ({count})",
+    "description": "Заголовок списка загруженных файлов. {count} — уже отформатированное число файлов."
+  },
+  "files.upload": {
+    "message": "Загрузить",
+    "description": "Кнопка загрузки файлов в проект."
+  },
+  "files.emptyUploaded": {
+    "message": "Загруженных файлов нет.",
+    "description": "Пустое состояние списка загруженных файлов."
+  },
+  "files.treeEmpty": {
+    "message": "Пусто",
+    "description": "Заглушка пустой папки в дереве файлов."
+  },
+  "files.folderUnavailable": {
+    "message": "Папка недоступна",
+    "description": "Ошибка дерева файлов, если папка проекта не существует или недоступна."
+  },
+  "files.retryTitle": {
+    "message": "Нажмите, чтобы повторить",
+    "description": "Подсказка строки дерева файлов с ошибкой загрузки папки."
+  },
+  "files.tooLarge": {
+    "message": "Файл слишком большой для предпросмотра ({size})",
+    "description": "Заглушка предпросмотра для большого файла. {size} — уже отформатированный размер."
+  },
+  "files.previewUnavailable": {
+    "message": "Предпросмотр недоступен для этого типа файла ({ext}).",
+    "description": "Заглушка предпросмотра для неподдерживаемого типа. {ext} — расширение файла."
+  },
+  "files.openExternal": {
+    "message": "Откройте во внешнем приложении.",
+    "description": "Вторая строка заглушки предпросмотра для неподдерживаемого типа."
+  },
+  "files.imageFailed": {
+    "message": "Не удалось загрузить изображение",
+    "description": "Ошибка загрузки изображения в предпросмотре."
+  },
+  "files.openInBrowserTitle": {
+    "message": "Открыть в браузере",
+    "description": "Подсказка кнопки открытия HTML-файла в мини-браузере."
+  },
+  "files.browser": {
+    "message": "Браузер",
+    "description": "Кнопка открытия HTML-файла в мини-браузере."
+  },
+  "files.onMap": {
+    "message": "Есть на Mind Map",
+    "description": "Подсказка значка файла, добавленного на Mind Map."
+  },
+  "files.inNote": {
+    "message": "Упоминается в заметке",
+    "description": "Подсказка значка файла, приложенного к заметке."
+  },
+  "files.inTask": {
+    "message": "Упоминается в задаче",
+    "description": "Подсказка значка файла, приложенного к задаче чеклиста."
+  },
+  "toast.opened": {
+    "message": "Открыто",
+    "description": "Запасной toast успешного открытия файла, если API не вернул сообщение."
+  },
+  "toast.openedInBrowser": {
+    "message": "Открыто в браузере",
+    "description": "Запасной toast успешного открытия файла в мини-браузере."
+  },
+  "toast.browserFailed": {
+    "message": "Не удалось открыть в браузере",
+    "description": "Ошибка открытия HTML-файла в мини-браузере."
+  },
+  "toast.pickFolderFailed": {
+    "message": "Не удалось открыть диалог выбора папки",
+    "description": "Ошибка открытия нативного диалога выбора папки проекта."
+  },
+  "toast.folderUpdated": {
+    "message": "Папка проекта обновлена",
+    "description": "Успешный toast смены папки проекта."
+  },
+  "toast.folderSaveFailed": {
+    "message": "Не удалось сохранить папку",
+    "description": "Ошибка сохранения выбранной папки проекта."
+  },
+  "modal.deleteFile.title": {
+    "message": "Удаление файла",
+    "description": "Заголовок подтверждения удаления загруженного файла."
+  },
+  "modal.deleteFile.body": {
+    "message": "Удалить файл {name}?",
+    "description": "Текст подтверждения удаления файла. {name} — имя файла."
+  },
+  "toast.fileDeleted": {
+    "message": "Файл удалён",
+    "description": "Успешный toast удаления файла."
+  },
+  "toast.fileAddedToMap": {
+    "message": "Файл добавлен на карту",
+    "description": "Успешный toast добавления файла на Mind Map."
+  },
+  "toast.fileRemovedFromMap": {
+    "message": "Файл убран с карты",
+    "description": "Успешный toast удаления файла с Mind Map."
+  },
+  "ref.fileNotFound": {
+    "message": "Файл не найден",
+    "description": "Toast, если файл из ссылки на сущность отсутствует в проекте."
+  },
+  "ref.noteNotFound": {
+    "message": "Заметка не найдена",
+    "description": "Toast, если заметка из ссылки на сущность отсутствует в проекте."
+  },
+  "ref.taskNotFound": {
+    "message": "Задача не найдена",
+    "description": "Toast, если задача из ссылки на сущность отсутствует в проекте."
+  },
+  "ref.milestoneNotFound": {
+    "message": "Веха не найдена",
+    "description": "Toast, если веха из ссылки на сущность отсутствует в проекте."
+  },
+  "ref.versionNotFound": {
+    "message": "Версия не найдена",
+    "description": "Toast, если версия из ссылки на сущность отсутствует в проекте."
+  },
+  "toast.linkFailed": {
+    "message": "Не удалось открыть ссылку",
+    "description": "Ошибка открытия внешней ссылки из заметки."
+  }
+}

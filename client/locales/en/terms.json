@@ -1,0 +1,14 @@
+{
+  "project": {
+    "message": "Project"
+  },
+  "task": {
+    "message": "Task"
+  },
+  "note": {
+    "message": "Note"
+  },
+  "deadline": {
+    "message": "Deadline"
+  }
+}

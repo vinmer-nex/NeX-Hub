@@ -2,6 +2,7 @@ const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const db = require('../db');
+const backend = require('../lib/backend-i18n');
 
 // Git вызывается только из главного процесса, аргументы собираются здесь.
 // Из renderer приходят лишь id проекта, путь из status, имя ветки и текст коммита.
@@ -15,12 +16,43 @@ const MAX_DIFF_BYTES = 1024 * 1024;
 // Версия git не меняется за время жизни процесса — незачем запускать её на каждый статус.
 let cachedGitVersion = null;
 
+const GIT_STATE_CODES = {
+  no_folder: 'GIT_NO_FOLDER',
+  invalid_folder: 'GIT_INVALID_FOLDER',
+  git_missing: 'GIT_MISSING',
+  not_repo: 'GIT_NOT_REPO',
+  timeout: 'GIT_TIMEOUT',
+  error: 'GIT_READ_FAILED'
+};
+
 class GitStateError extends Error {
   constructor(state, message, extra) {
-    super(message);
+    const opts = Object.assign({}, extra || {});
+    const code = opts.code && backend.getErrorDefinition(opts.code) ? opts.code : (GIT_STATE_CODES[state] || 'GIT_READ_FAILED');
+    super(backend.translateError(code));
+    this.name = 'GitStateError';
     this.state = state;
-    Object.assign(this, extra || {});
+    this.code = code;
+    this.category = backend.getErrorDefinition(code).category;
+    this.status = 400;
+    this.params = {};
+    this.extra = { state: state };
+    if (opts.detail !== undefined && opts.detail !== null) this.detail = String(opts.detail);
   }
+}
+
+function toGitBackendError(err) {
+  if (err instanceof GitStateError) return err;
+  if (err && err.code === 'GIT_MISSING') {
+    return backend.backendError('GIT_MISSING', {}, { status: 400, extra: { state: 'error' } });
+  }
+  if (err && err.code === 'GIT_TIMEOUT') {
+    return backend.backendError('GIT_TIMEOUT', {}, { status: 400, detail: cleanGitMessage(err), extra: { state: 'error' } });
+  }
+  if (err && (err.code === 'GIT_FAILED' || err.stderr !== undefined)) {
+    return backend.backendError('GIT_FAILED', {}, { status: 400, detail: cleanGitMessage(err), extra: { state: 'error' } });
+  }
+  return backend.backendError('SERVER_ERROR', {}, { status: 500, detail: err && err.message ? err.message : '', extra: { state: 'error' } });
 }
 
 function gitBinary() {
@@ -29,7 +61,7 @@ function gitBinary() {
 
 function cleanGitMessage(err) {
   let text = String((err && (err.stderr || err.message)) || '').trim();
-  if (!text) text = 'Git завершился с ошибкой';
+  if (!text) text = backend.translateError('GIT_FAILED');
   if (text.length > 1600) text = text.slice(0, 1600) + '…';
   return text;
 }
@@ -94,10 +126,10 @@ async function folderExists(folder) {
 async function repoInfo(project) {
   const folder = project && project.folder_path ? path.resolve(project.folder_path) : '';
   if (!folder) {
-    throw new GitStateError('no_folder', 'Папка проекта не выбрана');
+    throw new GitStateError('no_folder');
   }
   if (!(await folderExists(folder))) {
-    throw new GitStateError('invalid_folder', 'Папка проекта не найдена');
+    throw new GitStateError('invalid_folder');
   }
 
   let rootOut;
@@ -105,20 +137,20 @@ async function repoInfo(project) {
     rootOut = await git(folder, ['rev-parse', '--show-toplevel']);
   } catch (err) {
     if (err.code === 'GIT_MISSING') {
-      throw new GitStateError('git_missing', 'Git не установлен или не найден в PATH');
+      throw new GitStateError('git_missing');
     }
     if (err.code === 'GIT_TIMEOUT') {
-      throw new GitStateError('error', 'Git не ответил вовремя');
+      throw new GitStateError('error', '', { code: 'GIT_TIMEOUT', detail: cleanGitMessage(err) });
     }
     if (/not a git repository/i.test(err.message)) {
-      throw new GitStateError('not_repo', 'В папке нет git-репозитория');
+      throw new GitStateError('not_repo');
     }
-    throw new GitStateError('error', err.message, { code: err.code });
+    throw new GitStateError('error', '', { code: 'GIT_READ_FAILED', detail: cleanGitMessage(err) });
   }
 
   const root = path.resolve(String(rootOut || '').trim());
   if (!root) {
-    throw new GitStateError('not_repo', 'В папке нет git-репозитория');
+    throw new GitStateError('not_repo');
   }
 
   const folderRel = toPosix(path.relative(root, folder));
@@ -523,10 +555,14 @@ async function collectStatus(project) {
 function stateResponse(err, project) {
   const payload = {
     state: (err && err.state) || 'error',
-    message: (err && err.message) || 'Не удалось прочитать репозиторий',
+    message: err instanceof GitStateError ? err.message : backend.translateError('GIT_READ_FAILED'),
+    code: err instanceof GitStateError ? err.code : 'GIT_READ_FAILED',
+    params: {},
     folderPath: project && project.folder_path ? project.folder_path : ''
   };
-  if (err && err.code) payload.code = err.code;
+  if (err && !(err instanceof GitStateError) && (err.stderr !== undefined || err.code)) {
+    payload.detail = cleanGitMessage(err);
+  }
   return payload;
 }
 
@@ -535,15 +571,13 @@ function action(handler) {
     let project = null;
     try {
       project = getProject(req);
-      if (!project) return res.status(404).json({ error: 'Проект не найден' });
+      if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
       const info = await repoInfo(project);
       await handler(req, res, project, info);
     } catch (err) {
-      console.error('git action error:', err && err.message);
-      const message = err instanceof GitStateError ? err.message : cleanGitMessage(err);
-      const payload = { error: message, code: (err && (err.code || err.state)) || '' };
-      if (err && err.state) payload.state = err.state;
-      res.status(err && err.status ? err.status : 400).json(payload);
+      if (!(err instanceof GitStateError)) console.error('git action error:', err && err.message);
+      const wrapped = toGitBackendError(err);
+      backend.sendCaughtError(res, wrapped, { log: false });
     }
   };
 }
@@ -552,7 +586,7 @@ async function getStatus(req, res) {
   let project = null;
   try {
     project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     const data = await collectStatus(project);
     res.json(data);
   } catch (err) {
@@ -640,7 +674,7 @@ async function readLog(root, limit, skip) {
 async function getLog(req, res) {
   try {
     const project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     const info = await repoInfo(project);
 
     const limit = Math.min(MAX_LOG_LIMIT, Math.max(1, parseInt(req.query.limit, 10) || DEFAULT_LOG_LIMIT));
@@ -675,27 +709,25 @@ async function getLog(req, res) {
     res.json({ state: 'ok', commits: data.commits.slice(0, limit), hasMore: data.hasMore, root: info.root });
   } catch (err) {
     if (!(err instanceof GitStateError)) console.error('git log error:', err && err.message);
-    res.status(err instanceof GitStateError ? 400 : 500).json({
-      error: err instanceof GitStateError ? err.message : cleanGitMessage(err),
-      state: (err && err.state) || 'error'
-    });
+    const wrapped = toGitBackendError(err);
+    res.status(backend.getStatusCode(wrapped)).json(Object.assign(backend.toErrorBody(wrapped), { state: (err && err.state) || 'error' }));
   }
 }
 
 async function getCommit(req, res) {
   try {
     const project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     const info = await repoInfo(project);
     const hash = String(req.params.hash || '').trim();
-    if (!/^[0-9a-f]{4,40}$/i.test(hash)) return res.status(400).json({ error: 'Некорректный хеш коммита' });
+    if (!/^[0-9a-f]{4,40}$/i.test(hash)) return backend.sendErrorCode(res, 'GIT_INVALID_HASH', {}, { field: 'hash' });
 
     const show = await git(info.root, [
       'show', '-s', '--no-color', '--date=iso-strict',
       '--format=%H%x1f%h%x1f%an%x1f%ae%x1f%ad%x1f%at%x1f%D%x1f%P%x1f%B',
       hash
     ]).catch(function() { return ''; });
-    if (!show) return res.status(404).json({ error: 'Коммит не найден' });
+    if (!show) return backend.sendErrorCode(res, 'GIT_COMMIT_NOT_FOUND');
 
     const parts = show.split('\x1f');
     const refsRaw = parts[6] || '';
@@ -765,23 +797,22 @@ async function getCommit(req, res) {
     });
   } catch (err) {
     if (!(err instanceof GitStateError)) console.error('git commit error:', err && err.message);
-    res.status(err instanceof GitStateError ? 400 : 500).json({
-      error: err instanceof GitStateError ? err.message : cleanGitMessage(err)
-    });
+    const wrapped = toGitBackendError(err);
+    backend.sendCaughtError(res, wrapped, { log: false });
   }
 }
 
 function makeSyntheticDiff(absPath, repoPath) {
   let stat;
-  try { stat = fs.statSync(absPath); } catch (e) { return { note: 'Файл не найден' }; }
-  if (!stat.isFile()) return { note: 'Это не файл' };
+  try { stat = fs.statSync(absPath); } catch (e) { return { note: backend.t('errors-git:note.file_not_found') }; }
+  if (!stat.isFile()) return { note: backend.t('errors-git:note.not_file') };
   if (stat.size > MAX_DIFF_BYTES) {
-    return { note: 'Файл слишком большой для просмотра diff (' + Math.round(stat.size / 1024) + ' КБ)' };
+    return { note: backend.t('errors-git:note.too_large', { sizeKb: Math.round(stat.size / 1024) }) };
   }
   let buffer;
-  try { buffer = fs.readFileSync(absPath); } catch (e) { return { note: 'Не удалось прочитать файл' }; }
+  try { buffer = fs.readFileSync(absPath); } catch (e) { return { note: backend.t('errors-git:note.unreadable') }; }
   if (buffer.indexOf(0) !== -1) {
-    return { binary: true, note: 'Бинарный файл — diff недоступен' };
+    return { binary: true, note: backend.t('errors-git:note.binary') };
   }
   let text = buffer.toString('utf8');
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -794,7 +825,7 @@ function makeSyntheticDiff(absPath, repoPath) {
     diff: '@@ -0,0 +1,' + lines.length + ' @@\n' + body,
     untracked: true,
     truncated: lines.length > limit,
-    note: lines.length > limit ? 'Показаны первые ' + limit + ' строк из ' + lines.length : '',
+    note: lines.length > limit ? backend.t('errors-git:note.truncated', { limit: limit, total: lines.length }) : '',
     path: repoPath
   };
 }
@@ -802,11 +833,11 @@ function makeSyntheticDiff(absPath, repoPath) {
 async function getDiff(req, res) {
   try {
     const project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
     const info = await repoInfo(project);
 
     const safePath = sanitizeRepoPath(req.query.path);
-    if (!safePath) return res.status(400).json({ error: 'Недопустимый путь' });
+    if (!safePath) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
     const staged = req.query.staged === '1' || req.query.staged === 'true';
 
     const args = ['diff', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U3'];
@@ -817,7 +848,7 @@ async function getDiff(req, res) {
     try {
       raw = await git(info.root, args);
     } catch (err) {
-      return res.status(400).json({ error: cleanGitMessage(err) });
+      return backend.sendErrorCode(res, 'GIT_FAILED', {}, { detail: cleanGitMessage(err) });
     }
 
     if (!raw.trim()) {
@@ -826,41 +857,40 @@ async function getDiff(req, res) {
         .catch(function() { return false; });
       if (untracked && !staged) {
         const abs = path.resolve(info.root, safePath);
-        if (!isInside(info.root, abs)) return res.status(400).json({ error: 'Недопустимый путь' });
+        if (!isInside(info.root, abs)) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
         return res.json(makeSyntheticDiff(abs, safePath));
       }
-      return res.json({ diff: '', note: staged ? 'Нет подготовленных изменений' : 'Нет изменений в рабочей папке' });
+      return res.json({ diff: '', note: staged ? backend.t('errors-git:note.no_staged_changes') : backend.t('errors-git:note.no_working_changes') });
     }
 
     if (/^Binary files /m.test(raw) || /^GIT binary patch$/m.test(raw)) {
-      return res.json({ binary: true, note: 'Бинарный файл — diff недоступен', path: safePath });
+      return res.json({ binary: true, note: backend.t('errors-git:note.binary'), path: safePath });
     }
 
     res.json({ diff: raw, path: safePath, staged: staged });
   } catch (err) {
     if (!(err instanceof GitStateError)) console.error('git diff error:', err && err.message);
-    res.status(err instanceof GitStateError ? 400 : 500).json({
-      error: err instanceof GitStateError ? err.message : cleanGitMessage(err)
-    });
+    const wrapped = toGitBackendError(err);
+    backend.sendCaughtError(res, wrapped, { log: false });
   }
 }
 
 const stageFile = action(async function(req, res, project, info) {
   const all = req.body && req.body.all === true;
   const paths = sanitizeRepoPaths(req.body ? (req.body.paths || req.body.path) : null);
-  if (!all && !paths.length) return res.status(400).json({ error: 'Не выбран файл' });
+  if (!all && !paths.length) return backend.sendErrorCode(res, 'GIT_FILE_NOT_SELECTED');
 
   const args = ['add', '-A', '--'];
   if (all) args.push('.');
   else args.push.apply(args, paths);
   await git(info.root, args);
-  res.json({ message: all ? 'Все изменения подготовлены' : 'Файл подготовлен' });
+  res.json({ message: backend.t(all ? 'events-git:action.stagedAll' : 'events-git:action.stagedFile') });
 });
 
 const unstageFile = action(async function(req, res, project, info) {
   const all = req.body && req.body.all === true;
   const paths = sanitizeRepoPaths(req.body ? (req.body.paths || req.body.path) : null);
-  if (!all && !paths.length) return res.status(400).json({ error: 'Не выбран файл' });
+  if (!all && !paths.length) return backend.sendErrorCode(res, 'GIT_FILE_NOT_SELECTED');
 
   try {
     if (all) {
@@ -876,7 +906,7 @@ const unstageFile = action(async function(req, res, project, info) {
       await git(info.root, ['rm', '--cached', '--ignore-unmatch', '-q', '--'].concat(paths));
     }
   }
-  res.json({ message: all ? 'Индекс очищен' : 'Файл снят с подготовки' });
+  res.json({ message: backend.t(all ? 'events-git:action.unstagedAll' : 'events-git:action.unstagedFile') });
 });
 
 // Отмена изменений в выбранных файлах: подготовленные возвращаются к HEAD,
@@ -884,7 +914,7 @@ const unstageFile = action(async function(req, res, project, info) {
 // за пределы репозитория.
 const discardChanges = action(async function(req, res, project, info) {
   const paths = sanitizeRepoPaths(req.body ? (req.body.paths || req.body.path) : null);
-  if (!paths.length) return res.status(400).json({ error: 'Не выбран файл' });
+  if (!paths.length) return backend.sendErrorCode(res, 'GIT_FILE_NOT_SELECTED');
 
   const hasCommits = await hasHead(info.root);
   // Windows ограничивает длину командной строки, поэтому большие наборы
@@ -929,41 +959,39 @@ const discardChanges = action(async function(req, res, project, info) {
     }
   }
 
-  res.json({ message: 'Изменения отменены' });
+  res.json({ message: backend.t('events-git:action.discarded') });
 });
 
 const commit = action(async function(req, res, project, info) {
   const message = String((req.body && req.body.message) || '').trim().slice(0, 5000);
-  if (!message) return res.status(400).json({ error: 'Введите сообщение коммита' });
+  if (!message) return backend.sendErrorCode(res, 'GIT_COMMIT_MESSAGE_REQUIRED', {}, { field: 'message' });
 
   try {
     await git(info.root, ['commit', '-m', message]);
   } catch (err) {
     const raw = String(err.stderr || err.message || '');
     if (/Author identity unknown|unable to auto-detect email/i.test(raw)) {
-      return res.status(400).json({
-        error: 'Git не знает автора коммита. Укажите user.name и user.email в настройках Git.'
-      });
+      return backend.sendErrorCode(res, 'GIT_AUTHOR_MISSING');
     }
     throw err;
   }
-  res.json({ message: 'Коммит создан' });
+  res.json({ message: backend.t('events-git:action.committed') });
 });
 
 const fetchRemote = action(async function(req, res, project, info) {
   const remotes = String(await git(info.root, ['remote'])).split('\n').filter(Boolean);
-  if (!remotes.length) return res.status(400).json({ error: 'Удалённый репозиторий не настроен' });
+  if (!remotes.length) return backend.sendErrorCode(res, 'GIT_REMOTE_NOT_CONFIGURED');
 
   await git(info.root, ['fetch', '--prune'], { timeout: NETWORK_TIMEOUT });
-  res.json({ message: 'Удалённые ветки обновлены' });
+  res.json({ message: backend.t('events-git:action.fetched') });
 });
 
 const pullRemote = action(async function(req, res, project, info) {
   const upstream = await currentUpstream(info.root);
-  if (!upstream) return res.status(400).json({ error: 'У ветки нет upstream. Сначала выполните push.' });
+  if (!upstream) return backend.sendErrorCode(res, 'GIT_NO_UPSTREAM');
 
   await git(info.root, ['pull', '--ff-only'], { timeout: NETWORK_TIMEOUT });
-  res.json({ message: 'Изменения получены' });
+  res.json({ message: backend.t('events-git:action.pulled') });
 });
 
 const pushRemote = action(async function(req, res, project, info) {
@@ -971,15 +999,40 @@ const pushRemote = action(async function(req, res, project, info) {
   let args = ['push'];
   if (!upstream) {
     const remotes = String(await git(info.root, ['remote'])).split('\n').filter(Boolean);
-    if (!remotes.length) return res.status(400).json({ error: 'Удалённый репозиторий не настроен' });
+    if (!remotes.length) return backend.sendErrorCode(res, 'GIT_REMOTE_NOT_CONFIGURED');
     const branch = String(await git(info.root, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim();
-    if (!branch) return res.status(400).json({ error: 'Нельзя отправить коммиты из detached HEAD' });
+    if (!branch) return backend.sendErrorCode(res, 'GIT_DETACHED_HEAD');
     const remoteName = remotes.indexOf('origin') !== -1 ? 'origin' : remotes[0];
     args = ['push', '-u', remoteName, branch];
   }
 
   await git(info.root, args, { timeout: NETWORK_TIMEOUT });
-  res.json({ message: 'Коммиты отправлены' });
+  res.json({ message: backend.t('events-git:action.pushed') });
+});
+
+// Отмена последнего коммита: изменения возвращаются в рабочую папку
+// (mixed reset), чтобы их можно было снова подготовить и закоммитить.
+const undoCommit = action(async function(req, res, project, info) {
+  const hash = String((req.body && req.body.hash) || '').trim();
+  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return backend.sendErrorCode(res, 'GIT_INVALID_HASH', {}, { field: 'hash' });
+  if (!(await hasHead(info.root))) return backend.sendErrorCode(res, 'GIT_NO_COMMITS');
+
+  const operation = await detectOperation(info.root);
+  if (operation) return backend.sendErrorCode(res, 'GIT_UNDO_IN_PROGRESS');
+
+  const head = String(await git(info.root, ['rev-parse', 'HEAD'])).trim().toLowerCase();
+  if (!head.startsWith(hash.toLowerCase())) return backend.sendErrorCode(res, 'GIT_UNDO_NOT_HEAD');
+
+  const parentsLine = String(await git(info.root, ['rev-list', '--parents', '-n', '1', 'HEAD'])).trim();
+  const parentCount = parentsLine.split(/\s+/).filter(Boolean).length - 1;
+  if (parentCount > 0) {
+    await git(info.root, ['reset', '--mixed', 'HEAD~1']);
+  } else {
+    // Первый коммит: удаляем ссылку и очищаем индекс, файлы остаются на диске.
+    await git(info.root, ['update-ref', '-d', 'HEAD']);
+    await git(info.root, ['read-tree', '--empty']);
+  }
+  res.json({ message: backend.t('events-git:action.commitUndone') });
 });
 
 // Отмена коммита создаёт новый обратный коммит и не переписывает историю.
@@ -987,11 +1040,11 @@ const pushRemote = action(async function(req, res, project, info) {
 // прервать через существующие действия вкладки Git.
 const revertCommit = action(async function(req, res, project, info) {
   const hash = String((req.body && req.body.hash) || '').trim();
-  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return res.status(400).json({ error: 'Некорректный хеш коммита' });
-  if (!(await hasHead(info.root))) return res.status(400).json({ error: 'В репозитории ещё нет коммитов' });
+  if (!/^[0-9a-f]{4,40}$/i.test(hash)) return backend.sendErrorCode(res, 'GIT_INVALID_HASH', {}, { field: 'hash' });
+  if (!(await hasHead(info.root))) return backend.sendErrorCode(res, 'GIT_NO_COMMITS');
 
   await git(info.root, ['revert', '--no-edit', hash]);
-  res.json({ message: 'Коммит отменён' });
+  res.json({ message: backend.t('events-git:action.reverted') });
 });
 
 async function currentUpstream(root) {
@@ -1016,10 +1069,10 @@ async function validateBranchName(root, name) {
 
 const switchBranch = action(async function(req, res, project, info) {
   const branch = await validateBranchName(info.root, req.body && req.body.branch);
-  if (!branch) return res.status(400).json({ error: 'Некорректное имя ветки' });
+  if (!branch) return backend.sendErrorCode(res, 'GIT_INVALID_BRANCH', {}, { field: 'branch' });
 
   const current = String(await git(info.root, ['symbolic-ref', '--short', '-q', 'HEAD'])).trim();
-  if (current === branch) return res.json({ message: 'Ветка уже активна', branch: branch });
+  if (current === branch) return res.json({ message: backend.t('events-git:action.branchAlreadyActive'), branch: branch });
 
   const dirty = String(await git(info.root, ['status', '--porcelain'])).trim() !== '';
   const useStash = !!(req.body && req.body.stash) && dirty;
@@ -1030,7 +1083,7 @@ const switchBranch = action(async function(req, res, project, info) {
       await git(info.root, ['stash', 'push', '-u', '-m', 'NeX Hub: auto-stash before switching to ' + branch]);
       stashed = true;
     } catch (err) {
-      return res.status(400).json({ error: 'Не удалось спрятать изменения: ' + cleanGitMessage(err) });
+      return backend.sendErrorCode(res, 'GIT_STASH_FAILED', {}, { detail: cleanGitMessage(err) });
     }
   }
 
@@ -1048,7 +1101,7 @@ const switchBranch = action(async function(req, res, project, info) {
     if (stashed) {
       try { await git(info.root, ['stash', 'pop']); } catch (e) { /* остаётся в stash */ }
     }
-    return res.status(400).json({ error: cleanGitMessage(err) });
+    return backend.sendErrorCode(res, 'GIT_FAILED', {}, { detail: cleanGitMessage(err) });
   }
 
   if (stashed) {
@@ -1056,21 +1109,21 @@ const switchBranch = action(async function(req, res, project, info) {
       await git(info.root, ['stash', 'pop']);
     } catch (err) {
       return res.json({
-        message: 'Ветка ' + branch + ' активна, но изменения остались в stash',
+        message: backend.t('events-git:action.branchSwitchedStash', { branch: branch }),
         branch: branch,
         warn: true,
         stashConflict: true
       });
     }
-    return res.json({ message: 'Переключено на ' + branch + ' · изменения возвращены', branch: branch });
+    return res.json({ message: backend.t('events-git:action.branchSwitchedStashRestored', { branch: branch }), branch: branch });
   }
 
-  res.json({ message: 'Переключено на ' + branch, branch: branch });
+  res.json({ message: backend.t('events-git:action.branchSwitched', { branch: branch }), branch: branch });
 });
 
 const createBranch = action(async function(req, res, project, info) {
   const branch = await validateBranchName(info.root, req.body && req.body.branch);
-  if (!branch) return res.status(400).json({ error: 'Некорректное имя ветки' });
+  if (!branch) return backend.sendErrorCode(res, 'GIT_INVALID_BRANCH', {}, { field: 'branch' });
 
   try {
     await git(info.root, ['switch', '-c', branch]);
@@ -1081,7 +1134,7 @@ const createBranch = action(async function(req, res, project, info) {
       throw err;
     }
   }
-  res.json({ message: 'Ветка ' + branch + ' создана и активна', branch: branch });
+  res.json({ message: backend.t('events-git:action.branchCreated', { branch: branch }), branch: branch });
 });
 
 const remoteBranches = action(async function(req, res, project, info) {
@@ -1118,49 +1171,49 @@ const listTags = action(async function(req, res, project, info) {
 const abortOperation = action(async function(req, res, project, info) {
   const op = String((req.body && req.body.operation) || '').trim();
   if (['merge', 'rebase', 'cherry-pick', 'revert'].indexOf(op) === -1) {
-    return res.status(400).json({ error: 'Неизвестная операция' });
+    return backend.sendErrorCode(res, 'GIT_UNKNOWN_OPERATION', {}, { field: 'operation' });
   }
   await git(info.root, [op, '--abort']);
-  res.json({ message: 'Операция прервана' });
+  res.json({ message: backend.t('events-git:action.operationAborted') });
 });
 
 const continueOperation = action(async function(req, res, project, info) {
   const op = String((req.body && req.body.operation) || '').trim();
   if (['merge', 'rebase', 'cherry-pick', 'revert'].indexOf(op) === -1) {
-    return res.status(400).json({ error: 'Неизвестная операция' });
+    return backend.sendErrorCode(res, 'GIT_UNKNOWN_OPERATION', {}, { field: 'operation' });
   }
 
   const conflicts = await git(info.root, ['diff', '--name-only', '--diff-filter=U']).catch(function() { return ''; });
   if (String(conflicts || '').trim()) {
-    return res.status(400).json({ error: 'Сначала разрешите конфликты и подготовьте файлы' });
+    return backend.sendErrorCode(res, 'GIT_CONFLICTS_UNRESOLVED');
   }
 
   await git(info.root, ['-c', 'core.editor=true', op, '--continue'], { timeout: NETWORK_TIMEOUT });
-  res.json({ message: 'Операция завершена' });
+  res.json({ message: backend.t('events-git:action.operationCompleted') });
 });
 
 async function initializeRepository(req, res) {
   try {
     const project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
-    if (!project.folder_path) return res.status(400).json({ error: 'Папка проекта не выбрана' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    if (!project.folder_path) return backend.sendErrorCode(res, 'GIT_NO_FOLDER');
     const folder = path.resolve(project.folder_path);
-    if (!(await folderExists(folder))) return res.status(400).json({ error: 'Папка проекта не найдена' });
+    if (!(await folderExists(folder))) return backend.sendErrorCode(res, 'GIT_INVALID_FOLDER');
 
     let output = '';
     try {
       output = String(await git(folder, ['rev-parse', '--show-toplevel'])).trim();
     } catch (err) {
-      if (err.code === 'GIT_MISSING') return res.status(400).json({ error: 'Git не установлен или не найден в PATH' });
+      if (err.code === 'GIT_MISSING') return backend.sendErrorCode(res, 'GIT_MISSING');
       if (!/not a git repository/i.test(err.message)) throw err;
     }
-    if (output) return res.json({ message: 'Репозиторий уже существует', root: output });
+    if (output) return res.json({ message: backend.t('events-git:action.repoExists'), root: output });
 
     await git(folder, ['init']);
-    res.json({ message: 'Репозиторий инициализирован' });
+    res.json({ message: backend.t('events-git:action.repoInitialized') });
   } catch (err) {
     console.error('git init error:', err && err.message);
-    res.status(400).json({ error: cleanGitMessage(err) });
+    backend.sendErrorCode(res, 'GIT_FAILED', {}, { detail: cleanGitMessage(err) });
   }
 }
 
@@ -1182,8 +1235,8 @@ function findRepoRoot(folder) {
 async function trustDirectory(req, res) {
   try {
     const project = getProject(req);
-    if (!project) return res.status(404).json({ error: 'Проект не найден' });
-    if (!project.folder_path) return res.status(400).json({ error: 'Папка проекта не выбрана' });
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    if (!project.folder_path) return backend.sendErrorCode(res, 'GIT_NO_FOLDER');
     const folder = path.resolve(project.folder_path);
 
     const targets = [folder];
@@ -1194,13 +1247,13 @@ async function trustDirectory(req, res) {
       await git(folder, ['config', '--global', '--add', 'safe.directory', target.replace(/\\/g, '/')]);
     }
     res.json({
-      message: targets.length > 1
-        ? 'Папка и корень репозитория добавлены в safe.directory'
-        : 'Папка добавлена в safe.directory'
+      message: backend.t(targets.length > 1
+        ? 'events-git:action.trustedWithRoot'
+        : 'events-git:action.trusted')
     });
   } catch (err) {
     console.error('git trust error:', err && err.message);
-    res.status(400).json({ error: cleanGitMessage(err) });
+    backend.sendErrorCode(res, 'GIT_FAILED', {}, { detail: cleanGitMessage(err) });
   }
 }
 
@@ -1213,6 +1266,7 @@ module.exports = {
   unstageFile,
   discardChanges,
   commit,
+  undoCommit,
   fetchRemote,
   pullRemote,
   pushRemote,

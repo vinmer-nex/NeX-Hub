@@ -1,4 +1,6 @@
 const db = require('../db');
+const backend = require('../lib/backend-i18n');
+const { sendErrorCode } = backend;
 
 function newFolderId() {
   return 'fold_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
@@ -73,7 +75,7 @@ function list(req, res) {
     res.json({ folders: folders.map(folder => folderPayload(folder, userId)) });
   } catch (err) {
     console.error('folders.list error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -81,8 +83,8 @@ function create(req, res) {
   try {
     const userId = req.user.id;
     const name = String((req.body && req.body.name) || '').trim();
-    if (!name) return res.status(400).json({ error: 'Введите название папки' });
-    if (name.length > 80) return res.status(400).json({ error: 'Название слишком длинное' });
+    if (!name) return sendErrorCode(res, 'FOLDER_NAME_REQUIRED', {}, { field: 'name' });
+    if (name.length > 80) return sendErrorCode(res, 'FOLDER_NAME_TOO_LONG', {}, { field: 'name' });
 
     const color = normalizeColor(req.body && req.body.color, '#0071e3');
     const posRow = db.prepare(
@@ -98,7 +100,7 @@ function create(req, res) {
     res.status(201).json({ folder: folderPayload(folder, userId) });
   } catch (err) {
     console.error('folders.create error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -106,12 +108,12 @@ function update(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     const body = req.body || {};
     const name = body.name !== undefined ? String(body.name).trim() : folder.name;
-    if (!name) return res.status(400).json({ error: 'Введите название папки' });
-    if (name.length > 80) return res.status(400).json({ error: 'Название слишком длинное' });
+    if (!name) return sendErrorCode(res, 'FOLDER_NAME_REQUIRED', {}, { field: 'name' });
+    if (name.length > 80) return sendErrorCode(res, 'FOLDER_NAME_TOO_LONG', {}, { field: 'name' });
     const color = body.color !== undefined ? normalizeColor(body.color, folder.color) : folder.color;
 
     db.prepare('UPDATE folders SET name = ?, color = ? WHERE id = ?').run(name, color, folder.id);
@@ -120,7 +122,7 @@ function update(req, res) {
     res.json({ folder: folderPayload(updated, userId) });
   } catch (err) {
     console.error('folders.update error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -128,13 +130,13 @@ function remove(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     db.prepare('DELETE FROM folders WHERE id = ? AND user_id = ?').run(folder.id, userId);
-    res.json({ message: 'Папка удалена' });
+    res.json({ message: backend.t('errors-projects:folder.deleted'), code: 'FOLDER_DELETED' });
   } catch (err) {
     console.error('folders.remove error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -142,7 +144,7 @@ function addProjects(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     const ids = getValidProjectIds(req.body && req.body.projectIds, userId);
     if (!ids.length) return res.json({ folder: folderPayload(folder, userId) });
@@ -167,7 +169,7 @@ function addProjects(req, res) {
     res.json({ folder: folderPayload(folder, userId) });
   } catch (err) {
     console.error('folders.addProjects error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -175,7 +177,7 @@ function setProjects(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     const ids = getValidProjectIds(req.body && req.body.projectIds, userId);
     const previous = db.prepare(
@@ -198,7 +200,7 @@ function setProjects(req, res) {
     res.json({ folder: folderPayload(folder, userId) });
   } catch (err) {
     console.error('folders.setProjects error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -206,7 +208,7 @@ function removeProject(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     db.prepare(
       'DELETE FROM folder_projects WHERE folder_id = ? AND project_id = ?'
@@ -215,7 +217,7 @@ function removeProject(req, res) {
     res.json({ folder: folderPayload(folder, userId) });
   } catch (err) {
     console.error('folders.removeProject error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 
@@ -223,13 +225,13 @@ function updateProjectFlags(req, res) {
   try {
     const userId = req.user.id;
     const folder = getOwnedFolder(req.params.id, userId);
-    if (!folder) return res.status(404).json({ error: 'Папка не найдена' });
+    if (!folder) return sendErrorCode(res, 'FOLDER_ENTITY_NOT_FOUND');
 
     const projectId = String(req.params.projectId || '');
     const exists = db.prepare(
       'SELECT 1 FROM folder_projects WHERE folder_id = ? AND project_id = ?'
     ).get(folder.id, projectId);
-    if (!exists) return res.status(404).json({ error: 'Проект не найден в папке' });
+    if (!exists) return sendErrorCode(res, 'FOLDER_PROJECT_NOT_FOUND');
 
     const body = req.body || {};
     const fields = [];
@@ -254,7 +256,7 @@ function updateProjectFlags(req, res) {
     res.json({ folder: folderPayload(folder, userId) });
   } catch (err) {
     console.error('folders.updateProjectFlags error:', err);
-    res.status(500).json({ error: 'Ошибка сервера' });
+    sendErrorCode(res, 'SERVER_ERROR');
   }
 }
 

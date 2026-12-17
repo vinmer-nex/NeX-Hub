@@ -2,6 +2,9 @@
 
 import store from './store.js';
 import { applyAppearance } from './appearance.js';
+import { initI18n, t, onLanguageChanged } from './i18n/runtime.mjs';
+
+await initI18n();
 
 (function() {
   function syncAppearance() {
@@ -58,12 +61,15 @@ import { applyAppearance } from './appearance.js';
     faviconEmpty.hidden = false;
   });
 
+  let lastData = null;
+
   function render(data) {
     if (!data) return;
+    lastData = data;
 
     const title = String(data.title || '');
-    titleEl.textContent = title || 'Новая вкладка';
-    urlEl.textContent = prettyUrl(data.url) || 'Стартовая страница';
+    titleEl.textContent = title || t('browser:preview.newTab');
+    urlEl.textContent = prettyUrl(data.url) || t('browser:preview.startPage');
 
     if (data.thumb) {
       image.hidden = false;
@@ -85,6 +91,13 @@ import { applyAppearance } from './appearance.js';
       favicon.removeAttribute('src');
     }
   }
+
+  titleEl.textContent = t('browser:preview.newTab');
+
+  onLanguageChanged(function() {
+    if (lastData) render(lastData);
+    else titleEl.textContent = t('browser:preview.newTab');
+  });
 
   if (api && typeof api.onData === 'function') api.onData(render);
 })();

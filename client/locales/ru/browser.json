@@ -1,0 +1,362 @@
+{
+  "tabs.label": {
+    "message": "Вкладки",
+    "description": "aria-label ленты вкладок в верхней панели NeX Browser."
+  },
+  "tabs.new": {
+    "message": "Новая вкладка",
+    "description": "Подпись вкладки и aria-label кнопки создания новой вкладки, если у вкладки ещё нет заголовка."
+  },
+  "tabs.newTitle": {
+    "message": "Новая вкладка (Ctrl+T)",
+    "description": "Подсказка кнопки создания новой вкладки."
+  },
+  "tabs.close": {
+    "message": "Закрыть вкладку",
+    "description": "aria-label кнопки закрытия вкладки."
+  },
+  "tabs.closeTitle": {
+    "message": "Закрыть вкладку (Ctrl+W)",
+    "description": "Подсказка кнопки закрытия вкладки."
+  },
+  "window.tabTitle": {
+    "message": "{title} — NeX Browser",
+    "description": "Заголовок окна браузера с заголовком активной страницы; {title} — пользовательский заголовок страницы или вкладки."
+  },
+  "toolbar.back": {
+    "message": "Назад",
+    "description": "aria-label кнопки перехода назад в браузере."
+  },
+  "toolbar.backTitle": {
+    "message": "Назад (Alt+←)",
+    "description": "Подсказка кнопки перехода назад в браузере."
+  },
+  "toolbar.forward": {
+    "message": "Вперёд",
+    "description": "aria-label кнопки перехода вперёд в браузере."
+  },
+  "toolbar.forwardTitle": {
+    "message": "Вперёд (Alt+→)",
+    "description": "Подсказка кнопки перехода вперёд в браузере."
+  },
+  "toolbar.reload": {
+    "message": "Перезагрузить",
+    "description": "aria-label кнопки перезагрузки страницы в браузере."
+  },
+  "toolbar.reloadTitle": {
+    "message": "Перезагрузить (Ctrl+R)",
+    "description": "Подсказка кнопки перезагрузки страницы в браузере."
+  },
+  "toolbar.stop": {
+    "message": "Остановить загрузку",
+    "description": "Подсказка и aria-label кнопки остановки загрузки страницы."
+  },
+  "address.placeholder": {
+    "message": "Введите адрес или поисковый запрос",
+    "description": "Подсказка в адресной строке браузера."
+  },
+  "address.label": {
+    "message": "Адресная строка",
+    "description": "aria-label поля адресной строки браузера."
+  },
+  "toolbar.bookmarkAdd": {
+    "message": "Добавить в закладки",
+    "description": "aria-label кнопки добавления текущей страницы в закладки."
+  },
+  "toolbar.bookmarkAddTitle": {
+    "message": "Добавить в закладки (Ctrl+D)",
+    "description": "Подсказка кнопки добавления текущей страницы в закладки."
+  },
+  "toolbar.bookmarkRemove": {
+    "message": "Убрать из закладок",
+    "description": "aria-label кнопки удаления текущей страницы из закладок."
+  },
+  "toolbar.bookmarkRemoveTitle": {
+    "message": "Убрать из закладок (Ctrl+D)",
+    "description": "Подсказка кнопки удаления текущей страницы из закладок."
+  },
+  "toolbar.downloads": {
+    "message": "Загрузки",
+    "description": "Подпись и подсказка кнопки загрузок в панели браузера."
+  },
+  "toolbar.downloadsActive": {
+    "message": "Загрузки: {count, plural, one {# активная} few {# активных} many {# активных} other {# активных}}",
+    "description": "Подсказка кнопки загрузок, когда есть активные загрузки; {count} — количество активных загрузок."
+  },
+  "toolbar.menu": {
+    "message": "Меню",
+    "description": "Подпись и подсказка кнопки меню браузера."
+  },
+  "toolbar.devTools": {
+    "message": "Инструменты разработчика",
+    "description": "aria-label кнопки инструментов разработчика в браузере."
+  },
+  "toolbar.devToolsTitle": {
+    "message": "Инструменты разработчика (F12)",
+    "description": "Подсказка кнопки инструментов разработчика в браузере."
+  },
+  "actions.openInTarget": {
+    "message": "Открыть в {target}",
+    "description": "Действие открытия текущей страницы во внешнем браузере; {target} — предложная подпись цели из main-процесса, например «системном браузере»."
+  },
+  "actions.openInSystemBrowser": {
+    "message": "Открыть в системном браузере",
+    "description": "Запасной текст действия открытия страницы в системном браузере, когда цель не задана."
+  },
+  "actions.openInBrowser": {
+    "message": "Открыть в браузере",
+    "description": "Запасной текст действия открытия страницы в браузере, когда подпись цели не задана."
+  },
+  "newtab.placeholder": {
+    "message": "Поиск в интернете или адрес сайта",
+    "description": "Подсказка в поле поиска на стартовой странице новой вкладки."
+  },
+  "newtab.label": {
+    "message": "Поиск в интернете",
+    "description": "aria-label поля поиска на стартовой странице новой вкладки."
+  },
+  "newtab.hint": {
+    "message": "Поисковый запрос, адрес сайта или путь к файлу",
+    "description": "Подсказка под полем поиска на стартовой странице новой вкладки."
+  },
+  "security.searchOrAddress": {
+    "message": "Поиск в интернете или адрес сайта",
+    "description": "Подсказка индикатора безопасности на пустой вкладке."
+  },
+  "security.certInvalid": {
+    "message": "Сертификат сайта недействителен",
+    "description": "Подсказка индикатора безопасности и заголовок ошибки недействительного сертификата."
+  },
+  "security.secure": {
+    "message": "Защищённое соединение (HTTPS)",
+    "description": "Подсказка индикатора защищённого соединения в адресной строке."
+  },
+  "security.insecure": {
+    "message": "Соединение не защищено (HTTP)",
+    "description": "Подсказка индикатора незащищённого соединения в адресной строке."
+  },
+  "security.local": {
+    "message": "Локальный файл",
+    "description": "Подсказка индикатора локального файла в адресной строке."
+  },
+  "error.certMessage": {
+    "message": "Соединение с {host} не защищено. Сайт может выдавать себя за другой. Не вводите здесь пароли и данные карт.",
+    "description": "Пояснение ошибки недействительного сертификата; {host} — домен сайта."
+  },
+  "error.proceedAnyway": {
+    "message": "Перейти всё равно",
+    "description": "Кнопка перехода на сайт с недействительным сертификатом."
+  },
+  "error.copyUrl": {
+    "message": "Скопировать адрес",
+    "description": "Кнопка копирования адреса страницы из экрана ошибки браузера."
+  },
+  "error.crashedTitle": {
+    "message": "Страница перестала отвечать",
+    "description": "Заголовок экрана ошибки, когда процесс страницы завершился аварийно."
+  },
+  "error.crashedMessage": {
+    "message": "Процесс страницы завершился. Можно перезагрузить вкладку — остальные вкладки не затронуты.",
+    "description": "Пояснение экрана ошибки, когда процесс страницы завершился аварийно."
+  },
+  "error.reload": {
+    "message": "Перезагрузить",
+    "description": "Кнопка перезагрузки вкладки на экране аварийного завершения страницы."
+  },
+  "error.loadFailed": {
+    "message": "Не удалось загрузить страницу",
+    "description": "Запасной заголовок ошибки навигации, если main-процесс не передал свой заголовок."
+  },
+  "error.checkNetwork": {
+    "message": "Проверьте адрес и подключение к сети.",
+    "description": "Запасное пояснение ошибки навигации, если main-процесс не передал своё сообщение."
+  },
+  "error.retry": {
+    "message": "Повторить",
+    "description": "Кнопка повторной попытки загрузки страницы на экране ошибки."
+  },
+  "error.back": {
+    "message": "Назад",
+    "description": "Кнопка возврата на предыдущую страницу на экране ошибки браузера."
+  },
+  "error.technicalDetails": {
+    "message": "Технические подробности",
+    "description": "Заголовок раскрывающегося блока с техническими деталями ошибки загрузки."
+  },
+  "toast.bookmarkAdded": {
+    "message": "Добавлено в закладки",
+    "description": "Всплывающее уведомление после добавления страницы в закладки."
+  },
+  "toast.bookmarkRemoved": {
+    "message": "Удалено из закладок",
+    "description": "Всплывающее уведомление после удаления страницы из закладок."
+  },
+  "panel.back": {
+    "message": "Назад",
+    "description": "Подсказка и aria-label кнопки возврата к меню браузера в выпадающей панели."
+  },
+  "panel.close": {
+    "message": "Закрыть",
+    "description": "Подсказка и aria-label кнопки закрытия выпадающей панели браузера."
+  },
+  "panel.history": {
+    "message": "История",
+    "description": "Название раздела и заголовок списка истории браузера."
+  },
+  "panel.bookmarks": {
+    "message": "Закладки",
+    "description": "Название раздела и заголовок списка закладок браузера."
+  },
+  "panel.downloads": {
+    "message": "Загрузки",
+    "description": "Название раздела и заголовок списка загрузок браузера."
+  },
+  "panel.searchEngine": {
+    "message": "Поиск в адресной строке",
+    "description": "Подпись выбора поисковой системы в меню браузера."
+  },
+  "panel.copyPageUrl": {
+    "message": "Скопировать адрес страницы",
+    "description": "Пункт меню браузера для копирования URL текущей страницы."
+  },
+  "panel.clearHistory": {
+    "message": "Очистить историю",
+    "description": "Пункт меню браузера для очистки истории посещений."
+  },
+  "panel.confirmClearHistory": {
+    "message": "Точно очистить историю?",
+    "description": "Текст пункта меню после первого нажатия на «Очистить историю» для подтверждения действия."
+  },
+  "panel.kind.tab": {
+    "message": "Вкладка",
+    "description": "Метка типа подсказки адресной строки: открытая вкладка."
+  },
+  "panel.kind.bookmark": {
+    "message": "Закладка",
+    "description": "Метка типа подсказки адресной строки: закладка."
+  },
+  "panel.kind.search": {
+    "message": "Поиск",
+    "description": "Метка типа подсказки адресной строки: поисковый запрос."
+  },
+  "panel.kind.url": {
+    "message": "Адрес",
+    "description": "Метка типа подсказки адресной строки: URL."
+  },
+  "panel.kind.history": {
+    "message": "История",
+    "description": "Метка типа подсказки адресной строки: запись истории."
+  },
+  "panel.historyEmpty": {
+    "message": "История пуста",
+    "description": "Пустое состояние списка истории браузера."
+  },
+  "panel.bookmarksEmpty": {
+    "message": "Закладок пока нет",
+    "description": "Пустое состояние списка закладок браузера."
+  },
+  "panel.downloadsEmpty": {
+    "message": "Пока нет загрузок",
+    "description": "Пустое состояние списка загрузок браузера."
+  },
+  "panel.searchHistory": {
+    "message": "Поиск по истории",
+    "description": "Подсказка поля фильтра в списке истории."
+  },
+  "panel.searchBookmarks": {
+    "message": "Поиск по закладкам",
+    "description": "Подсказка поля фильтра в списке закладок."
+  },
+  "panel.search": {
+    "message": "Поиск",
+    "description": "Запасная подсказка поля фильтра в списках панели браузера."
+  },
+  "panel.removeHistory": {
+    "message": "Удалить из истории",
+    "description": "Подсказка и aria-label кнопки удаления записи из истории."
+  },
+  "panel.removeBookmark": {
+    "message": "Удалить закладку",
+    "description": "Подсказка и aria-label кнопки удаления закладки."
+  },
+  "panel.today": {
+    "message": "Сегодня, {time}",
+    "description": "Время посещения в истории за сегодня; {time} — отформатированное время."
+  },
+  "panel.yesterday": {
+    "message": "Вчера, {time}",
+    "description": "Время посещения в истории за вчера; {time} — отформатированное время."
+  },
+  "downloads.sizeBytes": {
+    "message": "{value} Б",
+    "description": "Размер файла в байтах; {value} — отформатированное число."
+  },
+  "downloads.sizeKb": {
+    "message": "{value} КБ",
+    "description": "Размер файла в килобайтах; {value} — отформатированное число."
+  },
+  "downloads.sizeMb": {
+    "message": "{value} МБ",
+    "description": "Размер файла в мегабайтах; {value} — отформатированное число."
+  },
+  "downloads.sizeGb": {
+    "message": "{value} ГБ",
+    "description": "Размер файла в гигабайтах; {value} — отформатированное число."
+  },
+  "downloads.paused": {
+    "message": "Приостановлено",
+    "description": "Статус активной загрузки, поставленной на паузу."
+  },
+  "downloads.progress": {
+    "message": "{received} из {total}",
+    "description": "Прогресс загрузки; {received} и {total} — уже отформатированные размеры с единицами."
+  },
+  "downloads.progressSpeed": {
+    "message": "{received} из {total} · {speed}/с",
+    "description": "Прогресс загрузки со скоростью; {received}, {total} и {speed} — уже отформатированные размеры с единицами."
+  },
+  "downloads.receivedSpeed": {
+    "message": "{received} · {speed}/с",
+    "description": "Скачанный объём и скорость загрузки без известного общего размера; {received} и {speed} — отформатированные размеры."
+  },
+  "downloads.completed": {
+    "message": "Готово · {size}",
+    "description": "Статус завершённой загрузки; {size} — отформатированный размер файла."
+  },
+  "downloads.cancelled": {
+    "message": "Отменено",
+    "description": "Статус отменённой загрузки."
+  },
+  "downloads.interrupted": {
+    "message": "Прервано",
+    "description": "Статус загрузки, прерванной ошибкой."
+  },
+  "downloads.resume": {
+    "message": "Продолжить",
+    "description": "Кнопка возобновления загрузки, стоящей на паузе."
+  },
+  "downloads.pause": {
+    "message": "Пауза",
+    "description": "Кнопка приостановки активной загрузки."
+  },
+  "downloads.cancel": {
+    "message": "Отменить",
+    "description": "Кнопка отмены активной загрузки."
+  },
+  "downloads.open": {
+    "message": "Открыть",
+    "description": "Кнопка открытия завершённой загрузки."
+  },
+  "downloads.showInFolder": {
+    "message": "В папке",
+    "description": "Кнопка показа завершённой загрузки в папке."
+  },
+  "preview.newTab": {
+    "message": "Новая вкладка",
+    "description": "Заголовок в мини-превью вкладки, если у страницы ещё нет заголовка."
+  },
+  "preview.startPage": {
+    "message": "Стартовая страница",
+    "description": "Подпись адреса в мини-превью вкладки, если у страницы ещё нет URL."
+  }
+}

@@ -1,0 +1,12 @@
+[
+  {
+    "file": "tests/i18n/fixtures/scan/sample.js",
+    "text": "Привет",
+    "reason": "Фикстура для проверки allowlist"
+  },
+  {
+    "file": "tests/i18n/fixtures/scan/sample.html",
+    "text": "Скрипт",
+    "reason": "Фикстура: inline script exception"
+  }
+]

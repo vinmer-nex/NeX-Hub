@@ -12,7 +12,11 @@
     "dist": "electron-builder",
     "prerelease": "node scripts/prepare-dist.js",
     "release": "electron-builder --publish always",
-    "postinstall": "node scripts/fetch-native.js"
+    "postinstall": "node scripts/fetch-native.js",
+    "test": "node --test \"tests/i18n/*.test.mjs\"",
+    "i18n:check": "node scripts/i18n-check.js",
+    "i18n:scan": "node scripts/i18n-scan.js",
+    "i18n:build-vendor": "node scripts/build-i18n-vendor.js"
   },
   "keywords": [],
   "author": "",
@@ -30,11 +34,14 @@
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.11.1",
     "electron-updater": "^6.8.11",
+    "intl-messageformat": "12.2.1",
     "uuid": "^14.0.1"
   },
   "devDependencies": {
+    "@formatjs/icu-messageformat-parser": "3.5.23",
     "electron": "^42.11.15",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.15.3",
+    "esbuild": "0.28.2"
   },
   "build": {
     "appId": "com.nexhub.app",

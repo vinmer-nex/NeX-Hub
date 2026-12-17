@@ -1,0 +1,167 @@
+{
+  "capture.taskTitle": {
+    "message": "Task added"
+  },
+  "capture.noteTitle": {
+    "message": "Note added"
+  },
+  "capture.bodyBoth": {
+    "message": "{title} · {projectName}"
+  },
+  "capture.bodyTitle": {
+    "message": "{title}"
+  },
+  "capture.bodyProject": {
+    "message": "{projectName}"
+  },
+  "deadline.overdue": {
+    "message": "Deadline overdue"
+  },
+  "deadline.today": {
+    "message": "Deadline today"
+  },
+  "deadline.tomorrow": {
+    "message": "Deadline tomorrow"
+  },
+  "deadline.soon": {
+    "message": "Deadline soon"
+  },
+  "deadline.body": {
+    "message": "{projectName} · {dueDate}"
+  },
+  "deadline.bodyDate": {
+    "message": "{dueDate}"
+  },
+  "activity.folderSet": {
+    "message": "Folder selected: {path}"
+  },
+  "activity.created": {
+    "message": "Project created"
+  },
+  "activity.archived": {
+    "message": "Project archived"
+  },
+  "activity.unarchived": {
+    "message": "Project restored from archive"
+  },
+  "activity.edited": {
+    "message": "Project edited"
+  },
+  "activity.deletedPermanent": {
+    "message": "Project deleted forever"
+  },
+  "activity.restored": {
+    "message": "Restored from Trash"
+  },
+  "activity.trashed": {
+    "message": "Project in Trash"
+  },
+  "activity.noteAdd": {
+    "message": "Note: {title}"
+  },
+  "activity.noteEditTitle": {
+    "message": "Note: {title}"
+  },
+  "activity.noteEdit": {
+    "message": "Note edited"
+  },
+  "activity.noteDelete": {
+    "message": "Note deleted"
+  },
+  "activity.noteUntitled": {
+    "message": "Untitled"
+  },
+  "activity.versionAdd": {
+    "message": "Version {number}"
+  },
+  "activity.checklistAdd": {
+    "message": "Task: {text}"
+  },
+  "activity.checklistToggle": {
+    "message": "Task: {text}"
+  },
+  "activity.checklistDelete": {
+    "message": "Task: {text}"
+  },
+  "activity.taskPrefix": {
+    "message": "Task"
+  },
+  "activity.categoryAdd": {
+    "message": "Folder: {name}"
+  },
+  "activity.categoryEdit": {
+    "message": "Folder: {name}"
+  },
+  "activity.categoryDelete": {
+    "message": "Folder: {name}"
+  },
+  "activity.milestoneAdd": {
+    "message": "Milestone: {title}"
+  },
+  "activity.commentAdd": {
+    "message": "Comment: {text}"
+  },
+  "activity.commentEdit": {
+    "message": "Comment edited"
+  },
+  "activity.commentDelete": {
+    "message": "Comment deleted"
+  },
+  "activity.photosAdd": {
+    "message": "Added {count, plural, one {# photo} other {# photos}}"
+  },
+  "activity.photoDelete": {
+    "message": "Photo deleted"
+  },
+  "activity.filesAdd": {
+    "message": "Added {count, plural, one {# file} other {# files}}"
+  },
+  "activity.fileDelete": {
+    "message": "File deleted"
+  },
+  "activity.import": {
+    "message": "Imported {count, plural, one {# project} other {# projects}}"
+  },
+  "action.openedInBrowser": {
+    "message": "Opened in browser"
+  },
+  "action.openedInEditor": {
+    "message": "Opened: {editor}"
+  },
+  "action.openedInExplorer": {
+    "message": "Opened in File Explorer"
+  },
+  "action.deletedPermanent": {
+    "message": "Deleted forever"
+  },
+  "action.restored": {
+    "message": "Restored"
+  },
+  "action.trashed": {
+    "message": "In Trash"
+  },
+  "action.deletedFeminine": {
+    "message": "Deleted"
+  },
+  "action.deletedMasculine": {
+    "message": "Deleted"
+  },
+  "action.deletedNeuter": {
+    "message": "Deleted"
+  },
+  "action.categoryDeleted": {
+    "message": "Category deleted"
+  },
+  "action.imported": {
+    "message": "Imported {count, plural, one {# project} other {# projects}}"
+  },
+  "action.importedWithErrors": {
+    "message": "Imported {count, plural, one {# project} other {# projects}}, errors: {failed}"
+  },
+  "import.untitledProject": {
+    "message": "Untitled"
+  },
+  "import.scriptName": {
+    "message": "Script"
+  }
+}

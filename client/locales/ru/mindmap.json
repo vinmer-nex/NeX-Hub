@@ -1,0 +1,426 @@
+{
+  "status.active": {
+    "message": "В работе",
+    "description": "Статус проекта в подписи корневого блока mindmap. Стабильное значение active."
+  },
+  "status.paused": {
+    "message": "На паузе",
+    "description": "Статус проекта в подписи корневого блока mindmap. Стабильное значение paused."
+  },
+  "status.done": {
+    "message": "Завершён",
+    "description": "Статус проекта в подписи корневого блока mindmap. Стабильное значение done."
+  },
+  "status.archive": {
+    "message": "Архив",
+    "description": "Статус проекта в подписи корневого блока mindmap. Стабильное значение archive."
+  },
+  "priority.p0": {
+    "message": "P0 — Крит",
+    "description": "Приоритет задачи в превью блока чек-листа. Стабильное значение p0."
+  },
+  "priority.p1": {
+    "message": "P1 — Высокий",
+    "description": "Приоритет задачи в превью блока чек-листа. Стабильное значение p1."
+  },
+  "priority.p2": {
+    "message": "P2 — Средний",
+    "description": "Приоритет задачи в превью блока чек-листа. Стабильное значение p2."
+  },
+  "priority.p3": {
+    "message": "P3 — Низкий",
+    "description": "Приоритет задачи в превью блока чек-листа. Стабильное значение p3."
+  },
+  "priority.p4": {
+    "message": "P4 — Фон",
+    "description": "Приоритет задачи в превью блока чек-листа. Стабильное значение p4."
+  },
+  "root.projectFallback": {
+    "message": "Проект",
+    "description": "Подпись корневого блока карты, если у проекта нет названия."
+  },
+  "root.noDescription": {
+    "message": "Нет описания",
+    "description": "Текст превью корневого блока, если у проекта нет описания."
+  },
+  "node.heading.expandTitle": {
+    "message": "Развернуть группу",
+    "description": "Подсказка шеврона свёрнутой группы на карте."
+  },
+  "node.heading.collapseTitle": {
+    "message": "Свернуть группу",
+    "description": "Подсказка шеврона развёрнутой группы на карте."
+  },
+  "node.group.blocks": {
+    "message": "{count, plural, one {# блок} few {# блока} many {# блоков} other {# блока}}",
+    "description": "Подпись под названием группы на карте: сколько блоков в группе. {count} — целое число блоков."
+  },
+  "node.group.empty": {
+    "message": "Пустая группа",
+    "description": "Подпись группы без блоков на карте и в превью."
+  },
+  "preview.attachments": {
+    "message": "Вложения",
+    "description": "Заголовок блока вложений в превью заметки, версии или задачи."
+  },
+  "preview.unknownFile": {
+    "message": "Файл #{id}",
+    "description": "Имя вложения в превью, если исходное имя файла не найдено. {id} — идентификатор файла."
+  },
+  "preview.group.empty": {
+    "message": "Пустая группа — перетащите блоки внутрь",
+    "description": "Текст превью пустой группы mindmap."
+  },
+  "preview.group.count": {
+    "message": "Блоков: {count, number}",
+    "description": "Подпись над списком содержимого группы в превью. {count} — число блоков."
+  },
+  "note.untitled": {
+    "message": "Заметка",
+    "description": "Подпись блока заметки на карте, если у заметки нет заголовка."
+  },
+  "note.noTitle": {
+    "message": "Без заголовка",
+    "description": "Заголовок превью заметки без названия."
+  },
+  "note.attachments": {
+    "message": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}",
+    "description": "Число вложений в подписи блока заметки на карте. {count} — целое число файлов."
+  },
+  "checklist.done": {
+    "message": "Выполнено",
+    "description": "Статус выполненной задачи чек-листа в превью блока."
+  },
+  "checklist.notDone": {
+    "message": "Не выполнено",
+    "description": "Статус невыполненной задачи чек-листа в превью блока без подзадач."
+  },
+  "checklist.inProgress": {
+    "message": "В работе",
+    "description": "Статус невыполненной задачи чек-листа в подписи блока на карте."
+  },
+  "checklist.metaDone": {
+    "message": "{priority} • выполнено",
+    "description": "Подпись задачи в превью блока: приоритет и отметка о выполнении. {priority} — подпись приоритета, например «P1 — Высокий»."
+  },
+  "milestone.noDate": {
+    "message": "Без даты",
+    "description": "Подпись блока вехи на карте, если дата не задана."
+  },
+  "version.label": {
+    "message": "Версия {number}",
+    "description": "Заголовок превью блока версии. {number} — номер версии, например 1.2.0."
+  },
+  "version.fallback": {
+    "message": "Версия",
+    "description": "Подпись блока версии на карте, если дата не задана."
+  },
+  "file.onDisk": {
+    "message": "Файл на диске",
+    "description": "Подпись закреплённого на карте файла, который лежит на диске, а не загружен в проект."
+  },
+  "selection.label": {
+    "message": "выбрано",
+    "description": "Подпись рядом с числом выделенных блоков над картой."
+  },
+  "selection.addToGroup": {
+    "message": "Добавить в группу",
+    "description": "Кнопка панели выделения: добавить выбранные блоки в существующую группу."
+  },
+  "selection.removeFromGroup": {
+    "message": "Убрать из группы",
+    "description": "Кнопка панели выделения: убрать выбранные блоки из их групп."
+  },
+  "selection.link": {
+    "message": "Связать с…",
+    "description": "Кнопка панели выделения: создать связь от выбранного блока к другому."
+  },
+  "selection.delete": {
+    "message": "Удалить",
+    "description": "Кнопка панели выделения: удалить выбранные блоки."
+  },
+  "selection.cancel": {
+    "message": "Отмена",
+    "description": "Кнопка панели выделения: выйти из режима выделения."
+  },
+  "menu.createGroup": {
+    "message": "Создать группу",
+    "description": "Пункт меню: создать группу из выделенных блоков или для блока."
+  },
+  "menu.newNote": {
+    "message": "Новая заметка",
+    "description": "Пункт контекстного меню карты: создать заметку."
+  },
+  "menu.newTask": {
+    "message": "Новая задача",
+    "description": "Пункт контекстного меню карты: создать задачу чек-листа."
+  },
+  "menu.newMilestone": {
+    "message": "Новая веха",
+    "description": "Пункт контекстного меню карты: создать веху."
+  },
+  "menu.newVersion": {
+    "message": "Новая версия",
+    "description": "Пункт контекстного меню карты: создать версию."
+  },
+  "menu.addHeading": {
+    "message": "Добавить заголовок",
+    "description": "Пункт контекстного меню карты: создать группу-заголовок."
+  },
+  "menu.straightenEdge": {
+    "message": "Выпрямить связь",
+    "description": "Пункт контекстного меню изогнутой связи: вернуть прямую линию."
+  },
+  "menu.deleteEdge": {
+    "message": "Удалить связь",
+    "description": "Пункт контекстного меню связи: удалить связь между блоками."
+  },
+  "menu.renameHeading": {
+    "message": "Переименовать",
+    "description": "Пункт меню группы на карте: изменить название группы."
+  },
+  "menu.expand": {
+    "message": "Развернуть",
+    "description": "Пункт меню свёрнутой группы на карте."
+  },
+  "menu.collapse": {
+    "message": "Свернуть",
+    "description": "Пункт меню развёрнутой группы на карте."
+  },
+  "menu.ungroupBlocks": {
+    "message": "Распустить все блоки",
+    "description": "Пункт меню группы: освободить все её блоки, оставив заголовок."
+  },
+  "menu.deleteHeading": {
+    "message": "Удалить заголовок",
+    "description": "Пункт меню группы: удалить группу-заголовок."
+  },
+  "menu.link": {
+    "message": "Связать с…",
+    "description": "Пункт меню блока: создать связь с другим блоком."
+  },
+  "menu.select": {
+    "message": "Выделить",
+    "description": "Пункт меню блока: включить режим массового выделения."
+  },
+  "menu.removeFromGroup": {
+    "message": "Убрать из группы",
+    "description": "Пункт меню блока: убрать блок из его группы."
+  },
+  "menu.removeFromMap": {
+    "message": "Убрать с карты",
+    "description": "Пункт меню закреплённого файла: снять файл с карты, не удаляя его."
+  },
+  "menu.addToGroup": {
+    "message": "Добавить в группу",
+    "description": "Подменю блока: добавить блок в одну из существующих групп."
+  },
+  "menu.unlinkNamed": {
+    "message": "Открепить: {name}",
+    "description": "Пункт меню блока с единственной связью: разорвать связь с указанным блоком. {name} — название блока."
+  },
+  "menu.unlinkEdge": {
+    "message": "Открепить связь",
+    "description": "Подменю блока с несколькими связями: выбрать связь для разрыва."
+  },
+  "menu.delete": {
+    "message": "Удалить",
+    "description": "Пункт меню блока: удалить сущность (заметку, задачу, веху, версию или файл)."
+  },
+  "modal.cancel": {
+    "message": "Отмена",
+    "description": "Кнопка отмены в диалогах mindmap."
+  },
+  "modal.create": {
+    "message": "Создать",
+    "description": "Кнопка подтверждения в диалоге создания группы."
+  },
+  "modal.add": {
+    "message": "Добавить",
+    "description": "Кнопка подтверждения в диалоге создания заголовка."
+  },
+  "modal.save": {
+    "message": "Сохранить",
+    "description": "Кнопка подтверждения в диалоге переименования заголовка."
+  },
+  "modal.delete": {
+    "message": "Удалить",
+    "description": "Кнопка подтверждения в диалогах удаления mindmap."
+  },
+  "modal.nameRequired": {
+    "message": "Введите название",
+    "description": "Ошибка локальной валидации: пустое название группы или заголовка."
+  },
+  "modal.group.nameLabel": {
+    "message": "Название группы",
+    "description": "Подпись поля ввода названия группы mindmap."
+  },
+  "modal.group.namePlaceholder": {
+    "message": "Например, Чеклисты",
+    "description": "Placeholder поля названия группы mindmap: пример названия."
+  },
+  "modal.group.titleNew": {
+    "message": "Новая группа",
+    "description": "Заголовок диалога создания группы mindmap."
+  },
+  "modal.heading.nameLabel": {
+    "message": "Название заголовка",
+    "description": "Подпись поля ввода названия заголовка mindmap."
+  },
+  "modal.heading.titleNew": {
+    "message": "Новый заголовок",
+    "description": "Заголовок диалога создания заголовка mindmap."
+  },
+  "modal.heading.titleRename": {
+    "message": "Переименовать заголовок",
+    "description": "Заголовок диалога переименования заголовка mindmap."
+  },
+  "modal.delete.title": {
+    "message": "Удаление",
+    "description": "Общий заголовок диалога удаления блока или выделенных блоков mindmap."
+  },
+  "modal.deleteHeading.title": {
+    "message": "Удаление заголовка",
+    "description": "Заголовок диалога удаления группы-заголовка mindmap."
+  },
+  "modal.deleteSelected.body": {
+    "message": "Удалить {count, plural, one {# элемент} few {# элемента} many {# элементов} other {# элемента}}?",
+    "description": "Подтверждение удаления выделенных блоков mindmap. {count} — число блоков."
+  },
+  "modal.deleteNode.body": {
+    "message": "Удалить {type, select, note {заметку} checklist {задачу} milestone {веху} version {версию} file {файл} other {элемент}} {name}?",
+    "description": "Подтверждение удаления одного блока mindmap. {type} — тип сущности, {name} — название блока."
+  },
+  "modal.deleteHeading.body": {
+    "message": "Удалить заголовок {name}?",
+    "description": "Подтверждение удаления группы-заголовка mindmap. {name} — название заголовка."
+  },
+  "modal.deleteHeading.warning": {
+    "message": "Блоки ({count, number}) останутся на карте.",
+    "description": "Пояснение под подтверждением удаления заголовка: блоки не удаляются. {count} — число блоков в группе."
+  },
+  "toast.grouped": {
+    "message": "В группе: {count, number}",
+    "description": "Уведомление после добавления блоков в группу. {count} — число блоков."
+  },
+  "toast.nothingToDelete": {
+    "message": "Нечего удалять",
+    "description": "Уведомление: среди выделенных блоков нет удаляемых сущностей."
+  },
+  "toast.deleteError": {
+    "message": "Ошибка удаления",
+    "description": "Уведомление об ошибке при удалении блока mindmap."
+  },
+  "toast.fileRemoved": {
+    "message": "Файл убран с карты",
+    "description": "Уведомление после снятия файла с карты без удаления файла."
+  },
+  "toast.allCollapsed": {
+    "message": "Все группы свёрнуты",
+    "description": "Уведомление после команды «Свернуть все группы»."
+  },
+  "toast.allExpanded": {
+    "message": "Все группы развёрнуты",
+    "description": "Уведомление после команды «Развернуть все группы»."
+  },
+  "toast.layoutReset": {
+    "message": "Раскладка сброшена",
+    "description": "Уведомление после сброса расположения блоков на карте."
+  },
+  "toast.preparingPng": {
+    "message": "Готовлю PNG…",
+    "description": "Уведомление во время подготовки PNG-экспорта карты."
+  },
+  "toast.exportedJson": {
+    "message": "Карта экспортирована в JSON",
+    "description": "Уведомление об успешном экспорте карты в JSON."
+  },
+  "toast.exportedSvg": {
+    "message": "Карта экспортирована в SVG",
+    "description": "Уведомление об успешном экспорте карты в SVG."
+  },
+  "toast.exportedPng": {
+    "message": "Карта экспортирована в PNG",
+    "description": "Уведомление об успешном экспорте карты в PNG."
+  },
+  "toast.exportFailed": {
+    "message": "Не удалось экспортировать карту",
+    "description": "Уведомление об ошибке экспорта карты mindmap."
+  },
+  "search.noMatches": {
+    "message": "Нет совпадений",
+    "description": "Подпись счётчика поиска по блокам, когда ничего не найдено."
+  },
+  "search.counter": {
+    "message": "{current, number} из {total, number}",
+    "description": "Счётчик поиска по блокам: текущее совпадение и общее число. {current} — номер текущего, {total} — всего совпадений."
+  },
+  "hud.minimap.title": {
+    "message": "Мини-карта — нажмите, чтобы перейти к участку",
+    "description": "Подсказка мини-карты mindmap."
+  },
+  "hud.minimap.show": {
+    "message": "Показать мини-карту",
+    "description": "Подсказка кнопки, включающей мини-карту."
+  },
+  "hud.minimap.hide": {
+    "message": "Скрыть мини-карту",
+    "description": "Подсказка кнопки, скрывающей мини-карту."
+  },
+  "hud.fullscreen.enter": {
+    "message": "На весь экран",
+    "description": "Подсказка кнопки полноэкранного режима карты."
+  },
+  "hud.fullscreen.exit": {
+    "message": "Выйти из полноэкранного режима",
+    "description": "Подсказка кнопки выхода из полноэкранного режима карты."
+  },
+  "hud.zoom.out": {
+    "message": "Уменьшить",
+    "description": "Подсказка кнопки уменьшения масштаба карты."
+  },
+  "hud.zoom.in": {
+    "message": "Увеличить",
+    "description": "Подсказка кнопки увеличения масштаба карты."
+  },
+  "hud.zoom.reset": {
+    "message": "Сбросить масштаб",
+    "description": "Подсказка кнопки сброса масштаба и центрирования карты."
+  },
+  "menu.export": {
+    "message": "Экспорт",
+    "description": "Пункт меню карты с подменю форматов экспорта."
+  },
+  "menu.collapseAllGroups": {
+    "message": "Свернуть все группы",
+    "description": "Пункт меню карты: свернуть все группы."
+  },
+  "menu.expandAllGroups": {
+    "message": "Развернуть все группы",
+    "description": "Пункт меню карты: развернуть все группы."
+  },
+  "menu.resetLayout": {
+    "message": "Сбросить раскладку",
+    "description": "Пункт меню карты: вернуть автоматическое расположение блоков."
+  },
+  "export.jsonDescription": {
+    "message": "JSON с данными карты",
+    "description": "Описание типа файла в системном диалоге сохранения для экспорта JSON."
+  },
+  "export.svgDescription": {
+    "message": "Векторное изображение SVG",
+    "description": "Описание типа файла в системном диалоге сохранения для экспорта SVG."
+  },
+  "export.pngDescription": {
+    "message": "Изображение PNG",
+    "description": "Описание типа файла в системном диалоге сохранения для экспорта PNG."
+  },
+  "error.pngCreate": {
+    "message": "Не удалось создать PNG",
+    "description": "Внутренняя ошибка растеризации SVG в PNG при экспорте карты."
+  },
+  "error.svgRender": {
+    "message": "Не удалось отрисовать SVG",
+    "description": "Внутренняя ошибка загрузки SVG при экспорте карты в PNG."
+  }
+}

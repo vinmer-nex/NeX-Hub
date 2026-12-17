@@ -1,9 +1,9 @@
 import store from '../store.js';
 import api from '../api.js';
-import CONFIG from '../config.js';
 import { svgIcon, escapeHTML, formatDate, formatDateAbsolute, formatFileSize, showToast } from '../utils/dom.js';
 import { renderMarkdown, highlightSearchInElement, clearSearchHighlights } from '../utils/format.js';
 import { parseMindmapFiles } from '../utils/mindmap-files.js';
+import { t, format, onLanguageChanged } from '../i18n/runtime.mjs';
 import { fileIconName } from './attachments.js';
 import { refsPreviewHTML } from './entity-refs.js';
 import { showMenu } from './context-menu.js';
@@ -81,14 +81,46 @@ function flushMindMapFrame(data) {
   }
 }
 
-function pluralRu(n, one, few, many) {
-  var abs = Math.abs(n) % 100;
-  var last = abs % 10;
-  if (abs > 10 && abs < 20) return many;
-  if (last === 1) return one;
-  if (last >= 2 && last <= 4) return few;
-  return many;
+// Стабильные значения → ключи каталога `mindmap`. Подписи не берутся из
+// CONFIG.STATUS_LABELS/PRIORITY_LABELS: там русский текст для ещё не
+// мигрированных экранов, а карта должна следовать текущему языку.
+var STATUS_KEYS = {
+  active: 'mindmap:status.active',
+  paused: 'mindmap:status.paused',
+  done: 'mindmap:status.done',
+  archive: 'mindmap:status.archive'
+};
+
+var PRIORITY_KEYS = {
+  p0: 'mindmap:priority.p0',
+  p1: 'mindmap:priority.p1',
+  p2: 'mindmap:priority.p2',
+  p3: 'mindmap:priority.p3',
+  p4: 'mindmap:priority.p4'
+};
+
+function statusLabel(status) {
+  var key = STATUS_KEYS[status];
+  return key ? t(key) : (status || '');
 }
+
+function priorityLabel(priority) {
+  var key = PRIORITY_KEYS[priority];
+  return key ? t(key) : (priority || '');
+}
+
+function zoomLabelText(scale) {
+  return format.formatPercent(scale, { maximumFractionDigits: 0 });
+}
+
+// Смена языка перерисовывает вкладку проекта, но попапы карты (превью блока,
+// контекстные меню) живут в body и остались бы на старом языке.
+onLanguageChanged(function() {
+  if (typeof document === 'undefined') return;
+  hideNodePreview();
+  hideMindMapMenu(true);
+  document.querySelectorAll('.mm-preview, .context-menu').forEach(function(node) { node.remove(); });
+});
 
 // Очередь сохранений Mind Map. Данные пишутся в проект сразу (чтобы перерисовка
 // вкладки не взяла устаревшие координаты), а запросы уходят строго по очереди.
@@ -234,7 +266,7 @@ function previewAttachments(attachments, proj) {
     var name, missing;
     if (a.kind === 'upload') {
       var f = files.filter(function(x) { return x.id === a.id; })[0];
-      name = f ? f.original_name : (a.name || ('Файл #' + a.id));
+      name = f ? f.original_name : (a.name || t('mindmap:preview.unknownFile', { id: a.id }));
       missing = !f || a.missing;
     } else {
       name = a.name || a.path;
@@ -243,7 +275,7 @@ function previewAttachments(attachments, proj) {
     return '<div class="mm-preview-file' + (missing ? ' missing' : '') + '">' +
       svgIcon(fileIconName(name), 'sm') + ' <span>' + escapeHTML(name) + '</span></div>';
   }).join('');
-  return '<div class="mm-preview-files"><div class="mm-preview-files-label">' + svgIcon('file', 'sm') + ' Вложения</div>' + rows + '</div>';
+  return '<div class="mm-preview-files"><div class="mm-preview-files-label">' + svgIcon('file', 'sm') + ' ' + escapeHTML(t('mindmap:preview.attachments')) + '</div>' + rows + '</div>';
 }
 
 function nodeIconName(n) {
@@ -277,7 +309,7 @@ function buildNodeHTML(n) {
   if (n.sub) h += '<span class="mm-node-meta">' + escapeHTML(n.sub) + '</span>';
   h += '</span>';
   if (n.type === 'heading') {
-    h += '<span class="mm-node-chevron" title="' + (n.collapsed ? 'Развернуть группу' : 'Свернуть группу') + '">' + svgIcon(n.collapsed ? 'chevron-right' : 'chevron-down', 'sm') + '</span>';
+    h += '<span class="mm-node-chevron" title="' + escapeHTML(t(n.collapsed ? 'mindmap:node.heading.expandTitle' : 'mindmap:node.heading.collapseTitle')) + '">' + svgIcon(n.collapsed ? 'chevron-right' : 'chevron-down', 'sm') + '</span>';
   }
   h += '</div>';
   return h;
@@ -458,7 +490,7 @@ function applyMinimapVisibility() {
   var btn = document.querySelector('#mmHud [data-mm-action="minimap"]');
   if (btn) {
     btn.classList.toggle('active', showMinimap);
-    btn.title = showMinimap ? 'Скрыть мини-карту' : 'Показать мини-карту';
+    btn.title = t(showMinimap ? 'mindmap:hud.minimap.hide' : 'mindmap:hud.minimap.show');
   }
 }
 
@@ -502,7 +534,7 @@ function setMindMapFullscreen(on) {
   var btn = document.querySelector('#mmHud [data-mm-action="fullscreen"]');
   if (btn) {
     btn.innerHTML = svgIcon(on ? 'collapse' : 'expand', 'sm');
-    btn.title = on ? 'Выйти из полноэкранного режима' : 'На весь экран';
+    btn.title = t(on ? 'mindmap:hud.fullscreen.exit' : 'mindmap:hud.fullscreen.enter');
     btn.classList.toggle('active', !!on);
   }
 
@@ -773,17 +805,17 @@ function renderMmSelectionBar(data) {
   var canUngroup = ids.some(function(id) { var n = getMmNode(data, id); return n && n.parent; });
 
   var html = '';
-  html += '<div class="selection-info"><span class="selection-badge">' + count + '</span> <span>выбрано</span></div>';
+  html += '<div class="selection-info"><span class="selection-badge">' + escapeHTML(format.formatNumber(count)) + '</span> <span>' + escapeHTML(t('mindmap:selection.label')) + '</span></div>';
   html += '<div class="selection-actions">';
-  html += '<button class="btn btn-sm btn-secondary" id="mmSelGroup"' + (hasGroups ? '' : ' disabled') + '>' + svgIcon('layers', 'sm') + ' Добавить в группу</button>';
+  html += '<button class="btn btn-sm btn-secondary" id="mmSelGroup"' + (hasGroups ? '' : ' disabled') + '>' + svgIcon('layers', 'sm') + ' ' + escapeHTML(t('mindmap:selection.addToGroup')) + '</button>';
   if (canUngroup) {
-    html += '<button class="btn btn-sm btn-secondary" id="mmSelUngroup">' + svgIcon('x', 'sm') + ' Убрать из группы</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="mmSelUngroup">' + svgIcon('x', 'sm') + ' ' + escapeHTML(t('mindmap:selection.removeFromGroup')) + '</button>';
   }
   if (count === 1) {
-    html += '<button class="btn btn-sm btn-secondary" id="mmSelLink">' + svgIcon('git-branch', 'sm') + ' Связать с…</button>';
+    html += '<button class="btn btn-sm btn-secondary" id="mmSelLink">' + svgIcon('git-branch', 'sm') + ' ' + escapeHTML(t('mindmap:selection.link')) + '</button>';
   }
-  html += '<button class="btn btn-sm btn-danger" id="mmSelDelete">' + svgIcon('trash', 'sm') + ' Удалить</button>';
-  html += '<button class="btn btn-sm btn-tertiary" id="mmSelCancel">Отмена</button>';
+  html += '<button class="btn btn-sm btn-danger" id="mmSelDelete">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('mindmap:selection.delete')) + '</button>';
+  html += '<button class="btn btn-sm btn-tertiary" id="mmSelCancel">' + escapeHTML(t('mindmap:selection.cancel')) + '</button>';
   html += '</div>';
   bar.innerHTML = html;
 
@@ -812,7 +844,7 @@ function openMmGroupMenu(anchor, data) {
     sep.className = 'context-menu-separator';
     menu.appendChild(sep);
   }
-  addMenuItem(menu, 'Создать группу', 'layers', function() { createGroupForSelected(data); });
+  addMenuItem(menu, t('mindmap:menu.createGroup'), 'layers', function() { createGroupForSelected(data); });
 
   var r = anchor.getBoundingClientRect();
   mountMenu({ clientX: r.left, clientY: r.top }, menu, 220);
@@ -827,7 +859,7 @@ function assignSelectedToGroup(data, headingId) {
   applyHiddenStates(data);
   updateGroupFrames(data);
   updateSvgLines(data);
-  showToast('В группе: ' + ids.length);
+  showToast(t('mindmap:toast.grouped', { count: ids.length }));
   applySelectionUI(data);
 }
 
@@ -843,13 +875,13 @@ function createGroupForSelected(data) {
     topY = minY;
   }
   import('./modal.js').then(function(modal) {
-    var body = '<div class="form-group"><span class="form-label">Название группы</span>' +
-      '<input class="form-input" id="headingName" maxlength="60" placeholder="Например, Чеклисты"></div>' +
-      '<div class="form-row"><button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn">Создать</button></div>';
-    modal.openModal('Новая группа', body, function(ov) {
+    var body = '<div class="form-group"><span class="form-label">' + escapeHTML(t('mindmap:modal.group.nameLabel')) + '</span>' +
+      '<input class="form-input" id="headingName" maxlength="60" placeholder="' + escapeHTML(t('mindmap:modal.group.namePlaceholder')) + '"></div>' +
+      '<div class="form-row"><button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.create')) + '</button></div>';
+    modal.openModal(t('mindmap:modal.group.titleNew'), body, function(ov) {
       var label = ov.querySelector('#headingName').value.trim();
-      if (!label) { showToast('Введите название', true); return false; }
+      if (!label) { showToast(t('mindmap:modal.nameRequired'), true); return false; }
       var hid = addHeadingNode(data, label, cx, topY - 90);
       ids.forEach(function(id) { setNodeParent(data, id, hid); });
       applyHiddenStates(data);
@@ -877,15 +909,15 @@ async function deleteSelectedNodes() {
     var n = findNode(data.nodes, id);
     return n && ENTITY_DELETE[n.type];
   });
-  if (!deletable.length) { showToast('Нечего удалять', true); return; }
+  if (!deletable.length) { showToast(t('mindmap:toast.nothingToDelete'), true); return; }
 
   var modal = await import('./modal.js');
-  var body = '<p>Удалить <strong>' + deletable.length + '</strong> элемент(ов)?</p>' +
+  var body = '<p>' + escapeHTML(t('mindmap:modal.deleteSelected.body', { count: deletable.length })) + '</p>' +
     '<div class="form-row">' +
-      '<button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-danger" id="modalSaveBtn">Удалить</button>' +
+      '<button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.delete')) + '</button>' +
     '</div>';
-  modal.openModal('Удаление', body, async function() {
+  modal.openModal(t('mindmap:modal.delete.title'), body, async function() {
     try {
       for (var i = 0; i < deletable.length; i++) {
         var n = findNode(data.nodes, deletable[i]);
@@ -895,7 +927,7 @@ async function deleteSelectedNodes() {
       exitSelectMode();
       if (window._refreshDetail) await window._refreshDetail();
     } catch (err) {
-      showToast('Ошибка удаления', true);
+      showToast(t('mindmap:toast.deleteError'), true);
     }
     return true;
   });
@@ -909,8 +941,8 @@ function refreshHeadingBadges(data) {
     hnode.childrenCount = (h.children || []).length;
     hnode.collapsed = !!h.collapsed;
     hnode.sub = hnode.childrenCount
-      ? hnode.childrenCount + ' ' + pluralRu(hnode.childrenCount, 'блок', 'блока', 'блоков')
-      : 'Пустая группа';
+      ? t('mindmap:node.group.blocks', { count: hnode.childrenCount })
+      : t('mindmap:node.group.empty');
     var el = document.getElementById('mm_' + h.id);
     if (!el) continue;
     var metaEl = el.querySelector('.mm-node-meta');
@@ -918,7 +950,7 @@ function refreshHeadingBadges(data) {
     var chev = el.querySelector('.mm-node-chevron');
     if (chev) {
       chev.innerHTML = svgIcon(h.collapsed ? 'chevron-right' : 'chevron-down', 'sm');
-      chev.title = h.collapsed ? 'Развернуть группу' : 'Свернуть группу';
+      chev.title = t(h.collapsed ? 'mindmap:node.heading.expandTitle' : 'mindmap:node.heading.collapseTitle');
     }
     invalidateNodeSize(data, h.id);
   }
@@ -1116,14 +1148,14 @@ function showMindMapMenu(e, proj) {
   hideNodePreview();
   var menu = document.createElement('div');
   menu.className = 'context-menu';
-  addMenuItem(menu, 'Новая заметка', 'note', function() { openCreateEntity('note', proj); });
-  addMenuItem(menu, 'Новая задача', 'check', function() { openCreateEntity('checklist', proj); });
-  addMenuItem(menu, 'Новая веха', 'flag', function() { openCreateEntity('milestone', proj); });
-  addMenuItem(menu, 'Новая версия', 'git-branch', function() { openCreateEntity('version', proj); });
+  addMenuItem(menu, t('mindmap:menu.newNote'), 'note', function() { openCreateEntity('note', proj); });
+  addMenuItem(menu, t('mindmap:menu.newTask'), 'check', function() { openCreateEntity('checklist', proj); });
+  addMenuItem(menu, t('mindmap:menu.newMilestone'), 'flag', function() { openCreateEntity('milestone', proj); });
+  addMenuItem(menu, t('mindmap:menu.newVersion'), 'git-branch', function() { openCreateEntity('version', proj); });
   var sep = document.createElement('div');
   sep.className = 'context-menu-separator';
   menu.appendChild(sep);
-  addMenuItem(menu, 'Добавить заголовок', 'layers', function() { openAddHeading(e); });
+  addMenuItem(menu, t('mindmap:menu.addHeading'), 'layers', function() { openAddHeading(e); });
   mountMenu(e, menu, 240);
 }
 
@@ -1139,13 +1171,13 @@ function showEdgeMenu(e, idx) {
   menu.className = 'context-menu';
 
   if (hasEdgeBend(ed)) {
-    addMenuItem(menu, 'Выпрямить связь', 'x', function() {
+    addMenuItem(menu, t('mindmap:menu.straightenEdge'), 'x', function() {
       clearEdgeBend(ed);
       updateSvgLines(data);
       saveMindMapGraph();
     });
   }
-  addMenuItem(menu, 'Удалить связь', 'trash', function() { removeEdge(ed); }, true);
+  addMenuItem(menu, t('mindmap:menu.deleteEdge'), 'trash', function() { removeEdge(ed); }, true);
 
   mountMenu(e, menu, 120);
 }
@@ -1162,37 +1194,37 @@ function showNodeMenu(e, nodeId) {
   menu.className = 'context-menu';
 
   if (isHeading(node)) {
-    addMenuItem(menu, 'Переименовать', 'edit', function() { renameHeading(node.id); });
+    addMenuItem(menu, t('mindmap:menu.renameHeading'), 'edit', function() { renameHeading(node.id); });
     var kids = (node.childrenCount || 0) > 0;
     if (kids) {
-      addMenuItem(menu, node.collapsed ? 'Развернуть' : 'Свернуть', 'chevron-down', function() { toggleHeadingCollapse(node.id); });
-      addMenuItem(menu, 'Распустить все блоки', 'x', function() { ungroupHeading(node.id); });
+      addMenuItem(menu, t(node.collapsed ? 'mindmap:menu.expand' : 'mindmap:menu.collapse'), 'chevron-down', function() { toggleHeadingCollapse(node.id); });
+      addMenuItem(menu, t('mindmap:menu.ungroupBlocks'), 'x', function() { ungroupHeading(node.id); });
     }
     var sepH = document.createElement('div');
     sepH.className = 'context-menu-separator';
     menu.appendChild(sepH);
-    addMenuItem(menu, 'Удалить заголовок', 'trash', function() { deleteHeading(node.id); }, true);
+    addMenuItem(menu, t('mindmap:menu.deleteHeading'), 'trash', function() { deleteHeading(node.id); }, true);
     mountMenu(e, menu, 260);
     return;
   }
 
-  addMenuItem(menu, 'Связать с…', 'git-branch', function() {
+  addMenuItem(menu, t('mindmap:menu.link'), 'git-branch', function() {
     enterLinkMode(nodeId);
   });
 
   if (!node.isRoot) {
-    addMenuItem(menu, 'Выделить', 'check', function() { enterSelectMode(nodeId); });
+    addMenuItem(menu, t('mindmap:menu.select'), 'check', function() { enterSelectMode(nodeId); });
   }
 
   if (node.parent) {
-    addMenuItem(menu, 'Убрать из группы', 'x', function() { setNodeParent(data, nodeId, null); updateGroupFrames(data); });
+    addMenuItem(menu, t('mindmap:menu.removeFromGroup'), 'x', function() { setNodeParent(data, nodeId, null); updateGroupFrames(data); });
   }
 
   if (node.type === 'file' || node.type === 'fsfile') {
     var sepFile = document.createElement('div');
     sepFile.className = 'context-menu-separator';
     menu.appendChild(sepFile);
-    addMenuItem(menu, 'Убрать с карты', 'x', function() { removeFileFromMap(node); });
+    addMenuItem(menu, t('mindmap:menu.removeFromMap'), 'x', function() { removeFileFromMap(node); });
   }
 
   // Добавление в существующую группу / создание новой
@@ -1201,14 +1233,14 @@ function showNodeMenu(e, nodeId) {
     var sepG = document.createElement('div');
     sepG.className = 'context-menu-separator';
     menu.appendChild(sepG);
-    addSubmenu(menu, 'Добавить в группу', 'layers', otherGroups.map(function(h) {
+    addSubmenu(menu, t('mindmap:menu.addToGroup'), 'layers', otherGroups.map(function(h) {
       return {
         label: h.label, icon: 'layers',
         action: function() { setNodeParent(data, nodeId, h.id); updateGroupFrames(data); }
       };
     }));
   } else if (!node.parent) {
-    addMenuItem(menu, 'Создать группу', 'layers', function() { openAddHeadingForNode(node); });
+    addMenuItem(menu, t('mindmap:menu.createGroup'), 'layers', function() { openAddHeadingForNode(node); });
   }
 
   var conns = [];
@@ -1225,11 +1257,11 @@ function showNodeMenu(e, nodeId) {
     if (conns.length === 1) {
       var c0 = conns[0];
       var other0 = findNode(data.nodes, c0.other);
-      addMenuItem(menu, 'Открепить: ' + (other0 ? other0.label : c0.other), 'x', function() {
+      addMenuItem(menu, t('mindmap:menu.unlinkNamed', { name: other0 ? other0.label : c0.other }), 'x', function() {
         removeEdge(c0.edge);
       }, true);
     } else {
-      addSubmenu(menu, 'Открепить связь', 'x', conns.map(function(c) {
+      addSubmenu(menu, t('mindmap:menu.unlinkEdge'), 'x', conns.map(function(c) {
         var other = findNode(data.nodes, c.other);
         return {
           label: (other ? other.label : c.other), icon: 'x', danger: true,
@@ -1243,7 +1275,7 @@ function showNodeMenu(e, nodeId) {
     var sep2 = document.createElement('div');
     sep2.className = 'context-menu-separator';
     menu.appendChild(sep2);
-    addMenuItem(menu, 'Удалить', 'trash', function() { deleteNode(node); }, true);
+    addMenuItem(menu, t('mindmap:menu.delete'), 'trash', function() { deleteNode(node); }, true);
   }
 
   mountMenu(e, menu, 320);
@@ -1256,8 +1288,6 @@ var ENTITY_DELETE = {
   version: function(pid, id) { return api.deleteVersion(pid, id); },
   file: function(pid, id) { return api.deleteFile(pid, parseInt(id)); }
 };
-
-var ENTITY_LABELS = { note: 'заметку', checklist: 'задачу', milestone: 'веху', version: 'версию', file: 'файл' };
 
 function removeFileFromMap(node) {
   var data = window._mindmapData;
@@ -1298,7 +1328,7 @@ function removeFileFromMap(node) {
   updateGroupFrames(data);
   updateSvgLines(data);
 
-  showToast('Файл убран с карты');
+  showToast(t('mindmap:toast.fileRemoved'));
 }
 
 async function deleteNode(node) {
@@ -1307,12 +1337,12 @@ async function deleteNode(node) {
   var fn = ENTITY_DELETE[node.type];
   if (!fn) return;
   var modal = await import('./modal.js');
-  var body = '<p>Удалить ' + (ENTITY_LABELS[node.type] || 'элемент') + ' <strong>' + escapeHTML(node.label) + '</strong>?</p>' +
+  var body = '<p>' + escapeHTML(t('mindmap:modal.deleteNode.body', { type: node.type, name: node.label })) + '</p>' +
     '<div class="form-row">' +
-      '<button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-danger" id="modalSaveBtn">Удалить</button>' +
+      '<button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.delete')) + '</button>' +
     '</div>';
-  modal.openModal('Удаление', body, async function() {
+  modal.openModal(t('mindmap:modal.delete.title'), body, async function() {
     try {
       await fn(data.proj.id, node.entityId);
       data.edges = (data.edges || []).filter(function(ed) {
@@ -1328,7 +1358,7 @@ async function deleteNode(node) {
       saveMindMapGraph();
       if (window._refreshDetail) await window._refreshDetail();
     } catch (err) {
-      showToast('Ошибка удаления', true);
+      showToast(t('mindmap:toast.deleteError'), true);
     }
     return true;
   });
@@ -1712,8 +1742,8 @@ function headingPreview(data, meta) {
   var kids = (meta.children || []).map(function(id) { return findNode(data.nodes, id); }).filter(Boolean);
   var body = kids.length
     ? kids.map(function(n) { return '<div class="mm-preview-sub">• ' + escapeHTML(n.label) + '</div>'; }).join('')
-    : 'Пустая группа — перетащите блоки внутрь';
-  return previewCard('layers', meta.label, kids.length ? ('Блоков: ' + kids.length) : '', body);
+    : escapeHTML(t('mindmap:preview.group.empty'));
+  return previewCard('layers', meta.label, kids.length ? escapeHTML(t('mindmap:preview.group.count', { count: kids.length })) : '', body);
 }
 
 function openAddHeading(e) {
@@ -1721,13 +1751,13 @@ function openAddHeading(e) {
   if (!data || !data.proj) return;
   var pt = data.screenToCanvas ? data.screenToCanvas(e.clientX, e.clientY) : { x: data.centerX, y: data.centerY };
   import('./modal.js').then(function(modal) {
-    var body = '<div class="form-group"><span class="form-label">Название заголовка</span>' +
-      '<input class="form-input" id="headingName" maxlength="60" placeholder="Например, Чеклисты"></div>' +
-      '<div class="form-row"><button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn">Добавить</button></div>';
-    modal.openModal('Новый заголовок', body, function(ov) {
+    var body = '<div class="form-group"><span class="form-label">' + escapeHTML(t('mindmap:modal.heading.nameLabel')) + '</span>' +
+      '<input class="form-input" id="headingName" maxlength="60" placeholder="' + escapeHTML(t('mindmap:modal.group.namePlaceholder')) + '"></div>' +
+      '<div class="form-row"><button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.add')) + '</button></div>';
+    modal.openModal(t('mindmap:modal.heading.titleNew'), body, function(ov) {
       var label = ov.querySelector('#headingName').value.trim();
-      if (!label) { showToast('Введите название', true); return false; }
+      if (!label) { showToast(t('mindmap:modal.nameRequired'), true); return false; }
       addHeadingNode(data, label, pt.x, pt.y);
       return true;
     });
@@ -1739,7 +1769,7 @@ function addHeadingNode(data, label, x, y) {
   var meta = { id: id, label: label, collapsed: false, children: [] };
   data.headings.push(meta);
   var node = {
-    id: id, label: label, sub: 'Пустая группа', x: x, y: y, color: groupColor(id),
+    id: id, label: label, sub: t('mindmap:node.group.empty'), x: x, y: y, color: groupColor(id),
     type: 'heading', heading: true, childrenCount: 0, collapsed: false, meta: meta,
     searchText: label
   };
@@ -1769,13 +1799,13 @@ function openAddHeadingForNode(node) {
   var x = node.x;
   var y = node.y - 90;
   import('./modal.js').then(function(modal) {
-    var body = '<div class="form-group"><span class="form-label">Название группы</span>' +
-      '<input class="form-input" id="headingName" maxlength="60" placeholder="Например, Чеклисты"></div>' +
-      '<div class="form-row"><button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn">Создать</button></div>';
-    modal.openModal('Новая группа', body, function(ov) {
+    var body = '<div class="form-group"><span class="form-label">' + escapeHTML(t('mindmap:modal.group.nameLabel')) + '</span>' +
+      '<input class="form-input" id="headingName" maxlength="60" placeholder="' + escapeHTML(t('mindmap:modal.group.namePlaceholder')) + '"></div>' +
+      '<div class="form-row"><button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.create')) + '</button></div>';
+    modal.openModal(t('mindmap:modal.group.titleNew'), body, function(ov) {
       var label = ov.querySelector('#headingName').value.trim();
-      if (!label) { showToast('Введите название', true); return false; }
+      if (!label) { showToast(t('mindmap:modal.nameRequired'), true); return false; }
       var id = addHeadingNode(data, label, x, y);
       setNodeParent(data, node.id, id);
       updateGroupFrames(data);
@@ -1790,13 +1820,13 @@ function renameHeading(headingId) {
   var h = data.headings.filter(function(x) { return x.id === headingId; })[0];
   if (!h) return;
   import('./modal.js').then(function(modal) {
-    var body = '<div class="form-group"><span class="form-label">Название заголовка</span>' +
+    var body = '<div class="form-group"><span class="form-label">' + escapeHTML(t('mindmap:modal.heading.nameLabel')) + '</span>' +
       '<input class="form-input" id="headingName" maxlength="60"></div>' +
-      '<div class="form-row"><button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-primary" id="modalSaveBtn">Сохранить</button></div>';
-    var overlay = modal.openModal('Переименовать заголовок', body, function(ov) {
+      '<div class="form-row"><button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-primary" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.save')) + '</button></div>';
+    var overlay = modal.openModal(t('mindmap:modal.heading.titleRename'), body, function(ov) {
       var label = ov.querySelector('#headingName').value.trim();
-      if (!label) { showToast('Введите название', true); return false; }
+      if (!label) { showToast(t('mindmap:modal.nameRequired'), true); return false; }
       h.label = label;
       var hnode = getMmNode(data, headingId);
       if (hnode) { hnode.label = label; hnode.searchText = label; }
@@ -1833,11 +1863,11 @@ function deleteHeading(headingId) {
   if (!h) return;
   var count = (h.children || []).length;
   import('./modal.js').then(function(modal) {
-    var body = '<p>Удалить заголовок <strong>' + escapeHTML(h.label) + '</strong>?</p>' +
-      (count ? '<p style="color:var(--text-secondary);font-size:13px">Блоки (' + count + ') останутся на карте.</p>' : '') +
-      '<div class="form-row"><button class="btn btn-secondary modal-close-x">Отмена</button>' +
-      '<button class="btn btn-danger" id="modalSaveBtn">Удалить</button></div>';
-    modal.openModal('Удаление заголовка', body, function() {
+    var body = '<p>' + escapeHTML(t('mindmap:modal.deleteHeading.body', { name: h.label })) + '</p>' +
+      (count ? '<p style="color:var(--text-secondary);font-size:13px">' + escapeHTML(t('mindmap:modal.deleteHeading.warning', { count: count })) + '</p>' : '') +
+      '<div class="form-row"><button class="btn btn-secondary modal-close-x">' + escapeHTML(t('mindmap:modal.cancel')) + '</button>' +
+      '<button class="btn btn-danger" id="modalSaveBtn">' + escapeHTML(t('mindmap:modal.delete')) + '</button></div>';
+    modal.openModal(t('mindmap:modal.deleteHeading.title'), body, function() {
       (h.children || []).forEach(function(cid) { var n = findNode(data.nodes, cid); if (n) n.parent = null; });
       data.headings = data.headings.filter(function(x) { return x.id !== headingId; });
       data.nodes = data.nodes.filter(function(x) { return x.id !== headingId; });
@@ -1981,18 +2011,18 @@ export function renderMindMap(containerId, proj) {
   }
   nodes.push({
     id: 'root',
-    label: proj.name || 'Проект',
-    sub: [CONFIG.STATUS_LABELS[proj.status] || proj.status || '', proj.deadline ? formatDate(proj.deadline) : ''].filter(Boolean).join(' · '),
+    label: proj.name || t('mindmap:root.projectFallback'),
+    sub: [statusLabel(proj.status), proj.deadline ? formatDate(proj.deadline) : ''].filter(Boolean).join(' · '),
     x: rootPos.x,
     y: rootPos.y,
     color: proj.color || '#0071e3',
     isRoot: true,
     type: 'root',
-    searchText: [proj.name, proj.description, CONFIG.STATUS_LABELS[proj.status] || proj.status]
+    searchText: [proj.name, proj.description, statusLabel(proj.status)]
       .concat(proj.tags || []).filter(Boolean).join(' '),
-    preview: previewCard('layers', proj.name || 'Проект',
-      (CONFIG.STATUS_LABELS[proj.status] || proj.status || '') + (proj.deadline ? ' • ' + formatDate(proj.deadline) : ''),
-      renderMarkdown(proj.description || 'Нет описания')),
+    preview: previewCard('layers', proj.name || t('mindmap:root.projectFallback'),
+      statusLabel(proj.status) + (proj.deadline ? ' • ' + formatDate(proj.deadline) : ''),
+      renderMarkdown(proj.description || t('mindmap:root.noDescription'))),
     action: null
   });
 
@@ -2005,16 +2035,16 @@ export function renderMindMap(containerId, proj) {
     (function(note) {
       var attCount = Array.isArray(note.attachments) ? note.attachments.length : 0;
       var noteMeta = formatDateAbsolute(note.created_at) || '';
-      if (attCount) noteMeta += (noteMeta ? ' · ' : '') + attCount + ' ' + pluralRu(attCount, 'файл', 'файла', 'файлов');
+      if (attCount) noteMeta += (noteMeta ? ' · ' : '') + t('mindmap:note.attachments', { count: attCount });
       childNodes.push({
         id: 'note_' + note.id,
         entityId: note.id,
-        label: (note.title || 'Заметка').slice(0, 30),
+        label: (note.title || t('mindmap:note.untitled')).slice(0, 30),
         sub: noteMeta,
         type: 'note',
         color: '#34c759',
         searchText: [note.title, note.text].concat(note.tags || []).filter(Boolean).join(' '),
-        preview: previewCard('note', note.title || 'Без заголовка',
+        preview: previewCard('note', note.title || t('mindmap:note.noTitle'),
           formatDate(note.created_at),
           renderMarkdown((note.text || '—').slice(0, 800)),
           previewAttachments(note.attachments, proj) + refsPreviewHTML(note, proj, { showNotes: false })),
@@ -2030,14 +2060,16 @@ export function renderMindMap(containerId, proj) {
       var subs = item.subtasks || [];
       var body = subs.length
         ? subs.map(function(s) { return '<div class="mm-preview-sub">' + (s.done ? '✓' : '○') + ' ' + escapeHTML(s.text) + '</div>'; }).join('')
-        : (item.done ? 'Выполнено' : 'Не выполнено');
+        : (item.done ? t('mindmap:checklist.done') : t('mindmap:checklist.notDone'));
       var doneCount = subs.filter(function(s) { return s.done; }).length;
       var chkMeta = subs.length
-        ? doneCount + '/' + subs.length
-        : (item.done ? 'Выполнено' : 'В работе');
+        ? format.formatNumber(doneCount) + '/' + format.formatNumber(subs.length)
+        : (item.done ? t('mindmap:checklist.done') : t('mindmap:checklist.inProgress'));
       if (item.priority) chkMeta += ' · ' + String(item.priority).toUpperCase();
-      var meta = (CONFIG.PRIORITY_LABELS[item.priority] || item.priority || '') +
-        (item.done ? ' • выполнено' : '');
+      var itemPriority = priorityLabel(item.priority);
+      var meta = item.done
+        ? (itemPriority ? t('mindmap:checklist.metaDone', { priority: itemPriority }) : t('mindmap:checklist.done'))
+        : itemPriority;
       childNodes.push({
         id: 'chk_' + item.id,
         entityId: item.id,
@@ -2060,7 +2092,7 @@ export function renderMindMap(containerId, proj) {
         id: 'ms_' + ms.id,
         entityId: ms.id,
         label: ms.title.slice(0, 30),
-        sub: formatDate(ms.date) || 'Без даты',
+        sub: formatDate(ms.date) || t('mindmap:milestone.noDate'),
         type: 'milestone',
         color: '#af52de',
         searchText: [ms.title, ms.description].filter(Boolean).join(' '),
@@ -2079,11 +2111,11 @@ export function renderMindMap(containerId, proj) {
         id: 'ver_' + ver.id,
         entityId: ver.id,
         label: 'v' + ver.number,
-        sub: formatDate(ver.date) || 'Версия',
+        sub: formatDate(ver.date) || t('mindmap:version.fallback'),
         type: 'version',
         color: '#0071e3',
         searchText: ['v' + ver.number, ver.number, ver.description].filter(Boolean).join(' '),
-        preview: previewCard('git-branch', 'Версия ' + ver.number, formatDate(ver.date), renderMarkdown(ver.description || ''),
+        preview: previewCard('git-branch', t('mindmap:version.label', { number: ver.number }), formatDate(ver.date), renderMarkdown(ver.description || ''),
           previewAttachments(ver.attachments, proj) + refsPreviewHTML(ver, proj)),
         action: function() { openMindMapEntity('version', ver.id); }
       });
@@ -2120,7 +2152,7 @@ export function renderMindMap(containerId, proj) {
           id: 'fs_' + encodeURIComponent(p),
           fsPath: p,
           label: base.slice(0, 25),
-          sub: 'Файл на диске',
+          sub: t('mindmap:file.onDisk'),
           type: 'fsfile',
           color: '#ff9f0a',
           searchText: [base, p].filter(Boolean).join(' '),
@@ -2186,8 +2218,8 @@ export function renderMindMap(containerId, proj) {
         id: h.id,
         label: h.label,
         sub: h.children.length
-          ? h.children.length + ' ' + pluralRu(h.children.length, 'блок', 'блока', 'блоков')
-          : 'Пустая группа',
+          ? t('mindmap:node.group.blocks', { count: h.children.length })
+          : t('mindmap:node.group.empty'),
         x: hx,
         y: hy,
         color: groupColor(h.id),
@@ -2260,16 +2292,16 @@ export function renderMindMap(containerId, proj) {
 
   // Мини-карта и панель управления (правый нижний угол)
   html += '<div class="mm-hud' + (showMinimap ? '' : ' minimap-hidden') + '" id="mmHud">';
-  html += '<div class="mm-minimap" id="mmMinimap" title="Мини-карта — нажмите, чтобы перейти к участку">';
+  html += '<div class="mm-minimap" id="mmMinimap" title="' + escapeHTML(t('mindmap:hud.minimap.title')) + '">';
   html += '<div class="mm-minimap-inner" id="mmMinimapInner"></div>';
   html += '</div>';
   html += '<div class="mm-controls">';
-  html += '<button class="mm-ctrl" type="button" data-mm-action="zoom-out" title="Уменьшить">' + svgIcon('zoom-out', 'sm') + '</button>';
-  html += '<button class="mm-ctrl mm-zoom-label" type="button" data-mm-action="zoom-reset" title="Сбросить масштаб">100%</button>';
-  html += '<button class="mm-ctrl" type="button" data-mm-action="zoom-in" title="Увеличить">' + svgIcon('zoom-in', 'sm') + '</button>';
+  html += '<button class="mm-ctrl" type="button" data-mm-action="zoom-out" title="' + escapeHTML(t('mindmap:hud.zoom.out')) + '">' + svgIcon('zoom-out', 'sm') + '</button>';
+  html += '<button class="mm-ctrl mm-zoom-label" type="button" data-mm-action="zoom-reset" title="' + escapeHTML(t('mindmap:hud.zoom.reset')) + '">' + escapeHTML(zoomLabelText(1)) + '</button>';
+  html += '<button class="mm-ctrl" type="button" data-mm-action="zoom-in" title="' + escapeHTML(t('mindmap:hud.zoom.in')) + '">' + svgIcon('zoom-in', 'sm') + '</button>';
   html += '<span class="mm-ctrl-sep"></span>';
-  html += '<button class="mm-ctrl" type="button" data-mm-action="fullscreen" title="На весь экран">' + svgIcon('expand', 'sm') + '</button>';
-  html += '<button class="mm-ctrl' + (showMinimap ? ' active' : '') + '" type="button" data-mm-action="minimap" title="' + (showMinimap ? 'Скрыть мини-карту' : 'Показать мини-карту') + '">' + svgIcon('map', 'sm') + '</button>';
+  html += '<button class="mm-ctrl" type="button" data-mm-action="fullscreen" title="' + escapeHTML(t('mindmap:hud.fullscreen.enter')) + '">' + svgIcon('expand', 'sm') + '</button>';
+  html += '<button class="mm-ctrl' + (showMinimap ? ' active' : '') + '" type="button" data-mm-action="minimap" title="' + escapeHTML(t(showMinimap ? 'mindmap:hud.minimap.hide' : 'mindmap:hud.minimap.show')) + '">' + svgIcon('map', 'sm') + '</button>';
   html += '</div>';
   html += '</div>';
 
@@ -3079,16 +3111,16 @@ function centerMindMap(keepScale) {
 
 function updateTransform(svgEl, nodesLayer, data) {
   if (!svgEl || !nodesLayer || !data) return;
-  var t = 'translate3d(' + data.offsetX + 'px, ' + data.offsetY + 'px, 0) scale(' + data.scale + ')';
-  svgEl.style.transform = t;
-  nodesLayer.style.transform = t;
+  var transformCss = 'translate3d(' + data.offsetX + 'px, ' + data.offsetY + 'px, 0) scale(' + data.scale + ')';
+  svgEl.style.transform = transformCss;
+  nodesLayer.style.transform = transformCss;
   // textContent трогаем только когда процент реально изменился —
   // иначе каждый кадр впустую инвалидирует layout панели.
   var pct = Math.round(data.scale * 100);
   if (data.zoomPct !== pct) {
     data.zoomPct = pct;
     var zoomLabel = document.querySelector('#mmHud .mm-zoom-label');
-    if (zoomLabel) zoomLabel.textContent = pct + '%';
+    if (zoomLabel) zoomLabel.textContent = zoomLabelText(data.scale);
   }
   updateMinimapViewport(data);
 }
@@ -3152,8 +3184,8 @@ function updateMindMapSearchUI(data) {
   var countEl = document.getElementById('mmSearchCount');
   if (countEl) {
     if (!q) countEl.textContent = '';
-    else if (!matches.length) countEl.textContent = 'Нет совпадений';
-    else countEl.textContent = (data.searchIndex + 1) + ' из ' + matches.length;
+    else if (!matches.length) countEl.textContent = t('mindmap:search.noMatches');
+    else countEl.textContent = t('mindmap:search.counter', { current: data.searchIndex + 1, total: matches.length });
     countEl.classList.toggle('is-empty', !!q && !matches.length);
   }
 }
@@ -3756,7 +3788,7 @@ function setAllHeadingsCollapsed(collapsed) {
   updateSvgLines(data);
   updateGroupFrames(data);
   saveMindMapHeadings();
-  showToast(collapsed ? 'Все группы свёрнуты' : 'Все группы развёрнуты');
+  showToast(collapsed ? t('mindmap:toast.allCollapsed') : t('mindmap:toast.allExpanded'));
 }
 
 function resetMindMapLayout() {
@@ -3819,7 +3851,7 @@ function resetMindMapLayout() {
   updateGroupFrames(data);
   buildMinimap(data);
   fitMindMapView(data);
-  showToast('Раскладка сброшена');
+  showToast(t('mindmap:toast.layoutReset'));
 }
 
 export function openMindMapMenu(btn, e) {
@@ -3844,11 +3876,11 @@ export function openMindMapMenu(btn, e) {
     preventDefault: function() {},
     stopPropagation: function() {}
   }, [
-    { label: 'Свернуть все группы', icon: 'chevron-up', disabled: !canCollapse, action: function() { setAllHeadingsCollapsed(true); } },
-    { label: 'Развернуть все группы', icon: 'chevron-down', disabled: !canExpand, action: function() { setAllHeadingsCollapsed(false); } },
+    { label: t('mindmap:menu.collapseAllGroups'), icon: 'chevron-up', disabled: !canCollapse, action: function() { setAllHeadingsCollapsed(true); } },
+    { label: t('mindmap:menu.expandAllGroups'), icon: 'chevron-down', disabled: !canExpand, action: function() { setAllHeadingsCollapsed(false); } },
     { separator: true },
     {
-      label: 'Экспорт',
+      label: t('mindmap:menu.export'),
       icon: 'download',
       children: [
         { label: 'PNG', icon: 'image', action: function() { exportMindMap('png'); } },
@@ -3857,7 +3889,7 @@ export function openMindMapMenu(btn, e) {
       ]
     },
     { separator: true },
-    { label: 'Сбросить раскладку', icon: 'refresh', action: resetMindMapLayout }
+    { label: t('mindmap:menu.resetLayout'), icon: 'refresh', action: resetMindMapLayout }
   ]);
 }
 
@@ -4153,13 +4185,13 @@ function rasterizeSvgToPng(svgText, width, height) {
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         canvas.toBlob(function(blob) {
           if (blob) resolve(blob);
-          else reject(new Error('Не удалось создать PNG'));
+          else reject(new Error(t('mindmap:error.pngCreate')));
         }, 'image/png');
       } catch (err) {
         reject(err);
       }
     };
-    img.onerror = function() { reject(new Error('Не удалось отрисовать SVG')); };
+    img.onerror = function() { reject(new Error(t('mindmap:error.svgRender'))); };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
   });
 }
@@ -4182,7 +4214,7 @@ async function saveMindMapExport(blob, filename, description, ext, mime) {
       if (err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().indexOf('abort') >= 0)) {
         return false;
       }
-      console.warn('showSaveFilePicker недоступен, используется загрузка:', err);
+      console.warn('showSaveFilePicker is unavailable, falling back to download:', err);
     }
   }
   var url = URL.createObjectURL(blob);
@@ -4196,12 +4228,12 @@ async function saveMindMapExport(blob, filename, description, ext, mime) {
   return true;
 }
 
-async function exportMindMap(format) {
+async function exportMindMap(kind) {
   var data = window._mindmapData;
   if (!data) return;
   hideNodePreview();
   try {
-    if (format === 'json') {
+    if (kind === 'json') {
       var payload = {
         project: { id: data.proj && data.proj.id, name: data.proj && data.proj.name },
         exportedAt: new Date().toISOString(),
@@ -4228,26 +4260,26 @@ async function exportMindMap(format) {
         })
       };
       var jsonBlob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-      var savedJson = await saveMindMapExport(jsonBlob, exportFileName(data, 'json'), 'JSON с данными карты', 'json', 'application/json');
-      if (savedJson) showToast('Карта экспортирована в JSON');
+      var savedJson = await saveMindMapExport(jsonBlob, exportFileName(data, 'json'), t('mindmap:export.jsonDescription'), 'json', 'application/json');
+      if (savedJson) showToast(t('mindmap:toast.exportedJson'));
       return;
     }
 
     var built = buildMindMapExportSVG(data);
-    if (format === 'svg') {
+    if (kind === 'svg') {
       var svgBlob = new Blob([built.svg], { type: 'image/svg+xml;charset=utf-8' });
-      var savedSvg = await saveMindMapExport(svgBlob, exportFileName(data, 'svg'), 'Векторное изображение SVG', 'svg', 'image/svg+xml');
-      if (savedSvg) showToast('Карта экспортирована в SVG');
+      var savedSvg = await saveMindMapExport(svgBlob, exportFileName(data, 'svg'), t('mindmap:export.svgDescription'), 'svg', 'image/svg+xml');
+      if (savedSvg) showToast(t('mindmap:toast.exportedSvg'));
       return;
     }
 
-    showToast('Готовлю PNG…');
+    showToast(t('mindmap:toast.preparingPng'));
     var pngBlob = await rasterizeSvgToPng(built.svg, built.width, built.height);
-    var savedPng = await saveMindMapExport(pngBlob, exportFileName(data, 'png'), 'Изображение PNG', 'png', 'image/png');
-    if (savedPng) showToast('Карта экспортирована в PNG');
+    var savedPng = await saveMindMapExport(pngBlob, exportFileName(data, 'png'), t('mindmap:export.pngDescription'), 'png', 'image/png');
+    if (savedPng) showToast(t('mindmap:toast.exportedPng'));
   } catch (err) {
     console.error('Mind map export failed:', err);
-    showToast('Не удалось экспортировать карту', true);
+    showToast(t('mindmap:toast.exportFailed'), true);
   }
 }
 

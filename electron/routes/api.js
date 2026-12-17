@@ -1,12 +1,13 @@
 const { createRouter } = require('../router');
 const apiServer = require('../api-server');
 const tray = require('../tray');
+const backend = require('../lib/backend-i18n');
 
 const router = createRouter();
 
 function requireUser(req, res, next) {
   if (!req.user || !req.user.id) {
-    return res.status(401).json({ error: 'Требуется авторизация' });
+    return backend.sendErrorCode(res, 'AUTH_REQUIRED');
   }
   next();
 }
@@ -18,10 +19,7 @@ function handle(fn) {
     try {
       await fn(req, res);
     } catch (e) {
-      if (e && e.code === 'VALIDATION') return res.status(400).json({ error: e.message });
-      if (e && e.code === 'AUTH') return res.status(401).json({ error: e.message });
-      console.error('api settings error:', e);
-      res.status(500).json({ error: 'Ошибка сервера' });
+      backend.sendCaughtError(res, e, { logLabel: 'api settings error:' });
     }
   };
 }

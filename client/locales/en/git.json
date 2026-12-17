@@ -1,0 +1,686 @@
+{
+  "abort.body": {
+    "message": "The branch will return to its state before the operation. Manually resolved fragments in conflicted files will be lost."
+  },
+  "abort.title": {
+    "message": "Abort {operation}?"
+  },
+  "action.abort": {
+    "message": "Abort"
+  },
+  "action.chooseFolder": {
+    "message": "Choose folder"
+  },
+  "action.copyCommitMessage": {
+    "message": "Copy commit message"
+  },
+  "action.copyHash": {
+    "message": "Copy hash"
+  },
+  "action.copyPath": {
+    "message": "Copy path"
+  },
+  "action.discard": {
+    "message": "Discard changes"
+  },
+  "action.discardAll": {
+    "message": "Discard all"
+  },
+  "action.downloadGit": {
+    "message": "Download Git"
+  },
+  "action.finish": {
+    "message": "Finish"
+  },
+  "action.init": {
+    "message": "Initialize Git"
+  },
+  "action.noteFromCommit": {
+    "message": "Create note from commit"
+  },
+  "action.openInEditor": {
+    "message": "Open in editor"
+  },
+  "action.otherFolder": {
+    "message": "Another folder"
+  },
+  "action.retry": {
+    "message": "Retry"
+  },
+  "action.revertCommit": {
+    "message": "Revert commit"
+  },
+  "action.trustFolder": {
+    "message": "Trust folder"
+  },
+  "action.undoCommit": {
+    "message": "Undo commit (return changes)"
+  },
+  "branch.createBody": {
+    "message": "The branch is created locally and becomes active immediately. Push can be done later."
+  },
+  "branch.createTitle": {
+    "message": "New branch"
+  },
+  "branch.from": {
+    "message": "From {branch}"
+  },
+  "branch.nameHint": {
+    "message": "Use /, Latin letters, digits, hyphens and underscores."
+  },
+  "branch.nameLabel": {
+    "message": "Branch name"
+  },
+  "branch.remoteEmptyHint": {
+    "message": "Run fetch or push first"
+  },
+  "branch.remoteEmptyTitle": {
+    "message": "No remote branches"
+  },
+  "branch.remoteLead": {
+    "message": "Branches in the remote repository. A local branch can be created from a remote one in the editor or terminal."
+  },
+  "branch.remoteLoadFailed": {
+    "message": "Couldn’t load branches"
+  },
+  "branch.remoteTitle": {
+    "message": "Remote branches"
+  },
+  "branches.create": {
+    "message": "Create branch"
+  },
+  "branches.current": {
+    "message": "current"
+  },
+  "branches.empty": {
+    "message": "No branches yet"
+  },
+  "branches.remote": {
+    "message": "Remote branches"
+  },
+  "branches.title": {
+    "message": "Branches"
+  },
+  "clean.history": {
+    "message": "Commit history"
+  },
+  "clean.text": {
+    "message": "All changes are committed. Branch {branch} is ready for work."
+  },
+  "clean.title": {
+    "message": "Working tree is clean"
+  },
+  "commit.busy": {
+    "message": "Committing…"
+  },
+  "commit.button": {
+    "message": "Commit"
+  },
+  "commit.buttonCount": {
+    "message": "Commit · {count}"
+  },
+  "commit.placeholder": {
+    "message": "Commit message"
+  },
+  "commit.stagedHint": {
+    "message": "Staged: {files} · Ctrl+Enter"
+  },
+  "conflict.finish": {
+    "message": "Finish {operation}"
+  },
+  "conflict.gitHelp": {
+    "message": "Git left markers {start} and {end} in the files. Remove the extra content, save the files, mark them as resolved and finish the operation."
+  },
+  "conflict.help": {
+    "message": "Resolve conflicts in the editor (right-click the file) — NeX Hub doesn’t modify files on its own."
+  },
+  "conflict.markResolved": {
+    "message": "Mark as resolved"
+  },
+  "conflict.marking": {
+    "message": "Marking…"
+  },
+  "conflict.operationInProgress": {
+    "message": "{operation} in progress"
+  },
+  "conflict.operationInProgressCount": {
+    "message": "{operation} in progress · {count, plural, one {# file} other {# files}}"
+  },
+  "conflict.unresolved": {
+    "message": "Unresolved conflicts"
+  },
+  "conflict.unresolvedCount": {
+    "message": "Unresolved conflicts · {count, plural, one {# file} other {# files}}"
+  },
+  "conflict.unresolvedFiles": {
+    "message": "there are unresolved files"
+  },
+  "date.none": {
+    "message": "No date"
+  },
+  "detached.tooltip": {
+    "message": "HEAD doesn’t point to a branch"
+  },
+  "detail.copyHash": {
+    "message": "Copy full hash"
+  },
+  "detail.failed": {
+    "message": "Couldn’t load details"
+  },
+  "detail.loading": {
+    "message": "Loading details…"
+  },
+  "detail.moreFiles": {
+    "message": "and {count, plural, one {# more file} other {# more files}}"
+  },
+  "diff.binaryUnavailable": {
+    "message": "Binary file — diff unavailable"
+  },
+  "diff.linesLimit": {
+    "message": "Showing the first {limit} lines — open the file in the editor for the full diff"
+  },
+  "diff.loading": {
+    "message": "Loading diff…"
+  },
+  "diff.truncated": {
+    "message": "Diff is not shown in full"
+  },
+  "diff.unavailable": {
+    "message": "Diff unavailable"
+  },
+  "discard.allBody": {
+    "message": "All modified files will return to the last commit, and new files will be deleted from disk."
+  },
+  "discard.allTitle": {
+    "message": "Discard all changes?"
+  },
+  "discard.title": {
+    "message": "Discard changes?"
+  },
+  "discard.trackedBody": {
+    "message": "The file will return to the last commit. All unsaved and staged changes will be lost."
+  },
+  "discard.untrackedBody": {
+    "message": "The new file will be deleted from disk."
+  },
+  "empty.error.dubiousText": {
+    "message": "Git doesn’t trust the folder because it belongs to another Windows user. This can be fixed with a single setting."
+  },
+  "empty.error.text": {
+    "message": "Couldn’t read the repository. Check the project folder and try again."
+  },
+  "empty.error.title": {
+    "message": "Git returned an error"
+  },
+  "empty.error.unknown": {
+    "message": "Unknown Git error"
+  },
+  "empty.gitMissing.retry": {
+    "message": "Check again"
+  },
+  "empty.gitMissing.text": {
+    "message": "NeX Hub couldn’t run git. Install Git for Windows and make sure it’s available in PATH."
+  },
+  "empty.gitMissing.title": {
+    "message": "Git not found"
+  },
+  "empty.invalidFolder.text": {
+    "message": "The folder seems to have been moved or deleted. Choose an existing project folder."
+  },
+  "empty.invalidFolder.title": {
+    "message": "Project folder not found"
+  },
+  "empty.noFolder.text": {
+    "message": "Choose a project folder — NeX Hub will find the Git repository in it and show changes, history, branches and tags."
+  },
+  "empty.noFolder.title": {
+    "message": "No project folder selected"
+  },
+  "empty.notRepo.text": {
+    "message": "You can initialize a repository or choose another folder. Existing files won’t be changed."
+  },
+  "empty.notRepo.title": {
+    "message": "No Git repository in the folder"
+  },
+  "error.commitFailed": {
+    "message": "Couldn’t create commit"
+  },
+  "error.commitLoadFailed": {
+    "message": "Couldn’t load commit"
+  },
+  "error.continueFailed": {
+    "message": "Couldn’t finish the operation"
+  },
+  "error.diffFailed": {
+    "message": "Couldn’t get diff"
+  },
+  "error.fetchFailed": {
+    "message": "Couldn’t fetch"
+  },
+  "error.folderSaveFailed": {
+    "message": "Couldn’t save folder"
+  },
+  "error.loadHistory": {
+    "message": "Couldn’t load history"
+  },
+  "error.openFileFailed": {
+    "message": "Couldn’t open file"
+  },
+  "error.openFolderFailed": {
+    "message": "Couldn’t open folder"
+  },
+  "error.openLinkFailed": {
+    "message": "Couldn’t open link"
+  },
+  "error.pickFolderFailed": {
+    "message": "Couldn’t open the folder selection dialog"
+  },
+  "error.repoRead": {
+    "message": "Couldn’t read the repository"
+  },
+  "error.revertFailed": {
+    "message": "Couldn’t revert commit"
+  },
+  "error.search": {
+    "message": "Couldn’t search"
+  },
+  "error.stage": {
+    "message": "Couldn’t update the index"
+  },
+  "error.switchFailed": {
+    "message": "Couldn’t switch branch"
+  },
+  "error.undoFailed": {
+    "message": "Couldn’t undo commit"
+  },
+  "error.versionCreateFailed": {
+    "message": "Couldn’t create version"
+  },
+  "file.contextHint": {
+    "message": "Right-click — open in editor"
+  },
+  "file.deleted": {
+    "message": "File deleted"
+  },
+  "file.deletedInCommit": {
+    "message": "File deleted in commit"
+  },
+  "file.new": {
+    "message": "new"
+  },
+  "file.stageTitle": {
+    "message": "Stage file"
+  },
+  "file.unstageTitle": {
+    "message": "Unstage"
+  },
+  "files.count": {
+    "message": "{count, plural, one {# file} other {# files}}"
+  },
+  "folder.change": {
+    "message": "Change"
+  },
+  "folder.projectAria": {
+    "message": "Project folder"
+  },
+  "group.shown": {
+    "message": "Showing {shown} of {total}"
+  },
+  "group.staged": {
+    "message": "Staged"
+  },
+  "group.untracked": {
+    "message": "New files"
+  },
+  "history.empty": {
+    "message": "No commits yet"
+  },
+  "history.emptyHint": {
+    "message": "The first commit will appear after files are staged"
+  },
+  "history.loadMore": {
+    "message": "Show older commits"
+  },
+  "history.loading": {
+    "message": "Loading history…"
+  },
+  "history.noMessage": {
+    "message": "(no message)"
+  },
+  "history.noResults": {
+    "message": "No results"
+  },
+  "history.noResultsHint": {
+    "message": "Search covers the message, author and hash of the last 300 commits"
+  },
+  "history.searchLimit": {
+    "message": "Showing the first {limit} matches — refine the query"
+  },
+  "history.searchPlaceholder": {
+    "message": "Message, author or hash"
+  },
+  "history.searching": {
+    "message": "Searching commits…"
+  },
+  "init.body": {
+    "message": "A hidden .git folder will appear in the project folder. Existing files will not be changed."
+  },
+  "init.bodyNote": {
+    "message": "NeX Hub won’t make the first commit automatically."
+  },
+  "init.confirm": {
+    "message": "Initialize"
+  },
+  "init.title": {
+    "message": "Initialize repository?"
+  },
+  "irreversible": {
+    "message": "This action can’t be undone."
+  },
+  "loading.repo": {
+    "message": "Reading repository…"
+  },
+  "more.localHint": {
+    "message": "local · R"
+  },
+  "more.openFolder": {
+    "message": "Open folder"
+  },
+  "more.refresh": {
+    "message": "Refresh status"
+  },
+  "more.refreshTooltip": {
+    "message": "Reload local repository state"
+  },
+  "more.repositoryOn": {
+    "message": "Repository on {host}"
+  },
+  "more.serverFallback": {
+    "message": "server"
+  },
+  "more.tooltip": {
+    "message": "More"
+  },
+  "note.branchLine": {
+    "message": "Branch: {branch}"
+  },
+  "note.commitFallbackTitle": {
+    "message": "Commit {hash}"
+  },
+  "note.commitRef": {
+    "message": "Commit `{hash}`"
+  },
+  "note.createButton": {
+    "message": "Create note"
+  },
+  "note.intro": {
+    "message": "A note will be created with the commit message and a link to it. The text can be edited after creation."
+  },
+  "note.textLabel": {
+    "message": "Text"
+  },
+  "note.title": {
+    "message": "Note from commit"
+  },
+  "note.titleLabel": {
+    "message": "Title"
+  },
+  "operation.finishHint": {
+    "message": "There are no more conflicts. Finish the operation or abort it."
+  },
+  "operation.notFinished": {
+    "message": "{operation} is not finished"
+  },
+  "operation.unknown": {
+    "message": "Operation"
+  },
+  "pull.body": {
+    "message": "git pull --ff-only will run: NeX Hub will receive {count, plural, one {# commit} other {# commits}} and will not create a merge commit."
+  },
+  "pull.cleanText": {
+    "message": "Local files won’t change unless conflicts occur."
+  },
+  "pull.dirtyText": {
+    "message": "If they overlap with incoming changes, pull will stop — it’s better to commit them first."
+  },
+  "pull.dirtyTitle": {
+    "message": "There are local changes."
+  },
+  "pull.title": {
+    "message": "Pull changes?"
+  },
+  "push.bodyNoUpstream": {
+    "message": "The branch doesn’t have an upstream yet. NeX Hub will run git push -u and link it to the remote branch."
+  },
+  "push.bodyUpstream": {
+    "message": "git push will run: {count, plural, one {# commit} other {# commits}} will go to the remote repository."
+  },
+  "push.bodyUpstreamNote": {
+    "message": "Push doesn’t change local files. If new commits appeared on the server, Git will ask to pull first."
+  },
+  "push.confirmCount": {
+    "message": "Push {count}"
+  },
+  "push.confirmNoUpstream": {
+    "message": "Push and set upstream"
+  },
+  "push.title": {
+    "message": "Push commits?"
+  },
+  "remote.local": {
+    "message": "local repository"
+  },
+  "remote.notConfigured": {
+    "message": "No remote repository configured"
+  },
+  "revert.body": {
+    "message": "A new commit will be created that reverts the changes in {hash}. History is not rewritten."
+  },
+  "revert.conflictNote": {
+    "message": "If the changes overlap with current ones, Git will stop and show conflicts."
+  },
+  "revert.mergeText": {
+    "message": "Git can’t revert it without choosing a parent and will return an error."
+  },
+  "revert.mergeTitle": {
+    "message": "This is a merge commit."
+  },
+  "revert.title": {
+    "message": "Revert commit?"
+  },
+  "selectAll.discard": {
+    "message": "Discard all"
+  },
+  "selectAll.discardTooltip": {
+    "message": "Discard all changes in the working folder"
+  },
+  "selectAll.label": {
+    "message": "All files"
+  },
+  "selectAll.stage": {
+    "message": "Stage all files · Ctrl+A"
+  },
+  "selectAll.unstage": {
+    "message": "Unstage all"
+  },
+  "switch.body": {
+    "message": "There {count, plural, one {is # file} other {are # files}} in the working folder. Git may refuse to switch until they are committed."
+  },
+  "switch.bodyStash": {
+    "message": "NeX Hub will stash the changes with git stash and restore them after switching."
+  },
+  "switch.confirm": {
+    "message": "Stash and switch"
+  },
+  "switch.title": {
+    "message": "Switch branch?"
+  },
+  "sync.fetchTooltip": {
+    "message": "Fetch changes without merging"
+  },
+  "sync.menuAria": {
+    "message": "Sync actions"
+  },
+  "sync.noCommits": {
+    "message": "no commits"
+  },
+  "sync.pushNoCommits": {
+    "message": "commit first"
+  },
+  "sync.safe": {
+    "message": "safe"
+  },
+  "sync.setUpstream": {
+    "message": "set upstream"
+  },
+  "tab.changes": {
+    "message": "Changes"
+  },
+  "tab.conflicts": {
+    "message": "Conflicts"
+  },
+  "tab.history": {
+    "message": "History"
+  },
+  "tags.createVersion": {
+    "message": "create version"
+  },
+  "tags.emptyHint": {
+    "message": "Create a tag in the editor or terminal"
+  },
+  "tags.emptyTitle": {
+    "message": "No tags yet"
+  },
+  "tags.lead": {
+    "message": "A Git tag is a snapshot of the code. It can be linked to a project version: notes, files and release date."
+  },
+  "tags.loadFailed": {
+    "message": "Couldn’t load tags"
+  },
+  "tags.notVersion": {
+    "message": "doesn’t look like a version"
+  },
+  "tags.title": {
+    "message": "Tags and versions"
+  },
+  "tags.version": {
+    "message": "version {version}"
+  },
+  "toast.aborted": {
+    "message": "Operation aborted"
+  },
+  "toast.branchCreated": {
+    "message": "Branch {name} created"
+  },
+  "toast.commitFirst": {
+    "message": "Create a commit first"
+  },
+  "toast.committed": {
+    "message": "Commit created"
+  },
+  "toast.copied": {
+    "message": "Copied"
+  },
+  "toast.discarded": {
+    "message": "Changes discarded"
+  },
+  "toast.enterBranchName": {
+    "message": "Enter branch name"
+  },
+  "toast.enterCommitMessage": {
+    "message": "Enter commit message"
+  },
+  "toast.enterNoteTitle": {
+    "message": "Enter title"
+  },
+  "toast.fetched": {
+    "message": "Remote branches updated"
+  },
+  "toast.folderUpdated": {
+    "message": "Project folder updated"
+  },
+  "toast.initialized": {
+    "message": "Repository initialized"
+  },
+  "toast.invalidVersionTag": {
+    "message": "Tag doesn’t look like a version in the format 1.2.3"
+  },
+  "toast.noteCreated": {
+    "message": "Note created"
+  },
+  "toast.nothingToDiscard": {
+    "message": "Nothing to discard"
+  },
+  "toast.nothingToPush": {
+    "message": "Nothing to push"
+  },
+  "toast.opened": {
+    "message": "Opened"
+  },
+  "toast.operationFinished": {
+    "message": "Operation finished"
+  },
+  "toast.pulled": {
+    "message": "Changes pulled"
+  },
+  "toast.pushed": {
+    "message": "Commits pushed"
+  },
+  "toast.resolveConflictsFirst": {
+    "message": "Resolve conflicts first"
+  },
+  "toast.reverted": {
+    "message": "Commit reverted"
+  },
+  "toast.stageFirst": {
+    "message": "Stage files first"
+  },
+  "toast.statusRefreshed": {
+    "message": "Status refreshed"
+  },
+  "toast.switchedTo": {
+    "message": "Switched to {branch}"
+  },
+  "toast.trusted": {
+    "message": "Folder added to safe.directory"
+  },
+  "toast.undone": {
+    "message": "Commit undone, changes returned"
+  },
+  "toast.upToDate": {
+    "message": "Already at the latest commit"
+  },
+  "toast.versionCreated": {
+    "message": "Version {version} created"
+  },
+  "toast.versionExists": {
+    "message": "Version {version} already exists"
+  },
+  "toolbar.sync": {
+    "message": "Sync"
+  },
+  "trust.body": {
+    "message": "It allows Git to read a repository from another Windows user. Other folders are not affected."
+  },
+  "trust.commandLead": {
+    "message": "The following command will be run:"
+  },
+  "trust.confirm": {
+    "message": "Trust"
+  },
+  "trust.title": {
+    "message": "Trust this folder?"
+  },
+  "undo.body": {
+    "message": "Commit {hash} will be removed from the branch and its changes will return to the changes list. You can stage and commit them again."
+  },
+  "undo.pushedNote": {
+    "message": "If the commit has already been pushed to a remote repository, the local branch will diverge from it."
+  },
+  "undo.title": {
+    "message": "Undo the latest commit?"
+  },
+  "version.fromTag": {
+    "message": "From tag {tag}"
+  }
+}

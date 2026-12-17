@@ -2,6 +2,11 @@
 
 import store from './store.js';
 import { applyAppearance } from './appearance.js';
+import { initI18n, t, format, onLanguageChanged } from './i18n/runtime.mjs';
+
+// Каталоги и lang/dir выставляются до отрисовки панели. Смена языка приходит
+// из main-процесса и не перезагружает страницу — вкладки и URL сохраняются.
+await initI18n();
 
 (function() {
   // Масштаб интерфейса к панели браузера не применяем: она должна совпадать
@@ -69,7 +74,7 @@ import { applyAppearance } from './appearance.js';
     canGoBack: false,
     canGoForward: false,
     devTools: false,
-    targetLabel: 'системном браузере',
+    targetLabel: '',
     secure: 'none',
     bookmarked: false,
     favicon: '',
@@ -104,6 +109,34 @@ import { applyAppearance } from './appearance.js';
     return String(value == null ? '' : value).replace(/[&<>"']/g, function(ch) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
     });
+  }
+
+  function applyI18nToElement(el) {
+    if (!el || el.nodeType !== 1) return;
+    const textKey = el.getAttribute('data-i18n');
+    if (textKey) el.textContent = t(textKey);
+    const titleKey = el.getAttribute('data-i18n-title');
+    if (titleKey) el.title = t(titleKey);
+    const ariaKey = el.getAttribute('data-i18n-aria-label');
+    if (ariaKey) el.setAttribute('aria-label', t(ariaKey));
+    const placeholderKey = el.getAttribute('data-i18n-placeholder');
+    if (placeholderKey) el.setAttribute('placeholder', t(placeholderKey));
+  }
+
+  function applyI18nAttributes(scope) {
+    if (!scope) return;
+    if (scope.nodeType === 1) applyI18nToElement(scope);
+    if (scope.querySelectorAll) {
+      scope.querySelectorAll('[data-i18n], [data-i18n-title], [data-i18n-aria-label], [data-i18n-placeholder]')
+        .forEach(applyI18nToElement);
+    }
+  }
+
+  function openInTargetLabel() {
+    if (state.targetLabel) {
+      return t('browser:actions.openInTarget', { target: state.targetLabel });
+    }
+    return t('browser:actions.openInSystemBrowser');
   }
 
   function displayUrl(url) {
@@ -190,8 +223,9 @@ import { applyAppearance } from './appearance.js';
     el.classList.toggle('is-active', active);
     el.classList.toggle('is-crashed', !!(tab.crashed || tab.hasError));
     el.setAttribute('aria-selected', active ? 'true' : 'false');
+    applyI18nAttributes(el);
 
-    const label = tab.title || 'Новая вкладка';
+    const label = tab.title || t('browser:tabs.new');
     // Своя подсказка-превью уже показывает заголовок, поэтому нативную
     // подсказку вкладки убираем, чтобы они не появлялись одновременно.
     if (el.title) el.removeAttribute('title');
@@ -217,8 +251,9 @@ import { applyAppearance } from './appearance.js';
     const close = document.createElement('button');
     close.className = 'mb-tab-close';
     close.type = 'button';
-    close.title = 'Закрыть вкладку (Ctrl+W)';
-    close.setAttribute('aria-label', 'Закрыть вкладку');
+    close.setAttribute('data-i18n-title', 'browser:tabs.closeTitle');
+    close.setAttribute('data-i18n-aria-label', 'browser:tabs.close');
+    applyI18nAttributes(close);
     close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
     el.appendChild(close);
 
@@ -266,7 +301,9 @@ import { applyAppearance } from './appearance.js';
 
     const activeTab = currentTab();
     const title = activeTab && activeTab.title ? activeTab.title : (state.title || 'NeX Browser');
-    document.title = title === 'NeX Browser' ? title : title + ' — NeX Browser';
+    document.title = title === 'NeX Browser'
+      ? title
+      : t('browser:window.tabTitle', { title });
   }
 
   function tabElements() {
@@ -494,7 +531,7 @@ import { applyAppearance } from './appearance.js';
       securityKey = 'blank';
       securityEl.className = 'mb-security is-none';
       securityEl.innerHTML = ICONS.search;
-      securityEl.title = 'Поиск в интернете или адрес сайта';
+      securityEl.title = t('browser:security.searchOrAddress');
       return;
     }
 
@@ -505,16 +542,16 @@ import { applyAppearance } from './appearance.js';
     if (state.certError) {
       mode = 'warning';
       icon = ICONS.warning;
-      title = 'Сертификат сайта недействителен';
+      title = t('browser:security.certInvalid');
     } else if (state.secure === 'secure') {
       icon = ICONS.secure;
-      title = 'Защищённое соединение (HTTPS)';
+      title = t('browser:security.secure');
     } else if (state.secure === 'insecure') {
       icon = ICONS.insecure;
-      title = 'Соединение не защищено (HTTP)';
+      title = t('browser:security.insecure');
     } else if (state.secure === 'local') {
       icon = ICONS.local;
-      title = 'Локальный файл';
+      title = t('browser:security.local');
     }
 
     const key = mode + '|' + title;
@@ -531,27 +568,41 @@ import { applyAppearance } from './appearance.js';
     bookmarkBtn.hidden = blank;
     bookmarkBtn.classList.toggle('is-active', !!state.bookmarked);
     bookmarkBtn.setAttribute('aria-pressed', state.bookmarked ? 'true' : 'false');
-    bookmarkBtn.title = state.bookmarked ? 'Убрать из закладок (Ctrl+D)' : 'Добавить в закладки (Ctrl+D)';
+    bookmarkBtn.title = state.bookmarked
+      ? t('browser:toolbar.bookmarkRemoveTitle')
+      : t('browser:toolbar.bookmarkAddTitle');
+    bookmarkBtn.setAttribute('aria-label', state.bookmarked
+      ? t('browser:toolbar.bookmarkRemove')
+      : t('browser:toolbar.bookmarkAdd'));
   }
 
   function renderLoading() {
     document.body.classList.toggle('is-loading', !!state.loading);
     backBtn.disabled = !state.canGoBack;
     forwardBtn.disabled = !state.canGoForward;
-    reloadBtn.title = state.loading ? 'Остановить загрузку' : 'Перезагрузить (Ctrl+R)';
-    reloadBtn.setAttribute('aria-label', reloadBtn.title);
+    reloadBtn.title = state.loading
+      ? t('browser:toolbar.stop')
+      : t('browser:toolbar.reloadTitle');
+    reloadBtn.setAttribute('aria-label', state.loading
+      ? t('browser:toolbar.stop')
+      : t('browser:toolbar.reload'));
     devToolsBtn.classList.toggle('is-active', !!state.devTools);
     devToolsBtn.setAttribute('aria-pressed', state.devTools ? 'true' : 'false');
-    externalBtn.title = 'Открыть в ' + state.targetLabel;
-    externalBtn.setAttribute('aria-label', externalBtn.title);
+    const externalLabel = openInTargetLabel();
+    externalBtn.title = externalLabel;
+    externalBtn.setAttribute('aria-label', externalLabel);
   }
 
   function renderDownloads() {
     const count = state.downloads && state.downloads.count ? state.downloads.count : 0;
     const progress = state.downloads && state.downloads.progress ? state.downloads.progress : 0;
     downloadsBadge.hidden = count <= 0;
-    downloadsBadge.textContent = count > 0 ? String(count) : '';
-    downloadsBtn.title = count > 0 ? 'Загрузки: ' + count + ' активных' : 'Загрузки';
+    downloadsBadge.textContent = count > 0
+      ? format.formatNumber(count, { maximumFractionDigits: 0 })
+      : '';
+    downloadsBtn.title = count > 0
+      ? t('browser:toolbar.downloadsActive', { count })
+      : t('browser:toolbar.downloads');
     downloadsBtn.classList.toggle('has-progress', count > 0 && progress > 0 && progress < 1);
     downloadsBtn.style.setProperty('--mb-download-progress', String(Math.round(progress * 100)) + '%');
   }
@@ -577,33 +628,33 @@ import { applyAppearance } from './appearance.js';
     let detail = '';
 
     if (state.certError) {
-      title = 'Сертификат сайта недействителен';
-      message = 'Соединение с ' + host + ' не защищено. Сайт может выдавать себя за другой. Не вводите здесь пароли и данные карт.';
+      title = t('browser:security.certInvalid');
+      message = t('browser:error.certMessage', { host });
       icon = ICONS.warning;
       detail = state.certError.error;
       actions =
-        '<button class="mb-error-btn is-danger" type="button" data-error-action="proceed">Перейти всё равно</button>' +
-        '<button class="mb-error-btn is-ghost" type="button" data-error-action="external">Открыть в ' + escapeHTML(state.targetLabel) + '</button>' +
-        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">Скопировать адрес</button>';
+        '<button class="mb-error-btn is-danger" type="button" data-error-action="proceed">' + escapeHTML(t('browser:error.proceedAnyway')) + '</button>' +
+        '<button class="mb-error-btn is-ghost" type="button" data-error-action="external">' + escapeHTML(openInTargetLabel()) + '</button>' +
+        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">' + escapeHTML(t('browser:error.copyUrl')) + '</button>';
     } else if (state.crashed) {
-      title = 'Страница перестала отвечать';
-      message = 'Процесс страницы завершился. Можно перезагрузить вкладку — остальные вкладки не затронуты.';
+      title = t('browser:error.crashedTitle');
+      message = t('browser:error.crashedMessage');
       icon = ICONS.crash;
       actions =
-        '<button class="mb-error-btn" type="button" data-error-action="retry">Перезагрузить</button>' +
-        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">Скопировать адрес</button>';
+        '<button class="mb-error-btn" type="button" data-error-action="retry">' + escapeHTML(t('browser:error.reload')) + '</button>' +
+        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">' + escapeHTML(t('browser:error.copyUrl')) + '</button>';
     } else if (state.error) {
-      title = state.error.title || 'Не удалось загрузить страницу';
-      message = state.error.message || 'Проверьте адрес и подключение к сети.';
+      title = state.error.title || t('browser:error.loadFailed');
+      message = state.error.message || t('browser:error.checkNetwork');
       detail = state.error.detail || '';
       actions =
-        '<button class="mb-error-btn" type="button" data-error-action="retry">Повторить</button>' +
-        '<button class="mb-error-btn is-ghost" type="button" data-error-action="external">Открыть в ' + escapeHTML(state.targetLabel) + '</button>' +
-        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">Скопировать адрес</button>';
+        '<button class="mb-error-btn" type="button" data-error-action="retry">' + escapeHTML(t('browser:error.retry')) + '</button>' +
+        '<button class="mb-error-btn is-ghost" type="button" data-error-action="external">' + escapeHTML(openInTargetLabel()) + '</button>' +
+        '<button class="mb-error-btn is-ghost" type="button" data-error-action="copy">' + escapeHTML(t('browser:error.copyUrl')) + '</button>';
     }
 
     if (state.canGoBack) {
-      actions += '<button class="mb-error-btn is-ghost" type="button" data-error-action="back">Назад</button>';
+      actions += '<button class="mb-error-btn is-ghost" type="button" data-error-action="back">' + escapeHTML(t('browser:error.back')) + '</button>';
     }
 
     errorEl.hidden = false;
@@ -622,7 +673,7 @@ import { applyAppearance } from './appearance.js';
         '<p class="mb-error-message">' + escapeHTML(message) + '</p>' +
         '<div class="mb-error-actions">' + actions + '</div>' +
         (detail
-          ? '<details class="mb-error-details"><summary>Технические подробности</summary><code>' + escapeHTML(detail) + '</code></details>'
+          ? '<details class="mb-error-details"><summary>' + escapeHTML(t('browser:error.technicalDetails')) + '</summary><code>' + escapeHTML(detail) + '</code></details>'
           : '') +
       '</div>';
   }
@@ -735,7 +786,7 @@ import { applyAppearance } from './appearance.js';
     renderNewTabPage();
     renderDownloads();
 
-    if (state.title) document.title = state.title + ' — NeX Browser';
+    if (state.title) document.title = t('browser:window.tabTitle', { title: state.title });
   }
 
   /* ============================ Предложения =========================== */
@@ -969,7 +1020,9 @@ import { applyAppearance } from './appearance.js';
     if (result) {
       state.bookmarked = !!result.bookmarked;
       renderBookmark();
-      showToast(state.bookmarked ? 'Добавлено в закладки' : 'Удалено из закладок');
+      showToast(state.bookmarked
+        ? t('browser:toast.bookmarkAdded')
+        : t('browser:toast.bookmarkRemoved'));
     }
   });
 
@@ -1084,6 +1137,20 @@ import { applyAppearance } from './appearance.js';
     }
   }
 
+  function refreshLanguage() {
+    applyI18nAttributes(document);
+    securityKey = '';
+    errorKey = '';
+    renderTabs();
+    renderSecurity();
+    renderBookmark();
+    renderLoading();
+    renderDownloads();
+    renderError();
+  }
+
+  onLanguageChanged(refreshLanguage);
+  applyI18nAttributes(document);
   renderLoading();
   renderSecurity();
   renderBookmark();

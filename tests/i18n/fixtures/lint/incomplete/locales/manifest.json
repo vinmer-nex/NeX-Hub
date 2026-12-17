@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sourceLocale": "ru",
+  "fallbackLocale": "ru",
+  "locales": [
+    {
+      "code": "ru",
+      "nativeName": "Русский",
+      "dir": "ltr"
+    },
+    {
+      "code": "en",
+      "nativeName": "English",
+      "dir": "ltr"
+    }
+  ],
+  "namespaces": [
+    "common"
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "page.title": {
+    "message": "Quick Capture — NeX Hub"
+  },
+  "header.title": {
+    "message": "Quick Capture"
+  },
+  "header.closeTitle": {
+    "message": "Close (Esc)"
+  },
+  "header.close": {
+    "message": "Close"
+  },
+  "kinds.label": {
+    "message": "Entry type"
+  },
+  "kinds.note": {
+    "message": "Note"
+  },
+  "kinds.task": {
+    "message": "Task"
+  },
+  "placeholder.note": {
+    "message": "What do you want to remember?"
+  },
+  "placeholder.task": {
+    "message": "What needs to be done?"
+  },
+  "field.project": {
+    "message": "Project"
+  },
+  "field.folder": {
+    "message": "Folder"
+  },
+  "field.priority": {
+    "message": "Priority"
+  },
+  "priority.p0": {
+    "message": "P0 — Critical"
+  },
+  "priority.p1": {
+    "message": "P1 — High"
+  },
+  "priority.p2": {
+    "message": "P2 — Medium"
+  },
+  "priority.p3": {
+    "message": "P3 — Low"
+  },
+  "priority.p4": {
+    "message": "P4 — Background"
+  },
+  "footer.hint": {
+    "message": "Enter — save · Shift+Enter — new line"
+  },
+  "actions.open": {
+    "message": "Open"
+  },
+  "actions.save": {
+    "message": "Save"
+  },
+  "project.signInOption": {
+    "message": "Sign in to NeX Hub"
+  },
+  "project.noProjectsOption": {
+    "message": "No projects"
+  },
+  "folder.noFolder": {
+    "message": "No folder"
+  },
+  "folder.noFoldersInProject": {
+    "message": "No folders in project"
+  },
+  "status.loading": {
+    "message": "Loading…"
+  },
+  "status.signInRequired": {
+    "message": "Sign in to NeX Hub first"
+  },
+  "status.createProject": {
+    "message": "Create a project in NeX Hub — then you’ll be able to save entries"
+  },
+  "status.willSaveToProject": {
+    "message": "Will be saved to the selected project"
+  },
+  "status.bridgeUnavailable": {
+    "message": "Quick Capture is only available in the NeX Hub app"
+  },
+  "status.loadProjectsFailed": {
+    "message": "Couldn’t load projects"
+  },
+  "status.enterText": {
+    "message": "Enter text"
+  },
+  "status.chooseProject": {
+    "message": "Choose a project"
+  },
+  "status.saving": {
+    "message": "Saving…"
+  },
+  "status.saveFailed": {
+    "message": "Couldn’t save"
+  },
+  "status.savedNote": {
+    "message": "Note added"
+  },
+  "status.savedTask": {
+    "message": "Task added"
+  },
+  "status.savedNoteInProject": {
+    "message": "Note added · {projectName}"
+  },
+  "status.savedTaskInProject": {
+    "message": "Task added · {projectName}"
+  }
+}

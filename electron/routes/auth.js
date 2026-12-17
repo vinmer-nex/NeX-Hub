@@ -1,5 +1,6 @@
 const { createRouter } = require('../router');
 const session = require('../session');
+const backend = require('../lib/backend-i18n');
 
 const router = createRouter();
 
@@ -8,13 +9,7 @@ function handle(fn) {
     try {
       await fn(req, res);
     } catch (e) {
-      const code = e.code;
-      if (code === 'AUTH') return res.status(401).json({ error: e.message });
-      if (code === 'DENIED') return res.status(400).json({ error: e.message });
-      if (code === 'CONFLICT') return res.status(409).json({ error: e.message });
-      if (code === 'VALIDATION') return res.status(400).json({ error: e.message });
-      console.error('auth error:', e);
-      res.status(500).json({ error: 'Ошибка сервера' });
+      backend.sendCaughtError(res, e, { logLabel: 'auth error:' });
     }
   };
 }

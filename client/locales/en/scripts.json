@@ -1,0 +1,392 @@
+{
+  "action.add": {
+    "message": "Add"
+  },
+  "action.delete": {
+    "message": "Delete"
+  },
+  "action.duplicate": {
+    "message": "Duplicate"
+  },
+  "action.edit": {
+    "message": "Edit"
+  },
+  "action.favoriteAdd": {
+    "message": "Add to Favorites"
+  },
+  "action.favoriteRemove": {
+    "message": "Remove from Favorites"
+  },
+  "action.import": {
+    "message": "Import"
+  },
+  "action.restart": {
+    "message": "Restart"
+  },
+  "action.run": {
+    "message": "Run"
+  },
+  "action.save": {
+    "message": "Save"
+  },
+  "action.stop": {
+    "message": "Stop"
+  },
+  "autostart.failed": {
+    "message": "Autostart: {error}"
+  },
+  "cards.autoStart": {
+    "message": "autostart"
+  },
+  "cards.emptyText": {
+    "message": "Add a command to run a dev server, a build or git push."
+  },
+  "cards.emptyTitle": {
+    "message": "No scripts yet"
+  },
+  "cards.favorite": {
+    "message": "Favorites"
+  },
+  "cards.withConfirm": {
+    "message": "with confirmation"
+  },
+  "console.clear": {
+    "message": "Clear"
+  },
+  "console.clearTooltip": {
+    "message": "Clear (Ctrl+L)"
+  },
+  "console.commandFailed": {
+    "message": "Couldn’t run the command"
+  },
+  "console.copy": {
+    "message": "Copy"
+  },
+  "console.copyFailed": {
+    "message": "Couldn’t copy"
+  },
+  "console.copyOutput": {
+    "message": "Copy output"
+  },
+  "console.copySuccess": {
+    "message": "Copied"
+  },
+  "console.empty": {
+    "message": "Console is empty. Click “Run” on the script card."
+  },
+  "console.exitCode": {
+    "message": " · code {code}"
+  },
+  "console.inputAria": {
+    "message": "Terminal command"
+  },
+  "console.linkFailed": {
+    "message": "Couldn’t open link"
+  },
+  "console.linkTitle": {
+    "message": "Open link: {href}"
+  },
+  "console.noScript": {
+    "message": "Select or add a script first"
+  },
+  "console.restartTerminal": {
+    "message": "Restart terminal"
+  },
+  "console.selectScript": {
+    "message": "Select a script on the left"
+  },
+  "console.title": {
+    "message": "Console"
+  },
+  "delete.confirmBody": {
+    "message": "Delete {name}? This action can’t be undone."
+  },
+  "delete.confirmTitle": {
+    "message": "Delete script"
+  },
+  "discover.checked": {
+    "message": "Checked: {files}."
+  },
+  "discover.emptyTitle": {
+    "message": "No commands found"
+  },
+  "discover.manual": {
+    "message": "You can add a script manually with the “Add script” button."
+  },
+  "discover.modalTitle": {
+    "message": "Search commands"
+  },
+  "discover.otherSources": {
+    "message": "Other sources"
+  },
+  "discover.searching": {
+    "message": "Searching commands..."
+  },
+  "duplicate.fallbackName": {
+    "message": "Script"
+  },
+  "duplicate.suffix": {
+    "message": " (copy)"
+  },
+  "duration.minutesSeconds": {
+    "message": "{minutes} min {seconds} s"
+  },
+  "duration.ms": {
+    "message": "{value} ms"
+  },
+  "duration.seconds": {
+    "message": "{value} s"
+  },
+  "env.formatError": {
+    "message": "Environment variable must be in KEY=VALUE format"
+  },
+  "env.keyError": {
+    "message": "Invalid variable name: {key}"
+  },
+  "error.deleteFailed": {
+    "message": "Couldn’t delete script"
+  },
+  "error.discoverFailed": {
+    "message": "Couldn’t scan project folder"
+  },
+  "error.duplicateFailed": {
+    "message": "Couldn’t duplicate script"
+  },
+  "error.favoriteFailed": {
+    "message": "Couldn’t update Favorites"
+  },
+  "error.importFailed": {
+    "message": "Couldn’t import commands"
+  },
+  "error.reloadFailed": {
+    "message": "Couldn’t reload scripts"
+  },
+  "error.reorderFailed": {
+    "message": "Couldn’t save script order"
+  },
+  "error.restartFailed": {
+    "message": "Couldn’t restart script"
+  },
+  "error.runFailed": {
+    "message": "Couldn’t run script"
+  },
+  "error.saveFailed": {
+    "message": "Couldn’t save script"
+  },
+  "error.stopAllFailed": {
+    "message": "Couldn’t stop scripts"
+  },
+  "error.stopFailed": {
+    "message": "Couldn’t stop script"
+  },
+  "error.terminalRestartFailed": {
+    "message": "Couldn’t restart terminal"
+  },
+  "event.commandFinishedCode": {
+    "message": "Command finished with code {code} · {duration}"
+  },
+  "event.commandStopped": {
+    "message": "Command stopped · {duration}"
+  },
+  "event.processFinishedCode": {
+    "message": "Process finished with code {code} · {duration}"
+  },
+  "event.processFinishedZero": {
+    "message": "Process finished with code 0 · {duration}"
+  },
+  "event.processStopped": {
+    "message": "Process stopped · {duration}"
+  },
+  "event.shellHeader": {
+    "message": "Shell: {shell} · {cwd}"
+  },
+  "event.terminalFinished": {
+    "message": "Terminal finished · {duration}"
+  },
+  "event.terminalHeader": {
+    "message": "Terminal · {shell} · {cwd}"
+  },
+  "event.terminalStopped": {
+    "message": "Terminal stopped · {duration}"
+  },
+  "folderRequired": {
+    "message": "Select a project folder in the “Files” tab first"
+  },
+  "import.buttonCount": {
+    "message": "Import ({count})"
+  },
+  "import.duplicateBadge": {
+    "message": "already added"
+  },
+  "import.filesSubtitle": {
+    "message": "Files: {files}"
+  },
+  "import.foundHint": {
+    "message": "Commands found: {count}{duplicates, plural, =0 {} other { · already added: #}}. Select the ones you need — they will appear in the scripts list."
+  },
+  "import.modalTitle": {
+    "message": "Auto-import commands"
+  },
+  "import.resultMessage": {
+    "message": "{created, plural, =0 {No new commands added} other {Commands added: #}}{skipped, plural, =0 {} other { · skipped: #}}"
+  },
+  "import.selectAll": {
+    "message": "Select all"
+  },
+  "import.selectOne": {
+    "message": "Select at least one command"
+  },
+  "import.selectedCount": {
+    "message": "Selected: {count}"
+  },
+  "import.workdir": {
+    "message": "Folder: {path}"
+  },
+  "modal.added": {
+    "message": "Script added"
+  },
+  "modal.autoStartSwitch": {
+    "message": "Run when project opens"
+  },
+  "modal.autoStartSwitchDesc": {
+    "message": "The script starts automatically when the project opens."
+  },
+  "modal.commandRequired": {
+    "message": "Enter a command"
+  },
+  "modal.confirmSwitch": {
+    "message": "Ask for confirmation"
+  },
+  "modal.confirmSwitchDesc": {
+    "message": "Show a dialog before running."
+  },
+  "modal.inheritShell": {
+    "message": "Same as in settings ({shell})"
+  },
+  "modal.labelCommand": {
+    "message": "Command"
+  },
+  "modal.labelEnv": {
+    "message": "Environment variables"
+  },
+  "modal.labelName": {
+    "message": "Name"
+  },
+  "modal.labelShell": {
+    "message": "Shell"
+  },
+  "modal.labelWorkdir": {
+    "message": "Working folder"
+  },
+  "modal.namePlaceholder": {
+    "message": "For example: Dev server"
+  },
+  "modal.nameRequired": {
+    "message": "Enter a name"
+  },
+  "modal.saved": {
+    "message": "Script saved"
+  },
+  "modal.shellUnavailable": {
+    "message": "{label} — not found"
+  },
+  "modal.titleEdit": {
+    "message": "Edit script"
+  },
+  "modal.titleNew": {
+    "message": "New script"
+  },
+  "modal.workdirHint": {
+    "message": "Relative to the project folder, for example server"
+  },
+  "modal.workdirPlaceholder": {
+    "message": "Empty = project root"
+  },
+  "run.confirmBody": {
+    "message": "Run {name}?"
+  },
+  "run.confirmTitle": {
+    "message": "Run script"
+  },
+  "shell.auto": {
+    "message": "Auto"
+  },
+  "shell.autoWith": {
+    "message": "Auto ({shell})"
+  },
+  "shellHint.auto": {
+    "message": "The shell from settings will be used: {shell}."
+  },
+  "shellHint.bash": {
+    "message": "Git Bash: && and || work."
+  },
+  "shellHint.cmd": {
+    "message": "cmd.exe: && and || work."
+  },
+  "shellHint.powershell": {
+    "message": "PowerShell 5.1: && is not supported — use ; or separate commands."
+  },
+  "shellHint.pwsh": {
+    "message": "PowerShell 7: && and || work."
+  },
+  "status.error": {
+    "message": "error"
+  },
+  "status.exited": {
+    "message": "finished"
+  },
+  "status.failed": {
+    "message": "error"
+  },
+  "status.idle": {
+    "message": "not running"
+  },
+  "status.running": {
+    "message": "running"
+  },
+  "status.stopped": {
+    "message": "stopped"
+  },
+  "stopAll.confirmBody": {
+    "message": "Stop all running scripts for this project?"
+  },
+  "stopAll.confirmTitle": {
+    "message": "Stop all scripts"
+  },
+  "tab.add": {
+    "message": "Add script"
+  },
+  "tab.discover": {
+    "message": "Find commands"
+  },
+  "tab.discoverTooltip": {
+    "message": "Scan package.json, Makefile, composer.json, pyproject.toml, Cargo.toml and docker-compose.yml"
+  },
+  "tab.folderWarning": {
+    "message": "Select a project folder in the “Files” tab first — otherwise scripts won’t be able to run."
+  },
+  "tab.hint": {
+    "message": "The command runs in the project folder. At the bottom is a built-in terminal: commands and folder changes (cd) persist between requests. You can’t navigate outside the project folder."
+  },
+  "tab.stopAll": {
+    "message": "Stop all"
+  },
+  "tab.title": {
+    "message": "Project scripts"
+  },
+  "toast.allStopped": {
+    "message": "Scripts stopped"
+  },
+  "toast.deleted": {
+    "message": "Script deleted"
+  },
+  "toast.duplicated": {
+    "message": "Script duplicated"
+  },
+  "toast.restarting": {
+    "message": "Restarting “{name}”"
+  },
+  "toast.stopping": {
+    "message": "Stopping “{name}”"
+  }
+}

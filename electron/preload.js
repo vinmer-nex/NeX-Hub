@@ -17,6 +17,16 @@ contextBridge.exposeInMainWorld('nexhub', {
   installUpdate: () => ipcRenderer.invoke('nexhub:update:install'),
   openReleases: () => ipcRenderer.invoke('nexhub:update:openReleases'),
   setZoomFactor: (factor) => webFrame.setZoomFactor(factor),
+  lang: {
+    getState: () => ipcRenderer.invoke('nexhub:lang:state'),
+    setMode: (mode) => ipcRenderer.invoke('nexhub:lang:set-mode', mode),
+    onChanged: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (event, payload) => callback(payload);
+      ipcRenderer.on('nexhub:lang:changed', listener);
+      return () => ipcRenderer.removeListener('nexhub:lang:changed', listener);
+    }
+  },
   onScriptEvent: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (event, payload) => callback(payload);
