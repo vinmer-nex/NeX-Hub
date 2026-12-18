@@ -7986,6 +7986,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .set-account-row { gap: 12px; }
 .set-account-row > .avatar { flex: none; }
 .set-account-actions { gap: 6px; }
+.set-account-actions [data-action="menu"].is-open { color: var(--accent); background: var(--surface-3); }
 
 /* --- акценты в строке --- */
 .set-accent-grid {
@@ -8067,6 +8068,23 @@ body.density-spacious .kanban-cards { gap: 12px; }
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   scrollbar-width: none;
+}
+.account-menu {
+  min-width: 196px;
+  padding: 6px;
+}
+.account-menu .context-menu-item {
+  width: 100%;
+  text-align: left;
+}
+.account-menu .context-menu-item:focus-visible {
+  outline: none;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.account-menu .context-menu-item.danger:focus-visible {
+  background: var(--red-light);
+  color: var(--red);
 }
 .set-select-menu::-webkit-scrollbar,
 .set-tabs-menu::-webkit-scrollbar { display: none; }

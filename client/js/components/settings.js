@@ -720,7 +720,7 @@ function renderAccountRow(acc) {
     html += '<button class="btn btn-danger btn-sm" data-action="delete" title="' + escapeAttr(t('settings:account.delete')) + '">' + svgIcon('trash', 'sm') + ' <span>' + escapeHTML(t('settings:account.delete')) + '</span></button>';
   } else {
     html += '<button class="btn btn-primary btn-sm" data-action="switch">' + escapeHTML(t('settings:account.switch')) + '</button>';
-    html += '<button class="btn btn-tertiary btn-icon btn-sm" data-action="menu" title="' + escapeAttr(t('common:contextMenu.more')) + '" aria-label="' + escapeAttr(t('common:contextMenu.more')) + '">' + svgIcon('ellipsis', 'sm') + '</button>';
+    html += '<button class="btn btn-tertiary btn-icon btn-sm" data-action="menu" title="' + escapeAttr(t('common:contextMenu.more')) + '" aria-label="' + escapeAttr(t('common:contextMenu.more')) + '" aria-haspopup="menu" aria-expanded="false">' + svgIcon('ellipsis', 'sm') + '</button>';
   }
   html += '</div>';
   html += '</div>';
@@ -754,6 +754,77 @@ async function loadAccounts() {
   container.innerHTML = html;
 }
 
+let accountMenuSequence = 0;
+
+// Выпадающее меню действий аккаунта в стиле остальных селектов настроек:
+// без иконок, с подсветкой пункта и привязкой к кнопке «…».
+function openAccountMenu(anchor, acc) {
+  if (!anchor || !acc) return;
+  if (activeSettingsMenu && activeSettingsMenu.anchor === anchor) {
+    closeSettingsMenu();
+    return;
+  }
+
+  const menu = document.createElement('div');
+  menu.className = 'context-menu set-select-menu account-menu';
+  menu.setAttribute('role', 'menu');
+  menu.id = 'account-menu-' + (++accountMenuSequence);
+
+  const items = [
+    { label: t('settings:account.edit'), icon: 'edit', action: function() { openEditAccountModal(acc); } },
+    { label: t('settings:account.delete'), icon: 'trash', danger: true, action: function() { openDeleteAccountModal(acc); } }
+  ];
+
+  const buttons = [];
+  items.forEach(function(item) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'context-menu-item' + (item.danger ? ' danger' : '');
+    btn.setAttribute('role', 'menuitem');
+    const iconEl = document.createElement('span');
+    iconEl.className = 'context-menu-icon';
+    iconEl.innerHTML = svgIcon(item.icon, 'sm');
+    btn.appendChild(iconEl);
+    const label = document.createElement('span');
+    label.className = 'context-menu-label';
+    label.textContent = item.label;
+    btn.appendChild(label);
+    btn.addEventListener('click', function() {
+      closeSettingsMenu();
+      item.action();
+    });
+    buttons.push(btn);
+    menu.appendChild(btn);
+  });
+
+  let focusIndex = 0;
+  const focusItem = function(index) {
+    focusIndex = (index + buttons.length) % buttons.length;
+    if (buttons[focusIndex]) buttons[focusIndex].focus({ preventScroll: true });
+  };
+  menu.addEventListener('keydown', function(ev) {
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      focusItem(focusIndex + 1);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      focusItem(focusIndex - 1);
+    } else if (ev.key === 'Home') {
+      ev.preventDefault();
+      focusItem(0);
+    } else if (ev.key === 'End') {
+      ev.preventDefault();
+      focusItem(buttons.length - 1);
+    } else if (ev.key === 'Tab') {
+      closeSettingsMenu();
+      if (anchor && anchor.focus && anchor.isConnected) anchor.focus();
+    }
+  });
+
+  openSettingsMenu(anchor, menu);
+  focusItem(0);
+}
+
 function bindAccountEvents() {
   const addBtn = document.getElementById('btnAddAccount');
   if (addBtn) addBtn.addEventListener('click', function() {
@@ -783,14 +854,7 @@ function bindAccountEvents() {
     if (action === 'switch' && acc) openSwitchAccountModal(acc);
     else if (action === 'edit' && acc) openEditAccountModal(acc);
     else if (action === 'delete' && acc) openDeleteAccountModal(acc);
-    else if (action === 'menu' && acc) {
-      import('./context-menu.js').then(function(m) {
-        m.showMenu(e, [
-          { label: t('settings:account.edit'), icon: 'edit', action: function() { openEditAccountModal(acc); } },
-          { label: t('settings:account.delete'), icon: 'trash', danger: true, action: function() { openDeleteAccountModal(acc); } }
-        ]);
-      });
-    }
+    else if (action === 'menu' && acc) openAccountMenu(btn, acc);
   });
 }
 
