@@ -1223,6 +1223,11 @@ body.dark-theme .sidebar-tooltip {
   background: var(--accent-light);
   font-weight: 650;
 }
+.context-menu-item.is-focused {
+  background: var(--accent-light);
+  color: var(--accent);
+  outline: none;
+}
 .context-menu-item.disabled,
 .context-menu-item.disabled:hover {
   background: transparent;
@@ -8057,6 +8062,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
 }
 .set-select-menu::-webkit-scrollbar,
 .set-tabs-menu::-webkit-scrollbar { display: none; }
+.set-select-menu:focus { outline: none; }
 .set-select-menu .context-menu-separator,
 .set-tabs-menu .context-menu-separator { margin: 2px 2px; }
 .set-tabs-menu .context-menu-item { width: 100%; }

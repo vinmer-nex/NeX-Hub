@@ -6,26 +6,53 @@ data/
 save/
 uploads/
 *.db
+*.db-journal
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
+*.sqlite-*
+*.sqlite3-*
 
 # Локальные настройки и секреты
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.cer
+*.crt
+*.jks
+*.keystore
 
-# Результаты сборки
+# Результаты сборки и установщики
 release/
 dist/
 out/
+*.exe
+*.msi
+*.msix
+*.dmg
+*.pkg
+*.AppImage
+*.deb
+*.rpm
+*.blockmap
+latest.yml
+latest-mac.yml
+latest-linux.yml
 
 # Логи
 *.log
+*.log.*
+logs/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
 
 # Результаты локальных бенчмарков
 scripts/bench/*results*.json
@@ -33,21 +60,37 @@ scripts/bench/*results*.json
 # Черновики дизайна и локальные превью (не входят в сборку)
 preview/
 
-# Кэши инструментов
+# Кэши инструментов и покрытие тестов
 .cache/
 .opencode/
 .eslintcache
+.parcel-cache/
+coverage/
+.nyc_output/
+*.tsbuildinfo
 
-# Временные файлы
+# Временные файлы и резервные копии
 tmp/
 temp/
 *.tmp
 *.temp
 *.bak
+*.backup
+*.orig
+*.rej
+*.swp
+*.swo
+*~
 
 # ОС и редакторы
 .DS_Store
+._*
 Thumbs.db
+ehthumbs.db
 Desktop.ini
+$RECYCLE.BIN/
+.history/
 .vscode/
 .idea/
+*.iml
+*.code-workspace

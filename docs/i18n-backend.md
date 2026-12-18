@@ -1,6 +1,6 @@
 # Бэкенд: ошибки, уведомления и стабильные ID
 
-Документ фиксирует контракт этапа 12. Исходный код helper’ов — `electron/lib/backend-i18n.js`, каталоги — `client/locales/ru/{errors,errors-projects,errors-git,errors-scripts,errors-browser,events*,builtins}.json`.
+Документ фиксирует контракт этапа 12. Исходный код helper’ов — `electron/lib/backend-i18n.js`, каталоги — `client/locales/ru/{errors,errors-projects,errors-git,errors-scripts,errors-browser,events*,builtins}.json` (исходный язык) и `client/locales/en/` (полный английский перевод).
 
 ## 1. Ошибки API
 
@@ -116,7 +116,7 @@ backend.translateError('NOTE_TEXT_REQUIRED'); // локализованная с
 - Строковые пользовательские параметры ограничены 200 символами; билдеры обрезают их до создания дескриптора.
 - Валидация — `validateNotificationDescriptor` / `normalizeNotificationDescriptor`; ошибки валидации: `DESCRIPTOR_INVALID`, `DESCRIPTOR_UNKNOWN_TYPE`, `DESCRIPTOR_PARAMS_INVALID`, `DESCRIPTOR_PARAM_UNKNOWN`, `DESCRIPTOR_PARAM_REQUIRED`, `DESCRIPTOR_PARAM_INVALID`.
 - Рендер — `renderNotificationDescriptor(descriptor, locale)`; форматирование даты дедлайна происходит в момент показа (`formatDeadlineDate`), а не при сохранении.
-- `push()` пишет `descriptor` и одновременно legacy `title`/`body` (для старых читателей). Десктопное уведомление перерисовывает дескриптор в момент показа, поэтому новые уведомления ОС выходят на текущем языке. Уже показанное уведомление ОС не переводится после смены языка (им управляет ОС); история in-app уведомлений станет переводимой на этапе 14. Подробнее — `docs/i18n.md`, раздел «Нативные поверхности (этап 13)».
+- `push()` пишет `descriptor` и одновременно legacy `title`/`body` (для старых читателей). Десктопное уведомление перерисовывает дескриптор в момент показа, поэтому новые уведомления ОС выходят на текущем языке. Уже показанное уведомление ОС не переводится после смены языка (им управляет ОС); история in-app уведомлений с `descriptor` отображается через текущий переводчик и форматтеры, а legacy-записи без дескриптора остаются сохранённым текстом. Подробнее — `docs/i18n.md`, раздел «Нативные поверхности (этап 13)».
 
 ### 2.2. Миграция истории
 
@@ -128,11 +128,11 @@ backend.translateError('NOTE_TEXT_REQUIRED'); // локализованная с
 - идемпотентна: повторный запуск не меняет уже мигрированные записи;
 - `notifications.js` в `readHistory()` сравнивает сериализованный результат и записывает историю только при изменениях.
 
-Каталоги текстов: `ru/events.json` (общие/обновление), `ru/events-projects.json` (захват, дедлайны), `ru/events-scripts.json` (скрипты), `ru/events-git.json` и `ru/events-browser.json` (зарезервированы под доменные события).
+Каталоги текстов: `ru/events.json` и `en/events.json` (общие/обновление), `ru/events-projects.json` и `en/events-projects.json` (захват, дедлайны), `ru/events-scripts.json` и `en/events-scripts.json` (скрипты), `ru/events-git.json`, `en/events-git.json`, `ru/events-browser.json`, `en/events-browser.json` (зарезервированы под доменные события).
 
 ## 3. Стабильные ID встроенных сущностей
 
-Встроенные системные значения хранятся как ASCII-ID вида `builtin:<namespace>.<key>` и отображаются через `ru/builtins.json` (ключ — часть после `builtin:`).
+Встроенные системные значения хранятся как ASCII-ID вида `builtin:<namespace>.<key>` и отображаются через `{ru,en}/builtins.json` (ключ — часть после `builtin:`).
 
 | Где | Стабильный ID | Ключ `builtins` |
 | --- | --- | --- |

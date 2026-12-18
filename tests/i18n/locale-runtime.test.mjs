@@ -10,23 +10,29 @@ const {
   isLanguageMode,
   normalizeLanguageMode,
   baseLanguage,
-  requestedLocaleFor
+  initialLanguageFor
 } = require('../../electron/i18n-locale.js');
 
-test('language modes are fixed to system/ru/en with system as default', () => {
-  assert.deepEqual(LANGUAGE_MODES.slice(), ['system', 'ru', 'en']);
-  assert.equal(DEFAULT_LANGUAGE_MODE, 'system');
+test('language modes are fixed to ru/en with ru as default and fallback', () => {
+  assert.deepEqual(LANGUAGE_MODES.slice(), ['ru', 'en']);
+  assert.equal(DEFAULT_LANGUAGE_MODE, 'ru');
   assert.equal(FALLBACK_LOCALE, 'ru');
+  assert.equal(Object.isFrozen(LANGUAGE_MODES), true);
 });
 
-test('normalizeLanguageMode rejects unknown values', () => {
+test('normalizeLanguageMode rejects unknown, missing and legacy values', () => {
   assert.equal(normalizeLanguageMode('ru'), 'ru');
   assert.equal(normalizeLanguageMode('en'), 'en');
-  assert.equal(normalizeLanguageMode('system'), 'system');
-  assert.equal(normalizeLanguageMode('fr'), 'system');
-  assert.equal(normalizeLanguageMode(null), 'system');
-  assert.equal(normalizeLanguageMode(''), 'system');
+  assert.equal(normalizeLanguageMode('system'), 'ru');
+  assert.equal(normalizeLanguageMode('fr'), 'ru');
+  assert.equal(normalizeLanguageMode(null), 'ru');
+  assert.equal(normalizeLanguageMode(undefined), 'ru');
+  assert.equal(normalizeLanguageMode(''), 'ru');
+  assert.equal(isLanguageMode('ru'), true);
+  assert.equal(isLanguageMode('en'), true);
+  assert.equal(isLanguageMode('system'), false);
   assert.equal(isLanguageMode('de'), false);
+  assert.equal(isLanguageMode(''), false);
 });
 
 test('baseLanguage handles region, underscore and garbage tags', () => {
@@ -39,12 +45,15 @@ test('baseLanguage handles region, underscore and garbage tags', () => {
   assert.equal(baseLanguage(null), '');
 });
 
-test('requestedLocaleFor maps system locale to a language fallback', () => {
-  assert.equal(requestedLocaleFor('ru', 'en-US'), 'ru');
-  assert.equal(requestedLocaleFor('en', 'ru-RU'), 'en');
-  assert.equal(requestedLocaleFor('system', 'en-US'), 'en');
-  assert.equal(requestedLocaleFor('system', 'ru-RU'), 'ru');
-  assert.equal(requestedLocaleFor('system', 'de-DE'), 'de');
-  assert.equal(requestedLocaleFor('system', ''), 'ru');
-  assert.equal(requestedLocaleFor('unknown', 'de-DE'), 'de');
+test('initialLanguageFor detects a shipped language once from the system locale', () => {
+  assert.equal(initialLanguageFor('en-US'), 'en');
+  assert.equal(initialLanguageFor('EN-us'), 'en');
+  assert.equal(initialLanguageFor('en'), 'en');
+  assert.equal(initialLanguageFor('ru-RU'), 'ru');
+  assert.equal(initialLanguageFor('ru'), 'ru');
+  assert.equal(initialLanguageFor('de-DE'), 'ru');
+  assert.equal(initialLanguageFor('zh-Hans-CN'), 'ru');
+  assert.equal(initialLanguageFor(''), 'ru');
+  assert.equal(initialLanguageFor(null), 'ru');
+  assert.equal(initialLanguageFor(undefined), 'ru');
 });

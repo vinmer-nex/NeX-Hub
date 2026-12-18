@@ -1,65 +1,65 @@
 import store from './store.js';
 
 export const THEME_MODES = [
-  { id: 'light', label: 'Светлая', icon: 'sun' },
-  { id: 'dark', label: 'Тёмная', icon: 'moon' },
-  { id: 'system', label: 'Системная', icon: 'monitor' }
+  { id: 'light', label: 'light', icon: 'sun' },
+  { id: 'dark', label: 'dark', icon: 'moon' },
+  { id: 'system', label: 'system', icon: 'monitor' }
 ];
 
 export const ACCENTS = [
-  { id: 'clay', label: 'Глина', light: { accent: '#a45f2c', hover: '#81461f', light: 'rgba(164,95,44,.10)' }, dark: { accent: '#d59a63', hover: '#e0ad7d', light: 'rgba(213,154,99,.12)' } },
-  { id: 'blue', label: 'Синий', light: { accent: '#2f6df6', hover: '#1f57d6', light: '#eaf0ff' }, dark: { accent: '#4b84ff', hover: '#6f9bff', light: 'rgba(75,132,255,.14)' } },
-  { id: 'purple', label: 'Фиолетовый', light: { accent: '#7a45d6', hover: '#6a38c2', light: '#f0eafa' }, dark: { accent: '#a97cf0', hover: '#bc93f7', light: 'rgba(169,124,240,.14)' } },
-  { id: 'green', label: 'Зелёный', light: { accent: '#1a9e57', hover: '#158048', light: '#e6f5ed' }, dark: { accent: '#3ed07f', hover: '#5adb92', light: 'rgba(62,208,127,.14)' } },
-  { id: 'teal', label: 'Бирюзовый', light: { accent: '#0aa2b5', hover: '#088a9b', light: '#e0f6f9' }, dark: { accent: '#2ec7d9', hover: '#4fd3e2', light: 'rgba(46,199,217,.14)' } },
-  { id: 'orange', label: 'Оранжевый', light: { accent: '#c9770a', hover: '#ac6508', light: '#fbf0dd' }, dark: { accent: '#e0a33a', hover: '#eab35a', light: 'rgba(224,163,58,.14)' } },
-  { id: 'pink', label: 'Розовый', light: { accent: '#d6336c', hover: '#bd2a5e', light: '#fde9f0' }, dark: { accent: '#ff6ba1', hover: '#ff86b3', light: 'rgba(255,107,161,.14)' } },
-  { id: 'red', label: 'Красный', light: { accent: '#db3b34', hover: '#c22f29', light: '#fceae9' }, dark: { accent: '#ff6b63', hover: '#ff8880', light: 'rgba(255,107,99,.14)' } },
-  { id: 'graphite', label: 'Графит', light: { accent: '#556070', hover: '#454f5d', light: '#eef0f4' }, dark: { accent: '#9aa3b2', hover: '#b3bcc9', light: 'rgba(154,163,178,.16)' } }
+  { id: 'clay', label: 'clay', light: { accent: '#a45f2c', hover: '#81461f', light: 'rgba(164,95,44,.10)' }, dark: { accent: '#d59a63', hover: '#e0ad7d', light: 'rgba(213,154,99,.12)' } },
+  { id: 'blue', label: 'blue', light: { accent: '#2f6df6', hover: '#1f57d6', light: '#eaf0ff' }, dark: { accent: '#4b84ff', hover: '#6f9bff', light: 'rgba(75,132,255,.14)' } },
+  { id: 'purple', label: 'purple', light: { accent: '#7a45d6', hover: '#6a38c2', light: '#f0eafa' }, dark: { accent: '#a97cf0', hover: '#bc93f7', light: 'rgba(169,124,240,.14)' } },
+  { id: 'green', label: 'green', light: { accent: '#1a9e57', hover: '#158048', light: '#e6f5ed' }, dark: { accent: '#3ed07f', hover: '#5adb92', light: 'rgba(62,208,127,.14)' } },
+  { id: 'teal', label: 'teal', light: { accent: '#0aa2b5', hover: '#088a9b', light: '#e0f6f9' }, dark: { accent: '#2ec7d9', hover: '#4fd3e2', light: 'rgba(46,199,217,.14)' } },
+  { id: 'orange', label: 'orange', light: { accent: '#c9770a', hover: '#ac6508', light: '#fbf0dd' }, dark: { accent: '#e0a33a', hover: '#eab35a', light: 'rgba(224,163,58,.14)' } },
+  { id: 'pink', label: 'pink', light: { accent: '#d6336c', hover: '#bd2a5e', light: '#fde9f0' }, dark: { accent: '#ff6ba1', hover: '#ff86b3', light: 'rgba(255,107,161,.14)' } },
+  { id: 'red', label: 'red', light: { accent: '#db3b34', hover: '#c22f29', light: '#fceae9' }, dark: { accent: '#ff6b63', hover: '#ff8880', light: 'rgba(255,107,99,.14)' } },
+  { id: 'graphite', label: 'graphite', light: { accent: '#556070', hover: '#454f5d', light: '#eef0f4' }, dark: { accent: '#9aa3b2', hover: '#b3bcc9', light: 'rgba(154,163,178,.16)' } }
 ];
 
 export const CORNERS = [
-  { id: 'sharp', label: 'Острые', vars: { '--radius-xs': '2px', '--radius-sm': '3px', '--radius': '4px', '--radius-lg': '6px', '--radius-xl': '8px', '--radius-2xl': '10px' } },
-  { id: 'default', label: 'Обычные', vars: { '--radius-xs': '6px', '--radius-sm': '8px', '--radius': '9px', '--radius-lg': '12px', '--radius-xl': '16px', '--radius-2xl': '22px' } },
-  { id: 'round', label: 'Круглые', vars: { '--radius-xs': '10px', '--radius-sm': '14px', '--radius': '18px', '--radius-lg': '24px', '--radius-xl': '30px', '--radius-2xl': '40px' } }
+  { id: 'sharp', label: 'sharp', vars: { '--radius-xs': '2px', '--radius-sm': '3px', '--radius': '4px', '--radius-lg': '6px', '--radius-xl': '8px', '--radius-2xl': '10px' } },
+  { id: 'default', label: 'default', vars: { '--radius-xs': '6px', '--radius-sm': '8px', '--radius': '9px', '--radius-lg': '12px', '--radius-xl': '16px', '--radius-2xl': '22px' } },
+  { id: 'round', label: 'round', vars: { '--radius-xs': '10px', '--radius-sm': '14px', '--radius': '18px', '--radius-lg': '24px', '--radius-xl': '30px', '--radius-2xl': '40px' } }
 ];
 
 export const DENSITIES = [
-  { id: 'compact', label: 'Компактно' },
-  { id: 'default', label: 'Обычно' },
-  { id: 'spacious', label: 'Просторно' }
+  { id: 'compact', label: 'compact' },
+  { id: 'default', label: 'default' },
+  { id: 'spacious', label: 'spacious' }
 ];
 
 export const SCALES = [90, 100, 110, 125];
 
 export const FONTS = [
-  { id: 'system', label: 'Geist', stack: "'Geist', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif" },
-  { id: 'arial', label: 'Arial', stack: "Arial, 'Helvetica Neue', Helvetica, sans-serif" },
-  { id: 'verdana', label: 'Verdana', stack: "Verdana, Geneva, Tahoma, sans-serif" },
-  { id: 'tahoma', label: 'Tahoma', stack: "Tahoma, Verdana, 'Segoe UI', sans-serif" },
-  { id: 'trebuchet', label: 'Trebuchet MS', stack: "'Trebuchet MS', 'Lucida Grande', 'Lucida Sans Unicode', sans-serif" },
-  { id: 'calibri', label: 'Calibri', stack: "Calibri, Candara, 'Segoe UI', sans-serif" },
-  { id: 'georgia', label: 'Georgia', stack: "Georgia, 'Times New Roman', serif" },
-  { id: 'cambria', label: 'Cambria', stack: "Cambria, Georgia, 'Times New Roman', serif" },
-  { id: 'times', label: 'Times New Roman', stack: "'Times New Roman', Times, serif" },
-  { id: 'serif', label: 'С засечками', stack: "Georgia, 'Times New Roman', 'Noto Serif', serif" },
-  { id: 'consolas', label: 'Consolas', stack: "Consolas, 'Courier New', monospace" },
-  { id: 'mono', label: 'Моно', stack: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace" }
+  { id: 'system', label: 'system', stack: "'Geist', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif" },
+  { id: 'arial', label: 'arial', stack: "Arial, 'Helvetica Neue', Helvetica, sans-serif" },
+  { id: 'verdana', label: 'verdana', stack: "Verdana, Geneva, Tahoma, sans-serif" },
+  { id: 'tahoma', label: 'tahoma', stack: "Tahoma, Verdana, 'Segoe UI', sans-serif" },
+  { id: 'trebuchet', label: 'trebuchet', stack: "'Trebuchet MS', 'Lucida Grande', 'Lucida Sans Unicode', sans-serif" },
+  { id: 'calibri', label: 'calibri', stack: "Calibri, Candara, 'Segoe UI', sans-serif" },
+  { id: 'georgia', label: 'georgia', stack: "Georgia, 'Times New Roman', serif" },
+  { id: 'cambria', label: 'cambria', stack: "Cambria, Georgia, 'Times New Roman', serif" },
+  { id: 'times', label: 'times', stack: "'Times New Roman', Times, serif" },
+  { id: 'serif', label: 'serif', stack: "Georgia, 'Times New Roman', 'Noto Serif', serif" },
+  { id: 'consolas', label: 'consolas', stack: "Consolas, 'Courier New', monospace" },
+  { id: 'mono', label: 'mono', stack: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace" }
 ];
 
 // Вкладки внутри проекта: порядок и подписи для настроек видимости
 export const PROJECT_TABS = [
-  { id: 'notes', label: 'Заметки', icon: 'note' },
-  { id: 'checklist', label: 'Чеклист', icon: 'check' },
-  { id: 'milestones', label: 'Вехи', icon: 'flag' },
-  { id: 'versions', label: 'Версии', icon: 'git-branch' },
-  { id: 'photos', label: 'Фото', icon: 'image' },
-  { id: 'comments', label: 'Комментарии', short: 'Комм.', icon: 'message-square' },
-  { id: 'mindmap', label: 'Mind Map', icon: 'mindmap' },
-  { id: 'activity', label: 'Лог', icon: 'activity' },
-  { id: 'files', label: 'Файлы', icon: 'folder' },
-  { id: 'scripts', label: 'Скрипты', icon: 'terminal' },
-  { id: 'git', label: 'Git', icon: 'git-commit' }
+  { id: 'notes', label: 'notes', icon: 'note' },
+  { id: 'checklist', label: 'checklist', icon: 'check' },
+  { id: 'milestones', label: 'milestones', icon: 'flag' },
+  { id: 'versions', label: 'versions', icon: 'git-branch' },
+  { id: 'photos', label: 'photos', icon: 'image' },
+  { id: 'comments', label: 'comments', short: 'comments', icon: 'message-square' },
+  { id: 'mindmap', label: 'mindmap', icon: 'mindmap' },
+  { id: 'activity', label: 'activity', icon: 'activity' },
+  { id: 'files', label: 'files', icon: 'folder' },
+  { id: 'scripts', label: 'scripts', icon: 'terminal' },
+  { id: 'git', label: 'git', icon: 'git-commit' }
 ];
 
 const PROJECT_TABS_KEY = 'projectTabs';
@@ -320,6 +320,7 @@ export function resetAppearance() {
     localStorage.setItem('fontFamily', 'system');
     localStorage.removeItem(CUSTOM_ACCENT_KEY);
     localStorage.removeItem(PROJECT_TABS_KEY);
+    localStorage.removeItem(PROJECT_TABS_NEW_KEY);
   } catch (e) { /* localStorage может быть недоступен */ }
   applyAppearance();
 }

@@ -201,3 +201,65 @@ test('loadLocaleData reports missing and unreadable catalogs', async () => {
       /disk exploded/.test(error.message)
   );
 });
+
+test('loadLocaleData reads catalogs in parallel with bounded concurrency', async () => {
+  const namespaces = ['ns1', 'ns2', 'ns3', 'ns4', 'ns5', 'ns6', 'ns7', 'ns8'];
+  const manifest = {
+    sourceLocale: 'ru',
+    fallbackLocale: 'ru',
+    locales: [{ code: 'ru', nativeName: 'Русский' }],
+    namespaces
+  };
+  let active = 0;
+  let maxActive = 0;
+  let calls = 0;
+
+  const loaded = await loadLocaleData({
+    manifest,
+    locale: 'ru',
+    readCatalog: async (locale, namespace) => {
+      calls += 1;
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active -= 1;
+      return { [namespace]: { message: 'ok ' + namespace } };
+    }
+  });
+
+  assert.equal(calls, namespaces.length);
+  assert.ok(maxActive > 1, 'expected catalog reads to overlap');
+  assert.ok(maxActive <= 6, 'expected catalog reads to be bounded to 6');
+  assert.deepEqual(Object.keys(loaded.catalogs.ru).sort(), namespaces.slice().sort());
+  for (const namespace of namespaces) {
+    assert.equal(loaded.catalogs.ru[namespace][namespace].message, 'ok ' + namespace);
+  }
+});
+
+test('loadLocaleData reports the earliest chain failure regardless of completion order', async () => {
+  const manifest = {
+    sourceLocale: 'ru',
+    fallbackLocale: 'ru',
+    locales: [{ code: 'ru', nativeName: 'Русский' }],
+    namespaces: ['first', 'second']
+  };
+
+  await assert.rejects(
+    () => loadLocaleData({
+      manifest,
+      locale: 'ru',
+      readCatalog: async (locale, namespace) => {
+        if (namespace === 'first') {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          throw new Error('first failed');
+        }
+        throw new Error('second failed');
+      }
+    }),
+    (error) => error instanceof CatalogError &&
+      error.code === 'CATALOG_READ_FAILED' &&
+      error.locale === 'ru' &&
+      error.namespace === 'first' &&
+      /first failed/.test(error.message)
+  );
+});

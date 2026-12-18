@@ -1,8 +1,8 @@
 // Pure helpers for the application language setting. Kept free of Electron
 // and the database so they can be unit-tested in plain Node.
 
-const LANGUAGE_MODES = Object.freeze(['system', 'ru', 'en']);
-const DEFAULT_LANGUAGE_MODE = 'system';
+const LANGUAGE_MODES = Object.freeze(['ru', 'en']);
+const DEFAULT_LANGUAGE_MODE = 'ru';
 const FALLBACK_LOCALE = 'ru';
 
 function isLanguageMode(value) {
@@ -21,12 +21,13 @@ function baseLanguage(tag) {
   return /^[a-z]{2,8}$/.test(base) ? base : '';
 }
 
-// Requested locale for a mode. For `system` we ask the catalog loader for the
-// OS language; its fallback chain (language-region -> language -> ru) picks the
-// effective catalog, or `ru` when the language is not shipped.
-function requestedLocaleFor(mode, systemLocale) {
-  if (isLanguageMode(mode) && mode !== 'system') return mode;
-  return baseLanguage(systemLocale) || FALLBACK_LOCALE;
+// Initial/migrated setting: detect the UI language once from the OS locale.
+// Only shipped interface languages (`ru`, `en`) are selectable; an unsupported
+// or empty system language falls back to `ru`. Region stays available for
+// Intl formatting via locale tags, not as a separate language mode.
+function initialLanguageFor(systemLocale) {
+  const language = baseLanguage(systemLocale);
+  return isLanguageMode(language) ? language : FALLBACK_LOCALE;
 }
 
 module.exports = {
@@ -36,5 +37,5 @@ module.exports = {
   isLanguageMode,
   normalizeLanguageMode,
   baseLanguage,
-  requestedLocaleFor
+  initialLanguageFor
 };

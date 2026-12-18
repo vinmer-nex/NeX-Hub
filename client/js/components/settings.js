@@ -52,6 +52,7 @@ let settingsSearchCache = null;
 let activeSearchMatches = [];
 let activeSearchIndex = 0;
 let searchRevealToken = 0;
+let settingsBindTimer = 0;
 
 function escapeAttr(value) {
   return escapeHTML(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -71,6 +72,11 @@ function normalizeSettingsTabId(tab) {
   if (tab === 'language') return 'appearance';
   if (tab === 'browser' || tab === 'scripts') return 'environment';
   return tab;
+}
+
+function resolveSettingsTab(tab) {
+  const normalized = normalizeSettingsTabId(tab || 'profile');
+  return SECTIONS.some(function(section) { return section.id === normalized; }) ? normalized : 'profile';
 }
 
 function setGroup(label, body, opts) {
@@ -96,7 +102,7 @@ function setRow(title, desc, control, opts) {
 
 function setSelect(id, optionsHtml, attrs) {
   return '<span class="set-select-wrap">' +
-    '<select class="set-select" id="' + id + '"' + (attrs ? ' ' + attrs : '') + '>' + optionsHtml + '</select>' +
+    '<select class="set-select" id="' + id + '" aria-haspopup="listbox" aria-expanded="false"' + (attrs ? ' ' + attrs : '') + '>' + optionsHtml + '</select>' +
     svgIcon('chevron-down', 'sm') +
   '</span>';
 }
@@ -145,7 +151,10 @@ function openSettingsMenu(anchor, menu) {
 
   document.body.appendChild(menu);
   if (anchor && anchor.classList) anchor.classList.add('is-open');
-  if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
+  if (anchor && anchor.setAttribute) {
+    anchor.setAttribute('aria-expanded', 'true');
+    if (menu.id) anchor.setAttribute('aria-controls', menu.id);
+  }
 
   const rect = anchor.getBoundingClientRect();
   const pad = 8;
@@ -166,6 +175,68 @@ function openSettingsMenu(anchor, menu) {
 
   menu.style.left = Math.round(left) + 'px';
   menu.style.top = Math.round(top) + 'px';
+
+  let menuKeyDown = null;
+  if (menu.getAttribute('role') === 'listbox') {
+    const items = Array.prototype.slice.call(menu.querySelectorAll('[role="option"]'));
+    const enabled = items.filter(function(item) {
+      return !item.classList.contains('disabled') && item.getAttribute('aria-disabled') !== 'true';
+    });
+    let focusIndex = enabled.findIndex(function(item) { return item.classList.contains('is-active'); });
+    if (focusIndex < 0) focusIndex = 0;
+
+    menu.tabIndex = -1;
+    const setFocused = function(index) {
+      enabled.forEach(function(item) { item.classList.remove('is-focused'); });
+      const item = enabled[index];
+      if (!item) {
+        menu.removeAttribute('aria-activedescendant');
+        return;
+      }
+      focusIndex = index;
+      item.classList.add('is-focused');
+      menu.setAttribute('aria-activedescendant', item.id);
+    };
+    setFocused(focusIndex);
+
+    menuKeyDown = function(ev) {
+      if (!activeSettingsMenu || activeSettingsMenu.menu !== menu) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeSettingsMenu();
+        if (anchor && anchor.focus && anchor.isConnected) anchor.focus();
+        return;
+      }
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'Home' || ev.key === 'End') {
+        if (!enabled.length) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        let next = focusIndex;
+        if (ev.key === 'Home') next = 0;
+        else if (ev.key === 'End') next = enabled.length - 1;
+        else if (ev.key === 'ArrowDown') next = (focusIndex + 1) % enabled.length;
+        else next = (focusIndex - 1 + enabled.length) % enabled.length;
+        setFocused(next);
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const item = enabled[focusIndex];
+        if (item) item.click();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeSettingsMenu();
+        if (anchor && anchor.focus && anchor.isConnected) anchor.focus();
+      }
+    };
+    menu.addEventListener('keydown', menuKeyDown);
+    if (menu.focus) menu.focus({ preventScroll: true });
+  }
 
   const onDocDown = function(ev) {
     if (menu.contains(ev.target)) return;
@@ -191,6 +262,11 @@ function openSettingsMenu(anchor, menu) {
       document.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', onViewport);
       window.removeEventListener('scroll', onViewport, true);
+      if (menuKeyDown) menu.removeEventListener('keydown', menuKeyDown);
+      if (anchor && anchor.removeAttribute) {
+        anchor.removeAttribute('aria-controls');
+        anchor.removeAttribute('aria-activedescendant');
+      }
     }
   };
 
@@ -203,16 +279,24 @@ function openSettingsMenu(anchor, menu) {
   }, 0);
 }
 
+let selectMenuSequence = 0;
+
 function buildSelectMenu(select) {
   const menu = document.createElement('div');
   menu.className = 'context-menu set-select-menu';
   menu.setAttribute('role', 'listbox');
+  menu.id = 'set-select-menu-' + (++selectMenuSequence);
+  if (select.getAttribute && select.getAttribute('aria-label')) {
+    menu.setAttribute('aria-label', select.getAttribute('aria-label'));
+  }
 
-  Array.prototype.forEach.call(select.options, function(opt) {
+  Array.prototype.forEach.call(select.options, function(opt, index) {
     const item = document.createElement('div');
     item.className = 'context-menu-item' + (opt.selected ? ' is-active' : '') + (opt.disabled ? ' disabled' : '');
+    item.id = menu.id + '-option-' + index;
     item.setAttribute('role', 'option');
     item.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+    if (opt.disabled) item.setAttribute('aria-disabled', 'true');
 
     const label = document.createElement('span');
     label.className = 'context-menu-label';
@@ -233,7 +317,9 @@ function buildSelectMenu(select) {
         select.value = opt.value;
         fitSelectWidth(select);
         closeSettingsMenu();
-        if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+        if (changed || select.id === 'languageSelect') {
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
         if (select.isConnected) select.focus();
       });
     }
@@ -245,7 +331,6 @@ function buildSelectMenu(select) {
 }
 
 function openSelectMenu(select) {
-  select.focus();
   openSettingsMenu(select, buildSelectMenu(select));
 }
 
@@ -317,7 +402,8 @@ export function renderSettings() {
   activeSearchMatches = [];
   activeSearchIndex = 0;
   searchRevealToken += 1;
-  let active = normalizeSettingsTabId(store.currentSettingsTab || 'profile');
+  const active = resolveSettingsTab(store.currentSettingsTab);
+  if (store.currentSettingsTab !== active) store.currentSettingsTab = active;
   const section = SECTIONS.find(function(s) { return s.id === active; }) || SECTIONS[0];
 
   let html = '';
@@ -362,8 +448,16 @@ export function renderSettings() {
   html += '</div>';
   html += '</div></div>';
 
-  setTimeout(function() { bindSettingsEvents(); }, 0);
+  scheduleSettingsEvents();
   return html;
+}
+
+function scheduleSettingsEvents() {
+  if (settingsBindTimer) clearTimeout(settingsBindTimer);
+  settingsBindTimer = setTimeout(function() {
+    settingsBindTimer = 0;
+    bindSettingsEvents();
+  }, 0);
 }
 
 function renderSection(id) {
@@ -1059,7 +1153,7 @@ function languageRow() {
   const state = getLanguageState();
   const available = Array.isArray(state.available) ? state.available : [];
   const title = t('system:language.title');
-  const current = state.mode === 'system' ? state.locale : state.mode;
+  const current = state.mode;
 
   let options = '';
   available.forEach(function(item) {
@@ -1083,7 +1177,7 @@ function paintLanguageControls() {
   const state = getLanguageState();
   const select = document.getElementById('languageSelect');
   if (select) {
-    select.value = state.mode === 'system' ? state.locale : state.mode;
+    select.value = state.mode;
     select.disabled = false;
     fitSelectWidth(select);
   }
@@ -1093,7 +1187,7 @@ async function changeLanguageMode(mode) {
   if (languageBusy || !mode) return;
 
   const state = getLanguageState();
-  if (mode === state.mode) { paintLanguageControls(); return; }
+  if (mode === state.mode && !state.error) { paintLanguageControls(); return; }
 
   // Несохранённый ввод важнее смены языка: отменяем переключение, пока
   // пользователь не сохранит или не отменит правки.
@@ -2908,10 +3002,11 @@ function openSettingsSearchEntry(entry) {
 }
 
 function activateSettingsTab(tab) {
-  const next = normalizeSettingsTabId(tab);
-  if (!next || next === normalizeSettingsTabId(store.currentSettingsTab)) return;
+  const next = resolveSettingsTab(tab);
+  const current = resolveSettingsTab(store.currentSettingsTab);
+  if (store.currentSettingsTab !== next) store.currentSettingsTab = next;
+  if (!next || next === current) return;
   stopHotkeyRecording();
-  store.currentSettingsTab = next;
 
   document.querySelectorAll('.settings-nav-item').forEach(function(el) {
     el.classList.toggle('active', el.dataset.tab === next);
@@ -3008,7 +3103,8 @@ function bindSettingsEvents() {
 }
 
 function bindSectionEvents(tab) {
-  tab = normalizeSettingsTabId(tab);
+  tab = resolveSettingsTab(tab);
+  if (store.currentSettingsTab !== tab) store.currentSettingsTab = tab;
   fitSettingsSelects();
   if (tab === 'profile') {
     bindProfileEvents();

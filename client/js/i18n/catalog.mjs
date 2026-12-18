@@ -366,43 +366,84 @@ export async function loadLocaleData({ manifest: rawManifest, locale, readCatalo
   const requestedLocale = requestedTag || manifest.fallbackLocale;
   const available = manifest.locales.map((item) => item.code);
   const chain = resolveLocaleChain(requestedLocale, available, manifest.fallbackLocale);
-  const catalogs = {};
 
+  const tasks = [];
   for (const loc of chain) {
-    catalogs[loc] = {};
     for (const namespace of manifest.namespaces) {
-      let raw;
+      tasks.push({ locale: loc, namespace });
+    }
+  }
+
+  async function readTask(task) {
+    const loc = task.locale;
+    const namespace = task.namespace;
+    let raw;
+    try {
+      raw = await readCatalog(loc, namespace);
+    } catch (error) {
+      if (error instanceof CatalogError) throw error;
+      throw new CatalogError(
+        'CATALOG_READ_FAILED',
+        'Failed to read catalog ' + loc + '/' + namespace + ': ' + (error && error.message ? error.message : String(error)),
+        { locale: loc, namespace, cause: error }
+      );
+    }
+    if (raw === undefined || raw === null) {
+      throw new CatalogError(
+        'CATALOG_MISSING',
+        'Catalog not found: ' + loc + '/' + namespace,
+        { locale: loc, namespace }
+      );
+    }
+    if (typeof raw === 'string') {
+      return parseCatalogText(raw, {
+        locale: loc,
+        namespace,
+        file: loc + '/' + namespace + '.json'
+      });
+    }
+    return normalizeCatalog(raw, {
+      locale: loc,
+      namespace,
+      file: loc + '/' + namespace + '.json'
+    });
+  }
+
+  // Load every catalog of the fallback chain in parallel, bounded so a large
+  // manifest does not launch an unbounded number of requests. Results and
+  // errors keep the original chain/namespace order, so reporting is stable.
+  const results = new Array(tasks.length);
+  let nextTask = 0;
+  let stopScheduling = false;
+  const concurrency = Math.max(1, Math.min(6, tasks.length));
+
+  async function worker() {
+    while (true) {
+      if (stopScheduling) return;
+      const index = nextTask;
+      if (index >= tasks.length) return;
+      nextTask += 1;
       try {
-        raw = await readCatalog(loc, namespace);
+        results[index] = { ok: true, catalog: await readTask(tasks[index]) };
       } catch (error) {
-        if (error instanceof CatalogError) throw error;
-        throw new CatalogError(
-          'CATALOG_READ_FAILED',
-          'Failed to read catalog ' + loc + '/' + namespace + ': ' + (error && error.message ? error.message : String(error)),
-          { locale: loc, namespace, cause: error }
-        );
-      }
-      if (raw === undefined || raw === null) {
-        throw new CatalogError(
-          'CATALOG_MISSING',
-          'Catalog not found: ' + loc + '/' + namespace,
-          { locale: loc, namespace }
-        );
-      }
-      if (typeof raw === 'string') {
-        catalogs[loc][namespace] = parseCatalogText(raw, {
-          locale: loc,
-          namespace,
-          file: loc + '/' + namespace + '.json'
-        });
-      } else {
-        catalogs[loc][namespace] = normalizeCatalog(raw, {
-          locale: loc,
-          namespace,
-          file: loc + '/' + namespace + '.json'
-        });
+        results[index] = { ok: false, error };
+        stopScheduling = true;
+        return;
       }
     }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  for (let i = 0; i < tasks.length; i++) {
+    if (results[i] && results[i].ok === false) throw results[i].error;
+  }
+
+  const catalogs = {};
+  for (const loc of chain) catalogs[loc] = {};
+  for (let i = 0; i < tasks.length; i++) {
+    const task = tasks[i];
+    catalogs[task.locale][task.namespace] = results[i].catalog;
   }
 
   return {

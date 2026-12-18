@@ -1,6 +1,6 @@
 // Main-process language runtime.
 //
-// The language mode (`system | ru | en`) is an application-wide setting stored
+// The language mode (`ru | en`) is an application-wide setting stored
 // in `app_settings`. The main process is the single source of truth: it loads
 // the catalogs from `client/locales`, keeps a synchronous translator for the
 // main process itself and notifies every renderer when the locale changes.
@@ -20,7 +20,7 @@ const {
   FALLBACK_LOCALE,
   isLanguageMode,
   normalizeLanguageMode,
-  requestedLocaleFor
+  initialLanguageFor
 } = require('./i18n-locale');
 
 const SETTING_KEY = 'language';
@@ -114,7 +114,7 @@ function getState() {
     mode,
     locale: translator ? translator.locale : FALLBACK_LOCALE,
     dir: translator ? translator.dir : 'ltr',
-    requestedLocale: requestedLocaleFor(mode, app.getLocale()),
+    requestedLocale: mode,
     sourceLocale: translator ? translator.sourceLocale : FALLBACK_LOCALE,
     fallbackLocale: translator ? translator.fallbackLocale : FALLBACK_LOCALE,
     available: localeEntries(),
@@ -151,7 +151,7 @@ function notifyChange() {
 async function applyMode(nextMode, options) {
   const opts = options || {};
   const next = normalizeLanguageMode(nextMode);
-  const requested = opts.requestedLocale || requestedLocaleFor(next, app.getLocale());
+  const requested = opts.requestedLocale || next;
 
   const translator = await loadTranslator(requested);
 
@@ -177,22 +177,35 @@ async function initialize() {
   const core = await loadCore();
   manifest = await readManifest(core);
 
-  let stored = DEFAULT_LANGUAGE_MODE;
+  let rawStored;
   try {
-    stored = normalizeLanguageMode(settings.get(SETTING_KEY));
+    rawStored = settings.get(SETTING_KEY);
   } catch (error) {
-    stored = DEFAULT_LANGUAGE_MODE;
+    rawStored = undefined;
+  }
+  // Missing, legacy `system` or invalid stored values are resolved once from
+  // the OS locale and persisted as an explicit `ru`/`en` choice.
+  const needsMigration = !isLanguageMode(rawStored);
+  let stored = rawStored;
+  if (needsMigration) {
+    let systemLocale = '';
+    try {
+      systemLocale = typeof app.getLocale === 'function' ? app.getLocale() : '';
+    } catch (error) {
+      systemLocale = '';
+    }
+    stored = initialLanguageFor(systemLocale);
   }
 
   try {
-    await applyMode(stored, { persist: false, notify: false });
+    await applyMode(stored, { persist: needsMigration, notify: false });
     return getState();
   } catch (error) {
     console.error('[i18n:main] Failed to load locale, falling back to', FALLBACK_LOCALE, error);
     try {
       // Safe fallback: keep the requested mode, but show the reserve language.
       await applyMode(stored, {
-        persist: false,
+        persist: needsMigration,
         notify: false,
         requestedLocale: FALLBACK_LOCALE
       });
@@ -204,16 +217,8 @@ async function initialize() {
   }
 }
 
-function init() {
-  if (initPromise) return initPromise;
-
-  ipcMain.handle(STATE_CHANNEL, async () => {
-    await initPromise;
-    return getState();
-  });
-
-  ipcMain.handle(SET_CHANNEL, async (event, nextMode) => {
-    await initPromise;
+function changeLanguage(nextMode) {
+  return enqueue(async () => {
     if (!isLanguageMode(nextMode)) {
       return {
         ok: false,
@@ -223,10 +228,12 @@ function init() {
     }
 
     const current = getState();
-    if (nextMode === current.mode) return { ok: true, state: current };
+    // A same-mode request is a no-op only while the last change has not left
+    // an error behind; otherwise retry so the user can recover after a failure.
+    if (nextMode === current.mode && !lastError) return { ok: true, state: current };
 
     try {
-      const state = await enqueue(() => applyMode(nextMode, { persist: true }));
+      const state = await applyMode(nextMode, { persist: true });
       return { ok: true, state };
     } catch (error) {
       lastError = error;
@@ -240,6 +247,20 @@ function init() {
         state: getState()
       };
     }
+  });
+}
+
+function init() {
+  if (initPromise) return initPromise;
+
+  ipcMain.handle(STATE_CHANNEL, async () => {
+    await initPromise;
+    return getState();
+  });
+
+  ipcMain.handle(SET_CHANNEL, async (event, nextMode) => {
+    await initPromise;
+    return changeLanguage(nextMode);
   });
 
   initPromise = initialize().catch((error) => {
@@ -297,7 +318,7 @@ module.exports = {
   getState,
   getMode,
   getLocale,
-  setMode: (nextMode) => enqueue(() => applyMode(nextMode, { persist: true })),
+  setMode: (nextMode) => changeLanguage(nextMode),
   t,
   has,
   getI18n,

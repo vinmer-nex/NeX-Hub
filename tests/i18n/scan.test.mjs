@@ -13,7 +13,8 @@ const {
   scanHtml,
   runScan,
   loadAllowlist,
-  parseArgs
+  parseArgs,
+  INTENTIONAL_CYRILLIC_FILES
 } = require('../../scripts/i18n-scan.js');
 
 test('JS scanner finds Cyrillic literals but ignores comments and regex literals', () => {
@@ -133,6 +134,18 @@ test('scanner ignores technical/vendor/node_modules directories by default', () 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('scanner skips documented non-UI Cyrillic files such as pseudo character maps', () => {
+  const entry = INTENTIONAL_CYRILLIC_FILES.get('client/js/i18n/pseudo.mjs');
+  assert.ok(entry && /pseudo-localization/i.test(entry));
+
+  const result = runScan({
+    targets: [path.join(ROOT, 'client', 'js', 'i18n', 'pseudo.mjs')],
+    allowlistPath: null
+  });
+  assert.equal(result.filesScanned, 0);
+  assert.equal(result.violations.length, 0);
 });
 
 test('scanner CLI parses arguments and reports fixture output', () => {

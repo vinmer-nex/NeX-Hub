@@ -48,13 +48,16 @@ export function detectMode(explicitMode) {
   return 'production';
 }
 
+const NAMESPACE_RE = /^[a-z0-9][a-z0-9-]*$/;
+const MESSAGE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 export function parseTranslationKey(key) {
   if (typeof key !== 'string') return null;
   const index = key.indexOf(':');
   if (index <= 0 || index === key.length - 1) return null;
   const namespace = key.slice(0, index);
   const messageKey = key.slice(index + 1);
-  if (!namespace || !messageKey) return null;
+  if (!NAMESPACE_RE.test(namespace) || !MESSAGE_KEY_RE.test(messageKey)) return null;
   return { namespace, messageKey };
 }
 

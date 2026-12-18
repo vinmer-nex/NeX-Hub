@@ -4,7 +4,8 @@
  * Hardcoded-string scanner for JS and HTML UI files.
  *
  * Finds Cyrillic text in JS string/template literals and HTML text/attributes,
- * ignoring comments, locale catalogs, vendor code, tests and technical files.
+ * ignoring comments, locale catalogs, vendor code, tests, technical files and
+ * a short documented list of files whose Cyrillic literals are not UI text.
  * Explicit exceptions live in scripts/i18n-scan-allowlist.json and must have a
  * reason.
  *
@@ -33,6 +34,16 @@ const IGNORED_DIRS = new Set([
 const KEYWORDS_BEFORE_REGEX = new Set([
   'return', 'throw', 'case', 'delete', 'void', 'typeof', 'instanceof', 'in',
   'of', 'new', 'do', 'else', 'yield', 'await'
+]);
+
+// Whole files that intentionally contain Cyrillic literals which are not UI
+// copy. Keeping this list explicit avoids allowlisting every character entry
+// while still documenting why the file is skipped.
+const INTENTIONAL_CYRILLIC_FILES = new Map([
+  [
+    'client/js/i18n/pseudo.mjs',
+    'Pseudo-localization character maps (Cyrillic source/destination tables); not user-facing text.'
+  ]
 ]);
 
 function isPlainObject(value) {
@@ -604,6 +615,7 @@ function shouldIgnoreDir(absDir) {
 function shouldIgnoreFile(absFile) {
   const rel = normalizeSlashes(path.relative(ROOT, absFile));
   if (rel.startsWith('client/locales/') || rel.startsWith('client/vendor/')) return true;
+  if (INTENTIONAL_CYRILLIC_FILES.has(rel)) return true;
   if (/\.min\.(js|mjs|cjs)$/i.test(absFile)) return true;
   if (/\.d\.(ts|mts|cts)$/i.test(absFile)) return true;
   return false;
@@ -806,6 +818,7 @@ if (require.main === module) {
 
 module.exports = {
   CYRILLIC_RE,
+  INTENTIONAL_CYRILLIC_FILES,
   scanJs,
   scanHtml,
   scanText,

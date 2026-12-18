@@ -6,6 +6,7 @@ import {
   createI18n,
   createTranslator,
   normalizeCatalog,
+  parseTranslationKey,
   MissingKeyError,
   TranslationError
 } from '../../client/js/i18n/index.mjs';
@@ -87,6 +88,45 @@ test('namespace prefixes and fallback between catalogs', () => {
   assert.equal(en.has('common:missing'), false);
   assert.equal(en.getDescription('common:greeting'), null);
   assert.equal(makeTranslator().getDescription('common:greeting'), 'Приветствие');
+});
+
+test('translation key parser enforces namespace and message-key format', () => {
+  assert.deepEqual(parseTranslationKey('common:greeting'), {
+    namespace: 'common',
+    messageKey: 'greeting'
+  });
+  assert.deepEqual(parseTranslationKey('project-forms:note.text_required-1'), {
+    namespace: 'project-forms',
+    messageKey: 'note.text_required-1'
+  });
+
+  const invalid = [
+    '', 'common', 'no-namespace', ':key', 'common:', 'Common:key',
+    'bad_namespace:key', 'common:bad:key', 'common:-key', 'common:.key',
+    'common:key name', 'common:ключ', null, undefined, 42
+  ];
+  for (const key of invalid) {
+    assert.equal(parseTranslationKey(key), null, 'expected invalid key: ' + String(key));
+  }
+
+  const production = makeTranslator({ locale: 'ru', chain: ['ru'], mode: 'production' });
+  assert.equal(production.has('common:bad:key'), false);
+  assert.equal(production.getDescription('common:bad:key'), null);
+  assert.equal(production.t('common:bad:key'), 'common:bad:key');
+  assert.equal(production.t('Bad:key'), 'Bad:key');
+});
+
+test('t() rejects non-object params with INVALID_PARAMS', () => {
+  const ru = makeTranslator({ locale: 'ru', chain: ['ru'] });
+  for (const params of [null, [], 'text', 42, true, () => {}]) {
+    assert.throws(
+      () => ru.t('common:greeting', params),
+      (error) => error instanceof TranslationError &&
+        error.code === 'INVALID_PARAMS' &&
+        /common:greeting/.test(error.message)
+    );
+  }
+  assert.equal(ru.t('common:greeting'), 'Привет');
 });
 
 test('missing keys: production returns key, dev/test throws, onMissing is visible', () => {

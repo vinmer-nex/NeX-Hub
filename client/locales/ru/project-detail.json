@@ -71,6 +71,10 @@
     "message": "Комм.",
     "description": "Сокращённая подпись вкладки комментариев в узком окне."
   },
+  "tab.mindmap": {
+    "message": "Mind Map",
+    "description": "Название вкладки карты связей проекта."
+  },
   "tab.activity": {
     "message": "Лог",
     "description": "Название вкладки журнала активности проекта."
@@ -82,6 +86,10 @@
   "tab.scripts": {
     "message": "Скрипты",
     "description": "Название вкладки скриптов проекта."
+  },
+  "tab.git": {
+    "message": "Git",
+    "description": "Название вкладки Git проекта."
   },
   "action.add": {
     "message": "Добавить",

@@ -348,8 +348,9 @@ export function createFormatters(locale, options = {}) {
     if (!['long', 'short', 'narrow'].includes(style)) return fallback;
 
     const diffMs = date.getTime() - nowDate.getTime();
+    const autoUnit = !opts.unit || opts.unit === 'auto';
     let unit = opts.unit || 'auto';
-    if (unit === 'auto') {
+    if (autoUnit) {
       const abs = Math.abs(diffMs);
       if (abs >= UNIT_MS.year) unit = 'year';
       else if (abs >= UNIT_MS.month) unit = 'month';
@@ -363,7 +364,22 @@ export function createFormatters(locale, options = {}) {
 
     const formatter = getRelativeTimeFormat({ numeric, style });
     if (!formatter) return fallback;
-    const rounded = Math.round(diffMs / UNIT_MS[unit]);
+
+    let rounded = Math.round(diffMs / UNIT_MS[unit]);
+    if (autoUnit) {
+      // Promote the automatically selected unit when rounding reaches the
+      // next unit boundary (e.g. 59.6 minutes -> 1 hour). Explicit `unit`
+      // requests keep that exact unit.
+      const autoOrder = ['second', 'minute', 'hour', 'day', 'week', 'month', 'year'];
+      let index = autoOrder.indexOf(unit);
+      while (index >= 0 && index < autoOrder.length - 1) {
+        const next = autoOrder[index + 1];
+        if (Math.abs(rounded) * UNIT_MS[unit] < UNIT_MS[next]) break;
+        unit = next;
+        rounded = Math.round(diffMs / UNIT_MS[unit]);
+        index++;
+      }
+    }
     const safeValue = Object.is(rounded, -0) ? 0 : rounded;
     try {
       return formatter.format(safeValue, unit);

@@ -53,6 +53,9 @@
   "tab.commentsShort": {
     "message": "Comm."
   },
+  "tab.mindmap": {
+    "message": "Mind Map"
+  },
   "tab.activity": {
     "message": "Log"
   },
@@ -61,6 +64,9 @@
   },
   "tab.scripts": {
     "message": "Scripts"
+  },
+  "tab.git": {
+    "message": "Git"
   },
   "action.add": {
     "message": "Add"

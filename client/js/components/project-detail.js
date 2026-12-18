@@ -142,9 +142,11 @@ const TAB_LABEL_KEYS = {
   versions: 'project-detail:tab.versions',
   photos: 'project-detail:tab.photos',
   comments: 'project-detail:tab.comments',
+  mindmap: 'project-detail:tab.mindmap',
   activity: 'project-detail:tab.activity',
   files: 'project-detail:tab.files',
-  scripts: 'project-detail:tab.scripts'
+  scripts: 'project-detail:tab.scripts',
+  git: 'project-detail:tab.git'
 };
 
 const TAB_SHORT_KEYS = {

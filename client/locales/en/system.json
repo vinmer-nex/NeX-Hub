@@ -8,12 +8,6 @@
   "language.description": {
     "message": "The NeX Hub interface language. Changing the language doesn’t restart the app or reset the open screen."
   },
-  "language.mode.system": {
-    "message": "Same as system"
-  },
-  "language.current": {
-    "message": "Current: {language}"
-  },
   "language.unsaved": {
     "message": "There are unsaved changes. Save or cancel them — the language stayed the same."
   },

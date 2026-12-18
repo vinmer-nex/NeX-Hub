@@ -133,8 +133,7 @@ test('browser load errors and notices are structured and localized', () => {
 
 test('locale override changes translated text and reset restores fallback', () => {
   backend.setLocale('en');
-  // en catalogs intentionally empty until stage 14, so ru fallback is used.
-  assert.equal(backend.translateError('NOTE_TEXT_REQUIRED'), 'Текст заметки пуст');
+  assert.equal(backend.translateError('NOTE_TEXT_REQUIRED'), 'Note text is empty');
   backend.setLocale('ru');
   assert.equal(backend.translateError('NOTE_TEXT_REQUIRED'), 'Текст заметки пуст');
   backend.resetLocale();

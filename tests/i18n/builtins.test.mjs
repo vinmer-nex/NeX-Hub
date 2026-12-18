@@ -110,7 +110,7 @@ test('fresh database uses sentinel default for new comments', () => {
   assert.equal(result.author, 'builtin:comment.authorAnonymous');
 });
 
-test('builtin ids map to ru/builtins.json and user values are never rewritten', () => {
+test('builtin ids map to locale catalogs and user values are never rewritten', () => {
   assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS), 'Аноним');
   assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.VERSION_INITIAL), 'Начальная');
   assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.PLACE_HOME), 'Домашняя папка');
@@ -135,7 +135,7 @@ test('builtin ids map to ru/builtins.json and user values are never rewritten', 
 
   // Stored ids stay stable when the locale changes; labels are resolved at display time.
   backend.setLocale('en');
-  assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS), 'Аноним');
+  assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS), 'Anonymous');
   assert.equal(backend.translateBuiltin('Иван'), 'Иван');
   backend.setLocale('ru');
   assert.equal(backend.translateBuiltin(backend.BUILTIN_IDS.COMMENT_AUTHOR_ANONYMOUS), 'Аноним');

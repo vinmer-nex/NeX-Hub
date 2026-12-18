@@ -18,14 +18,15 @@ import { loadBrowserI18n } from './browser.mjs';
 import { createI18n } from './core.mjs';
 
 const DEFAULT_STATE = Object.freeze({
-  mode: 'system',
+  mode: 'ru',
   locale: 'ru',
   dir: 'ltr',
   requestedLocale: 'ru',
   sourceLocale: 'ru',
   fallbackLocale: 'ru',
   available: [],
-  dev: false
+  dev: false,
+  error: null
 });
 
 const listeners = new Set();
@@ -53,6 +54,13 @@ function detectBridge() {
   return null;
 }
 
+function normalizeError(value) {
+  if (!value || typeof value !== 'object') return null;
+  const code = typeof value.code === 'string' && value.code ? value.code : 'LANG_ERROR';
+  const message = typeof value.message === 'string' ? value.message : '';
+  return { code, message };
+}
+
 function normalizeState(next) {
   const source = next && typeof next === 'object' ? next : {};
   const available = Array.isArray(source.available)
@@ -72,12 +80,48 @@ function normalizeState(next) {
     dir: source.dir === 'rtl' ? 'rtl' : 'ltr',
     locale: typeof source.locale === 'string' && source.locale ? source.locale : DEFAULT_STATE.locale,
     mode: typeof source.mode === 'string' && source.mode ? source.mode : DEFAULT_STATE.mode,
-    dev: Boolean(source.dev)
+    requestedLocale: typeof source.requestedLocale === 'string' && source.requestedLocale
+      ? source.requestedLocale
+      : DEFAULT_STATE.requestedLocale,
+    sourceLocale: typeof source.sourceLocale === 'string' && source.sourceLocale
+      ? source.sourceLocale
+      : DEFAULT_STATE.sourceLocale,
+    fallbackLocale: typeof source.fallbackLocale === 'string' && source.fallbackLocale
+      ? source.fallbackLocale
+      : DEFAULT_STATE.fallbackLocale,
+    dev: Boolean(source.dev),
+    error: normalizeError(source.error)
   };
 }
 
+function sameAvailable(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].code !== b[i].code ||
+        a[i].nativeName !== b[i].nativeName ||
+        a[i].dir !== b[i].dir) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function sameError(a, b) {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.code === b.code && a.message === b.message;
+}
+
 function currentSnapshotsEqual(next) {
-  return state.mode === next.mode && state.locale === next.locale && state.dir === next.dir;
+  return state.mode === next.mode &&
+    state.locale === next.locale &&
+    state.dir === next.dir &&
+    state.requestedLocale === next.requestedLocale &&
+    state.sourceLocale === next.sourceLocale &&
+    state.fallbackLocale === next.fallbackLocale &&
+    state.dev === next.dev &&
+    sameError(state.error, next.error) &&
+    sameAvailable(state.available, next.available);
 }
 
 function onMissing(info) {
@@ -148,8 +192,14 @@ function notify() {
 async function applyState(nextState, options) {
   const opts = options || {};
   const next = normalizeState(nextState);
-  const localeChanged = !i18n || next.locale !== state.locale;
   const same = currentSnapshotsEqual(next) && i18n;
+
+  if (same) {
+    applyDocumentLanguage();
+    return;
+  }
+
+  const localeChanged = !i18n || next.locale !== state.locale;
 
   let nextI18n = i18n;
   if (localeChanged) {
@@ -162,7 +212,7 @@ async function applyState(nextState, options) {
 
   // The very first load happens before any screen exists, so it must not ask
   // the UI to re-render: every window renders itself after `initI18n()`.
-  if (!same && !opts.silent) notify();
+  if (!opts.silent) notify();
 }
 
 function enqueue(task) {
@@ -235,7 +285,8 @@ export function getLanguageState() {
     sourceLocale: state.sourceLocale,
     fallbackLocale: state.fallbackLocale,
     available: state.available.map((item) => ({ ...item })),
-    dev: state.dev
+    dev: state.dev,
+    error: state.error ? { ...state.error } : null
   };
 }
 
@@ -290,68 +341,83 @@ export const format = {
  */
 export async function setLanguageMode(mode) {
   if (!bridge) {
-    return { ok: false, error: { code: 'NO_LANGUAGE_BRIDGE', message: 'Language IPC is not available' } };
-  }
-
-  const previousMode = state.mode;
-
-  let result;
-  try {
-    result = await enqueue(() => bridge.setMode(mode));
-  } catch (error) {
     return {
       ok: false,
-      error: {
+      error: { code: 'NO_LANGUAGE_BRIDGE', message: 'Language IPC is not available' },
+      state: getLanguageState()
+    };
+  }
+
+  // The whole switch (IPC call, catalog swap and rollback) is one queued
+  // operation, so a main-broadcast applyState cannot interleave between them.
+  return enqueue(async () => {
+    const previousMode = state.mode;
+
+    let result;
+    try {
+      result = await bridge.setMode(mode);
+    } catch (error) {
+      const failure = {
         code: error && error.code ? error.code : 'LANGUAGE_CHANGE_FAILED',
         message: error && error.message ? error.message : String(error)
-      }
-    };
-  }
-
-  if (!result || result.ok !== true) {
-    return {
-      ok: false,
-      error: (result && result.error) || {
-        code: 'LANGUAGE_CHANGE_FAILED',
-        message: 'The language was not changed'
-      }
-    };
-  }
-
-  let applied = result.state;
-  if (!applied && typeof bridge.getState === 'function') {
-    try {
-      applied = await bridge.getState();
-    } catch (error) {
-      applied = null;
+      };
+      return { ok: false, error: failure, state: getLanguageState() };
     }
-  }
 
-  if (applied) {
-    try {
-      await enqueue(() => applyState(applied));
-    } catch (error) {
-      console.error('[i18n] Main changed the language but catalogs failed to load:', error);
-      // Main already persisted the new mode, so restore the previous one to
-      // keep every window on the same language ("stay on the previous locale
-      // on error").
-      try {
-        const rollback = await enqueue(() => bridge.setMode(previousMode));
-        if (rollback && rollback.ok && rollback.state) await enqueue(() => applyState(rollback.state));
-      } catch (rollbackError) {
-        console.error('[i18n] Failed to roll the language back:', rollbackError);
+    if (!result || result.ok !== true) {
+      if (result && result.state) {
+        try {
+          await applyState(result.state);
+        } catch (applyError) {
+          console.error('[i18n] Failed to apply failed language state:', applyError);
+        }
       }
       return {
         ok: false,
-        error: {
-          code: error && error.code ? error.code : 'CATALOG_LOAD_FAILED',
-          message: error && error.message ? error.message : String(error)
-        }
+        error: (result && result.error) || {
+          code: 'LANGUAGE_CHANGE_FAILED',
+          message: 'The language was not changed'
+        },
+        state: getLanguageState()
       };
     }
-  }
 
-  return { ok: true, state: getLanguageState() };
+    let applied = result.state;
+    if (!applied && typeof bridge.getState === 'function') {
+      try {
+        applied = await bridge.getState();
+      } catch (error) {
+        applied = null;
+      }
+    }
+
+    if (applied) {
+      try {
+        await applyState(applied);
+      } catch (error) {
+        console.error('[i18n] Main changed the language but catalogs failed to load:', error);
+        // Main already persisted the new mode, so restore the previous one to
+        // keep every window on the same language ("stay on the previous locale
+        // on error").
+        try {
+          const rollback = await bridge.setMode(previousMode);
+          if (rollback && rollback.state) await applyState(rollback.state);
+        } catch (rollbackError) {
+          console.error('[i18n] Failed to roll the language back:', rollbackError);
+        }
+        return {
+          ok: false,
+          error: {
+            code: error && error.code ? error.code : 'CATALOG_LOAD_FAILED',
+            message: error && error.message ? error.message : String(error)
+          },
+          state: getLanguageState()
+        };
+      }
+    }
+
+    return { ok: true, state: getLanguageState() };
+  });
 }
 
 export function onLanguageChanged(callback) {

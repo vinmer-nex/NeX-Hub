@@ -91,6 +91,27 @@ test('relative time uses Intl.RelativeTimeFormat and supports injected now', () 
   assert.equal(ru.formatRelativeTime(now, { now, unit: 'bogus' }), INVALID_FALLBACK);
 });
 
+test('relative time promotes the unit at rounding boundaries and respects explicit units', () => {
+  const now = Date.UTC(2026, 5, 15, 12, 0, 0);
+  const ru = createFormatters('ru');
+  const en = createFormatters('en');
+  const enAuto = new Intl.RelativeTimeFormat('en', { numeric: 'auto', style: 'long' });
+  const ruAuto = new Intl.RelativeTimeFormat('ru', { numeric: 'auto', style: 'long' });
+
+  assert.equal(en.formatRelativeTime(now - 59.6 * 1000, { now }), enAuto.format(-1, 'minute'));
+  assert.equal(en.formatRelativeTime(now - 59.6 * 60 * 1000, { now }), enAuto.format(-1, 'hour'));
+  assert.equal(en.formatRelativeTime(now + 59.6 * 60 * 1000, { now }), enAuto.format(1, 'hour'));
+  assert.equal(en.formatRelativeTime(now - 23.6 * 60 * 60 * 1000, { now }), enAuto.format(-1, 'day'));
+  assert.equal(en.formatRelativeTime(now - 6.6 * 24 * 60 * 60 * 1000, { now }), enAuto.format(-1, 'week'));
+  assert.equal(ru.formatRelativeTime(now - 59.6 * 60 * 1000, { now }), ruAuto.format(-1, 'hour'));
+
+  // An explicit unit is never auto-promoted.
+  assert.equal(
+    en.formatRelativeTime(now - 59.6 * 60 * 1000, { now, unit: 'minute' }),
+    enAuto.format(-60, 'minute')
+  );
+});
+
 test('numbers, percents and lists are localized via Intl with safe invalid handling', () => {
   const ru = createFormatters('ru');
   const en = createFormatters('en');

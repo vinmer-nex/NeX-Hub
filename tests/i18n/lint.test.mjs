@@ -91,14 +91,12 @@ test('linter reports missing and extra catalog files and broken manifests', asyn
   }
 });
 
-test('repository catalogs pass i18n:check; completeness is a stage 15 release gate', async () => {
+test('repository catalogs pass i18n:check including full locale completeness', async () => {
   const result = await lintCatalogs({ localesDir: REAL_LOCALES_DIR });
   assert.deepEqual(result.errors, []);
 
-  // Английский каталог заполняется на этапе 15, поэтому полный паритет
-  // проверяется флагом --require-complete в релизных воротах, а не здесь.
   const complete = await lintCatalogs({ localesDir: REAL_LOCALES_DIR, requireComplete: true });
-  assert.equal(complete.errors.every((error) => error.code === 'MISSING_KEY'), true);
+  assert.deepEqual(complete.errors, []);
 });
 
 test('i18n-check CLI works on fixtures and returns proper exit codes', () => {
