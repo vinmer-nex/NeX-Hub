@@ -171,8 +171,8 @@
   "detail.loading": {
     "message": "Загрузка деталей…"
   },
-  "detail.moreFiles": {
-    "message": "и ещё {count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
+  "detail.showAllFiles": {
+    "message": "Показать все файлы"
   },
   "diff.binaryUnavailable": {
     "message": "Бинарный файл — diff недоступен"
@@ -306,6 +306,9 @@
   },
   "file.deletedInCommit": {
     "message": "Файл удалён в коммите"
+  },
+  "file.diffTitle": {
+    "message": "Открыть diff"
   },
   "file.new": {
     "message": "новый"

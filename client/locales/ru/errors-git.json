@@ -28,6 +28,7 @@
   "note.unreadable": { "message": "Не удалось прочитать файл" },
   "note.binary": { "message": "Бинарный файл — diff недоступен" },
   "note.truncated": { "message": "Показаны первые {limit} строк из {total}" },
+  "note.no_commit_changes": { "message": "В этом коммите файл не изменялся" },
   "note.no_staged_changes": { "message": "Нет подготовленных изменений" },
   "note.no_working_changes": { "message": "Нет изменений в рабочей папке" }
 }

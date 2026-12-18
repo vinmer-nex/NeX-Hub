@@ -830,6 +830,49 @@ function makeSyntheticDiff(absPath, repoPath) {
   };
 }
 
+// Diff одного файла в конкретном коммите: для обычных коммитов — git show,
+// для merge-коммитов — diff с первым родителем. Путь приходит из списка
+// файлов коммита и проверяется так же, как в getDiff.
+async function getCommitDiff(req, res) {
+  try {
+    const project = getProject(req);
+    if (!project) return backend.sendErrorCode(res, 'PROJECT_NOT_FOUND');
+    const info = await repoInfo(project);
+
+    const hash = String(req.query.hash || '').trim();
+    if (!/^[0-9a-f]{4,40}$/i.test(hash)) return backend.sendErrorCode(res, 'GIT_INVALID_HASH', {}, { field: 'hash' });
+    const safePath = sanitizeRepoPath(req.query.path);
+    if (!safePath) return backend.sendErrorCode(res, 'FS_INVALID_PATH');
+
+    const full = String(await git(info.root, ['rev-parse', '--verify', hash + '^{commit}'])
+      .catch(function() { return ''; })).trim();
+    if (!full) return backend.sendErrorCode(res, 'GIT_COMMIT_NOT_FOUND');
+
+    const parentsLine = String(await git(info.root, ['rev-list', '--parents', '-n', '1', full])).trim();
+    const parents = parentsLine.split(/\s+/).filter(Boolean).slice(1);
+
+    const base = ['--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '-U3', '-M'];
+    const args = parents.length > 1
+      ? ['diff'].concat(base, [parents[0], full, '--', safePath])
+      : ['show', '--format=', '--root'].concat(base, [full, '--', safePath]);
+
+    const raw = await git(info.root, args);
+
+    if (!raw.trim()) {
+      return res.json({ diff: '', note: backend.t('errors-git:note.no_commit_changes'), path: safePath, hash: full });
+    }
+    if (/^Binary files /m.test(raw) || /^GIT binary patch$/m.test(raw)) {
+      return res.json({ binary: true, note: backend.t('errors-git:note.binary'), path: safePath, hash: full });
+    }
+
+    res.json({ diff: raw, path: safePath, hash: full });
+  } catch (err) {
+    if (!(err instanceof GitStateError)) console.error('git commit diff error:', err && err.message);
+    const wrapped = toGitBackendError(err);
+    backend.sendCaughtError(res, wrapped, { log: false });
+  }
+}
+
 async function getDiff(req, res) {
   try {
     const project = getProject(req);
@@ -1261,6 +1304,7 @@ module.exports = {
   getStatus,
   getLog,
   getCommit,
+  getCommitDiff,
   getDiff,
   stageFile,
   unstageFile,

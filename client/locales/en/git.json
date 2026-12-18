@@ -170,8 +170,8 @@
   "detail.loading": {
     "message": "Loading details…"
   },
-  "detail.moreFiles": {
-    "message": "and {count, plural, one {# more file} other {# more files}}"
+  "detail.showAllFiles": {
+    "message": "Show all files"
   },
   "diff.binaryUnavailable": {
     "message": "Binary file — diff unavailable"
@@ -304,6 +304,9 @@
   },
   "file.deletedInCommit": {
     "message": "File deleted in commit"
+  },
+  "file.diffTitle": {
+    "message": "Open diff"
   },
   "file.new": {
     "message": "new"

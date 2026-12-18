@@ -28,6 +28,7 @@
   "note.unreadable": { "message": "Couldn’t read file" },
   "note.binary": { "message": "Binary file — diff unavailable" },
   "note.truncated": { "message": "Showing the first {limit} lines of {total}" },
+  "note.no_commit_changes": { "message": "The file didn’t change in this commit" },
   "note.no_staged_changes": { "message": "No staged changes" },
   "note.no_working_changes": { "message": "No changes in the working folder" }
 }

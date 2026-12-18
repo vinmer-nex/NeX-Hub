@@ -1,12 +1,13 @@
 import store from '../store.js';
 import api from '../api.js';
 import { svgIcon, escapeHTML, formatDate, formatDateAbsolute, formatFileSize, showToast } from '../utils/dom.js';
-import { renderMarkdown, highlightSearchInElement, clearSearchHighlights } from '../utils/format.js';
+import { renderMarkdown, highlightText } from '../utils/format.js';
 import { parseMindmapFiles } from '../utils/mindmap-files.js';
 import { t, format, onLanguageChanged } from '../i18n/runtime.mjs';
 import { fileIconName } from './attachments.js';
 import { refsPreviewHTML } from './entity-refs.js';
 import { showMenu } from './context-menu.js';
+import { snapGuideSegment, nodeBox, measureGroupBox, bestSnapX, bestSnapY } from '../utils/mindmap-geometry.js';
 
 var currentCleanup = null;
 var mindmapInitToken = 0;
@@ -75,8 +76,9 @@ function flushMindMapFrame(data) {
   var ids = data.dirtyNodeIds;
   if (ids) {
     data.dirtyNodeIds = null;
-    updateEdgesForNodes(data, ids);
-    updateGroupFrames(data, ids);
+    var uniform = data.dragUniform || null;
+    updateEdgesForNodes(data, ids, uniform);
+    updateGroupFrames(data, ids, uniform);
     updateMinimapItems(data, ids);
   }
 }
@@ -144,8 +146,38 @@ function persistMindMapField(proj, patch) {
   return done;
 }
 
+// Позиции после перетаскивания сохраняются с короткой паузой: серия быстрых
+// drag-действий не плодит запросы, а последнее состояние всегда уходит.
+// В памяти проекта строка обновляется сразу, поэтому перерисовка не возьмёт старое.
+var pendingPositionSaves = {};
+
+function flushPendingPositionSave(key) {
+  var p = pendingPositionSaves[key];
+  if (!p) return;
+  clearTimeout(p.timer);
+  delete pendingPositionSaves[key];
+  persistMindMapField(p.proj, p.patch);
+}
+
+function flushPendingPositionSaves() {
+  for (var key in pendingPositionSaves) flushPendingPositionSave(key);
+}
+
+function schedulePositionPersist(proj, patch) {
+  var key = String(proj.id);
+  var pending = pendingPositionSaves[key];
+  if (pending) {
+    clearTimeout(pending.timer);
+    pending.patch = patch;
+  } else {
+    pending = pendingPositionSaves[key] = { proj: proj, patch: patch, timer: 0 };
+  }
+  pending.timer = setTimeout(function() { flushPendingPositionSave(key); }, 100);
+}
+
 // Дождаться всех незавершённых сохранений (используется перед перечитыванием проекта)
 export function flushMindMapSaves() {
+  flushPendingPositionSaves();
   return mindmapSaveChain;
 }
 
@@ -240,6 +272,7 @@ export function unmountMindMap() {
   var data = window._mindmapData;
   if (data && data.mounted && data.viewportReady) saveMindMapViewport(data);
   if (data) data.mounted = false;
+  flushPendingPositionSaves();
   destroyMindMap();
   if (window._mindmapData === data) window._mindmapData = null;
 }
@@ -326,23 +359,34 @@ function groupColor(id) {
   return GROUP_COLORS[Math.abs(h) % GROUP_COLORS.length];
 }
 
+// Готовый rgba для полупрозрачных заливок групп: не гоняем color-mix
+// через style recalc на каждом кадре перетаскивания.
+function hexToRgba(hex, alpha) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return 'rgba(0, 0, 0, ' + alpha + ')';
+  var n = parseInt(m[1], 16);
+  return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + alpha + ')';
+}
+
 // ===================== Мини-карта и масштаб =====================
 
 // Габариты группы для миникарты (те же грубые отступы, что и раньше).
 function minimapGroupBounds(data, h) {
   var hnode = getMmNode(data, h.id);
   if (!hnode || hnode.hidden) return null;
-  var kids = (h.children || []).map(function(id) { return getMmNode(data, id); })
-    .filter(function(n) { return n && !n.hidden; });
-  if (!kids.length) return null;
-  var boxes = [hnode].concat(kids);
-  var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-  for (var i = 0; i < boxes.length; i++) {
-    l = Math.min(l, boxes[i].x - 60);
-    r = Math.max(r, boxes[i].x + 60);
-    t = Math.min(t, boxes[i].y - 30);
-    b = Math.max(b, boxes[i].y + 30);
+  var childIds = h.children || [];
+  var l = hnode.x - 60, r = hnode.x + 60, t = hnode.y - 30, b = hnode.y + 30;
+  var count = 0;
+  for (var i = 0; i < childIds.length; i++) {
+    var kn = getMmNode(data, childIds[i]);
+    if (!kn || kn.hidden) continue;
+    count++;
+    if (kn.x - 60 < l) l = kn.x - 60;
+    if (kn.x + 60 > r) r = kn.x + 60;
+    if (kn.y - 30 < t) t = kn.y - 30;
+    if (kn.y + 30 > b) b = kn.y + 30;
   }
+  if (!count) return null;
   return { l: l, t: t, r: r, b: b };
 }
 
@@ -355,8 +399,17 @@ function buildMinimap(data) {
   var h = inner.clientHeight;
   if (!w || !h) return;
 
-  var visible = data.nodes.filter(function(n) { return !n.hidden; });
-  if (!visible.length) { data.minimap = null; data.minimapEls = null; return; }
+  var visible = [];
+  for (var vi = 0; vi < data.nodes.length; vi++) {
+    if (!data.nodes[vi].hidden) visible.push(data.nodes[vi]);
+  }
+  if (!visible.length) {
+    inner.textContent = '';
+    data.minimap = null;
+    data.minimapEls = null;
+    data.minimapViewportState = null;
+    return;
+  }
 
   var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (var i = 0; i < visible.length; i++) {
@@ -379,41 +432,83 @@ function buildMinimap(data) {
   function mx(x) { return x * scale + ox; }
   function my(y) { return y * scale + oy; }
 
-  var html = '';
-  var groupIds = [];
+  // Переиспользуем DOM миникарты между пересборками: меньше парсинга и мусора.
+  var els = data.minimapEls;
+  if (!els || !els.viewport || !inner.contains(els.viewport)) {
+    inner.textContent = '';
+    var vp = document.createElement('div');
+    vp.className = 'mm-minimap-viewport';
+    vp.id = 'mmMinimapViewport';
+    inner.appendChild(vp);
+    els = data.minimapEls = { groups: {}, dots: {}, dotBase: {}, groupBoxes: {}, viewport: vp };
+    data.minimapViewportState = null;
+  }
 
+  var activeGroups = {};
   // Рамки групп — как на самом полотне
   for (var g = 0; g < (data.headings || []).length; g++) {
     var hd = data.headings[g];
     var box = minimapGroupBounds(data, hd);
     if (!box) continue;
-    var gc = groupColor(hd.id);
-    groupIds.push(hd.id);
-    html += '<div class="mm-minimap-group" style="left:' + mx(box.l) + 'px;top:' + my(box.t) + 'px;width:' + ((box.r - box.l) * scale) + 'px;height:' + ((box.b - box.t) * scale) + 'px;border-color:' + gc + ';background:color-mix(in srgb, ' + gc + ' 14%, transparent)"></div>';
+    activeGroups[hd.id] = true;
+    var groupEl = els.groups[hd.id];
+    if (!groupEl) {
+      groupEl = document.createElement('div');
+      groupEl.className = 'mm-minimap-group';
+      var gc = groupColor(hd.id);
+      groupEl.style.borderColor = gc;
+      groupEl.style.background = hexToRgba(gc, 0.14);
+      // Рамки всегда под точками, даже если добавлены позже.
+      var firstDot = inner.querySelector('.mm-minimap-dot');
+      inner.insertBefore(groupEl, firstDot || els.viewport);
+      els.groups[hd.id] = groupEl;
+    }
+    groupEl.style.display = '';
+    groupEl.style.left = mx(box.l) + 'px';
+    groupEl.style.top = my(box.t) + 'px';
+    groupEl.style.width = ((box.r - box.l) * scale) + 'px';
+    groupEl.style.height = ((box.b - box.t) * scale) + 'px';
+    els.groupBoxes[hd.id] = { l: box.l, t: box.t, r: box.r, b: box.b };
+  }
+  for (var staleG in els.groups) {
+    if (!activeGroups[staleG]) {
+      els.groups[staleG].remove();
+      delete els.groups[staleG];
+      delete els.groupBoxes[staleG];
+    }
   }
 
+  var activeDots = {};
   // Точки блоков
   for (var d = 0; d < visible.length; d++) {
     var nd = visible[d];
-    var color = nd.isRoot ? (nd.color || '#a45f2c') : nd.color;
-    html += '<div class="mm-minimap-dot' + (nd.isRoot ? ' root' : '') + '" style="left:' + mx(nd.x) + 'px;top:' + my(nd.y) + 'px;background:' + color + '"></div>';
+    activeDots[nd.id] = true;
+    var dot = els.dots[nd.id];
+    if (!dot) {
+      dot = document.createElement('div');
+      dot.className = 'mm-minimap-dot' + (nd.isRoot ? ' root' : '');
+      dot.style.background = nd.isRoot ? (nd.color || '#a45f2c') : nd.color;
+      inner.insertBefore(dot, els.viewport);
+      els.dots[nd.id] = dot;
+    }
+    dot.style.left = mx(nd.x) + 'px';
+    dot.style.top = my(nd.y) + 'px';
+    dot.style.translate = '';
+    els.dotBase[nd.id] = { x: nd.x, y: nd.y };
   }
-
-  html += '<div class="mm-minimap-viewport" id="mmMinimapViewport"></div>';
-  inner.innerHTML = html;
-
-  // Кэшируем точки/рамки, чтобы во время перетаскивания двигать только их.
-  var groupEls = inner.querySelectorAll('.mm-minimap-group');
-  var dotEls = inner.querySelectorAll('.mm-minimap-dot');
-  var els = { groups: {}, dots: {}, viewport: document.getElementById('mmMinimapViewport') };
-  for (var gi = 0; gi < groupIds.length; gi++) els.groups[groupIds[gi]] = groupEls[gi];
-  for (var di = 0; di < visible.length; di++) els.dots[visible[di].id] = dotEls[di];
-  data.minimapEls = els;
+  for (var staleD in els.dots) {
+    if (!activeDots[staleD]) {
+      els.dots[staleD].remove();
+      delete els.dots[staleD];
+      delete els.dotBase[staleD];
+    }
+  }
 
   updateMinimapViewport(data);
 }
 
 // Точечное обновление миникарты во время перетаскивания.
+// Точки двигаются через translate (композитор), без записи left/top.
 function updateMinimapItems(data, ids) {
   var mm = data.minimap;
   var els = data.minimapEls;
@@ -424,9 +519,9 @@ function updateMinimapItems(data, ids) {
     var n = getMmNode(data, id);
     if (!n) continue;
     var dot = els.dots[id];
-    if (dot) {
-      dot.style.left = (n.x * mm.scale + mm.ox) + 'px';
-      dot.style.top = (n.y * mm.scale + mm.oy) + 'px';
+    var base = els.dotBase[id];
+    if (dot && base && !n.hidden) {
+      dot.style.translate = ((n.x - base.x) * mm.scale) + 'px ' + ((n.y - base.y) * mm.scale) + 'px';
     }
     if (isHeading(n)) headingSet[n.id] = true;
     else if (n.parent) headingSet[n.parent] = true;
@@ -437,8 +532,16 @@ function updateMinimapItems(data, ids) {
     var heading = data.headingById && data.headingById[hid];
     if (!groupEl || !heading) continue;
     var box = minimapGroupBounds(data, heading);
-    if (!box) { groupEl.style.display = 'none'; continue; }
-    groupEl.style.display = '';
+    if (!box) {
+      if (groupEl.style.display !== 'none') groupEl.style.display = 'none';
+      continue;
+    }
+    var prev = els.groupBoxes[hid];
+    if (prev && prev.l === box.l && prev.t === box.t && prev.r === box.r && prev.b === box.b && groupEl.style.display !== 'none') {
+      continue;
+    }
+    els.groupBoxes[hid] = { l: box.l, t: box.t, r: box.r, b: box.b };
+    if (groupEl.style.display === 'none') groupEl.style.display = '';
     groupEl.style.left = (box.l * mm.scale + mm.ox) + 'px';
     groupEl.style.top = (box.t * mm.scale + mm.oy) + 'px';
     groupEl.style.width = ((box.r - box.l) * mm.scale) + 'px';
@@ -467,11 +570,19 @@ function updateMinimapViewport(data) {
   var y0 = (-data.offsetY) / data.scale;
   var x1 = (w - data.offsetX) / data.scale;
   var y1 = (h - data.offsetY) / data.scale;
+  var tx = x0 * mm.scale + mm.ox;
+  var ty = y0 * mm.scale + mm.oy;
+  var vw = Math.max(6, (x1 - x0) * mm.scale);
+  var vh = Math.max(6, (y1 - y0) * mm.scale);
 
-  vp.style.left = (x0 * mm.scale + mm.ox) + 'px';
-  vp.style.top = (y0 * mm.scale + mm.oy) + 'px';
-  vp.style.width = Math.max(6, (x1 - x0) * mm.scale) + 'px';
-  vp.style.height = Math.max(6, (y1 - y0) * mm.scale) + 'px';
+  var st = data.minimapViewportState || (data.minimapViewportState = {});
+  if (st.tx !== tx || st.ty !== ty) {
+    st.tx = tx;
+    st.ty = ty;
+    vp.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, 0)';
+  }
+  if (st.w !== vw) { st.w = vw; vp.style.width = vw + 'px'; }
+  if (st.h !== vh) { st.h = vh; vp.style.height = vh + 'px'; }
 }
 
 function scheduleMinimapRefresh(data) {
@@ -554,9 +665,11 @@ function setMindMapFullscreen(on) {
   }, 80);
 }
 
-// Пересчитывает видимость детей свёрнутых групп
+// Пересчитывает видимость детей свёрнутых групп.
+// Возвращает карту блоков, которые стали видимыми: им нужно обновить
+// геометрию связей (пока блок был скрыт, его размеры не измерялись).
 function applyHiddenStates(data) {
-  if (!data || !data.headings) return;
+  if (!data || !data.headings) return null;
   var hidden = {};
   for (var i = 0; i < data.headings.length; i++) {
     var h = data.headings[i];
@@ -564,13 +677,24 @@ function applyHiddenStates(data) {
     var kids = h.children || [];
     for (var j = 0; j < kids.length; j++) hidden[kids[j]] = true;
   }
+  var shown = null;
   for (var k = 0; k < data.nodes.length; k++) {
     var n = data.nodes[k];
     if (isHeading(n) || n.isRoot) continue;
-    n.hidden = !!hidden[n.id];
-    var el = document.getElementById('mm_' + n.id);
-    if (el) el.style.display = n.hidden ? 'none' : '';
+    var nowHidden = !!hidden[n.id];
+    var wasHidden = !!n.hidden;
+    n.hidden = nowHidden;
+    if (wasHidden && !nowHidden) {
+      if (!shown) shown = {};
+      shown[n.id] = true;
+    }
+    var el = (data.nodeEls && data.nodeEls[n.id]) || document.getElementById('mm_' + n.id);
+    if (el) {
+      var disp = nowHidden ? 'none' : '';
+      if (el.style.display !== disp) el.style.display = disp;
+    }
   }
+  return shown;
 }
 
 // Заголовки групп, которых касается изменение набора блоков.
@@ -587,12 +711,47 @@ function affectedGroupIds(data, ids) {
   return set;
 }
 
+var MM_GROUP_PADS = { padX: 22, padTop: 14, padBottom: 18 };
+
+function ensureGroupFrame(data, layer, headingId) {
+  var frames = data.groupFrames;
+  if (!frames) {
+    frames = data.groupFrames = {};
+    var existing = layer.querySelectorAll('.mm-group-frame');
+    for (var e = 0; e < existing.length; e++) frames[existing[e].dataset.headingId] = existing[e];
+  }
+  var f = frames[headingId];
+  if (f) return f;
+  f = document.createElement('div');
+  f.className = 'mm-group-frame';
+  f.dataset.headingId = headingId;
+  var gc = groupColor(headingId);
+  f.style.borderColor = gc;
+  f.style.background = hexToRgba(gc, 0.08);
+  f.style.display = 'none';
+  layer.insertBefore(f, layer.firstChild);
+  frames[headingId] = f;
+  return f;
+}
+
+function setGroupFrameHidden(f, st) {
+  if (st.display !== 'none') {
+    f.style.display = 'none';
+    st.display = 'none';
+  }
+}
+
 // Рамки групп: огибают заголовок и видимых детей.
 // changedIds (необязательный набор id) ограничивает пересчёт затронутыми группами.
-function updateGroupFrames(data, changedIds) {
+// uniform ({dx, dy, ids}) — группа целиком сдвигается при drag: рамка едет
+// композитором через transform, без записи left/top/width/height каждый кадр.
+function updateGroupFrames(data, changedIds, uniform) {
   if (!data || !data.headings) return;
   var layer = document.getElementById('mindmapNodesLayer');
   if (!layer) return;
+  // Во время активного перетаскивания полный пересчёт не должен терять
+  // композитный сдвиг уже сдвинутой группы.
+  if (!uniform && data.dragNode && data.dragUniform) uniform = data.dragUniform;
 
   var frames = data.groupFrames;
   if (!frames) {
@@ -600,7 +759,7 @@ function updateGroupFrames(data, changedIds) {
     var existing = layer.querySelectorAll('.mm-group-frame');
     for (var e = 0; e < existing.length; e++) frames[existing[e].dataset.headingId] = existing[e];
   }
-
+  var states = data.groupFrameState || (data.groupFrameState = {});
   var only = affectedGroupIds(data, changedIds);
 
   for (var i = 0; i < data.headings.length; i++) {
@@ -609,69 +768,94 @@ function updateGroupFrames(data, changedIds) {
     var hnode = getMmNode(data, h.id);
     if (!hnode) continue;
 
-    var childNodes = (h.children || []).map(function(id) { return getMmNode(data, id); })
-      .filter(function(n) { return n && !n.hidden; });
+    var childIds = h.children || [];
+    var childNodes = [];
+    nodeSize(data, hnode);
+    for (var ci = 0; ci < childIds.length; ci++) {
+      var cn = getMmNode(data, childIds[ci]);
+      if (cn && !cn.hidden) {
+        nodeSize(data, cn);
+        childNodes.push(cn);
+      }
+    }
 
     if (h.collapsed || !childNodes.length) {
-      if (frames[h.id]) frames[h.id].style.display = 'none';
+      var hiddenFrame = frames[h.id];
+      if (hiddenFrame) {
+        var hiddenState = states[h.id] || (states[h.id] = {});
+        setGroupFrameHidden(hiddenFrame, hiddenState);
+      }
       continue;
     }
 
-    var boxes = [hnode].concat(childNodes).map(function(n) {
-      var size = nodeSize(data, n);
-      return { l: n.x - size.w / 2, t: n.y - size.h / 2, r: n.x + size.w / 2, b: n.y + size.h / 2 };
-    });
-    if (!boxes.length) continue;
-
-    var minL = Math.min.apply(null, boxes.map(function(b) { return b.l; }));
-    var minT = Math.min.apply(null, boxes.map(function(b) { return b.t; }));
-    var maxR = Math.max.apply(null, boxes.map(function(b) { return b.r; }));
-    var maxB = Math.max.apply(null, boxes.map(function(b) { return b.b; }));
-    var padX = 22, padTop = 14, padBottom = 18;
-
-    var f = frames[h.id];
-    if (!f) {
-      f = document.createElement('div');
-      f.className = 'mm-group-frame';
-      f.dataset.headingId = h.id;
-      layer.insertBefore(f, layer.firstChild);
-      frames[h.id] = f;
+    var f = ensureGroupFrame(data, layer, h.id);
+    var st = states[h.id] || (states[h.id] = {});
+    if (st.display !== '') {
+      f.style.display = '';
+      st.display = '';
     }
-    var gc = groupColor(h.id);
-    f.style.borderColor = gc;
-    f.style.background = 'color-mix(in srgb, ' + gc + ' 8%, transparent)';
-    f.style.display = '';
-    f.style.left = (minL - padX) + 'px';
-    f.style.top = (minT - padTop) + 'px';
-    f.style.width = (maxR - minL + padX * 2) + 'px';
-    f.style.height = (maxB - minT + padTop + padBottom) + 'px';
+
+    // Группа целиком едет с одинаковым смещением: геометрия рамки не меняется.
+    if (uniform && uniform.ids && uniform.ids[h.id]) {
+      var allMoved = true;
+      for (var mi = 0; mi < childNodes.length; mi++) {
+        if (!uniform.ids[childNodes[mi].id]) { allMoved = false; break; }
+      }
+      if (allMoved) {
+        if (st.tx !== uniform.dx || st.ty !== uniform.dy || !st.transformed) {
+          f.style.transform = 'translate3d(' + uniform.dx + 'px, ' + uniform.dy + 'px, 0)';
+          st.tx = uniform.dx;
+          st.ty = uniform.dy;
+          st.transformed = true;
+        }
+        continue;
+      }
+    }
+
+    if (st.tx || st.ty) {
+      f.style.transform = '';
+      st.tx = 0;
+      st.ty = 0;
+      st.transformed = false;
+    } else if (st.transformed) {
+      f.style.transform = '';
+      st.transformed = false;
+    }
+
+    var box = measureGroupBox(hnode, childNodes, data.nodeSizes, MM_GROUP_PADS);
+    if (!box) continue;
+
+    if (st.left !== box.left) { st.left = box.left; f.style.left = box.left + 'px'; }
+    if (st.top !== box.top) { st.top = box.top; f.style.top = box.top + 'px'; }
+    if (st.width !== box.width) { st.width = box.width; f.style.width = box.width + 'px'; }
+    if (st.height !== box.height) { st.height = box.height; f.style.height = box.height + 'px'; }
   }
 }
 
 // Определяет, в какую группу попал узел (по центру)
 function findGroupAt(data, x, y) {
   if (!data.headings) return null;
-  var best = null;
   for (var i = 0; i < data.headings.length; i++) {
     var h = data.headings[i];
     var hnode = getMmNode(data, h.id);
     if (!hnode) continue;
-    var childNodes = (h.children || []).map(function(id) { return getMmNode(data, id); })
-      .filter(function(n) { return n && !n.hidden; });
-    var boxes = [hnode].concat(childNodes).map(function(n) {
-      var size = nodeSize(data, n);
-      return { l: n.x - size.w / 2, t: n.y - size.h / 2, r: n.x + size.w / 2, b: n.y + size.h / 2 };
-    });
-    var pad = childNodes.length ? 22 : 46;
-    for (var b = 0; b < boxes.length; b++) {
-      if (x >= boxes[b].l - pad && x <= boxes[b].r + pad && y >= boxes[b].t - pad && y <= boxes[b].b + pad) {
-        best = h;
-        break;
-      }
+    var childIds = h.children || [];
+    var visibleKids = [];
+    for (var vi = 0; vi < childIds.length; vi++) {
+      var vn = getMmNode(data, childIds[vi]);
+      if (vn && !vn.hidden) visibleKids.push(vn);
     }
-    if (best) break;
+    var pad = visibleKids.length ? 22 : 46;
+    nodeSize(data, hnode);
+    var hb = nodeBox(hnode, data.nodeSizes);
+    if (x >= hb.l - pad && x <= hb.r + pad && y >= hb.t - pad && y <= hb.b + pad) return h;
+    for (var c = 0; c < visibleKids.length; c++) {
+      nodeSize(data, visibleKids[c]);
+      var cb = nodeBox(visibleKids[c], data.nodeSizes);
+      if (x >= cb.l - pad && x <= cb.r + pad && y >= cb.t - pad && y <= cb.b + pad) return h;
+    }
   }
-  return best;
+  return null;
 }
 
 function setNodeParent(data, nodeId, headingId) {
@@ -934,6 +1118,7 @@ async function deleteSelectedNodes() {
 }
 
 function refreshHeadingBadges(data) {
+  var changed = [];
   for (var i = 0; i < data.headings.length; i++) {
     var h = data.headings[i];
     var hnode = getMmNode(data, h.id);
@@ -943,18 +1128,22 @@ function refreshHeadingBadges(data) {
     hnode.sub = hnode.childrenCount
       ? t('mindmap:node.group.blocks', { count: hnode.childrenCount })
       : t('mindmap:node.group.empty');
-    var el = document.getElementById('mm_' + h.id);
+    var el = (data.nodeEls && data.nodeEls[h.id]) || document.getElementById('mm_' + h.id);
     if (!el) continue;
     var metaEl = el.querySelector('.mm-node-meta');
-    if (metaEl) metaEl.textContent = hnode.sub;
+    if (metaEl && metaEl.textContent !== hnode.sub) {
+      metaEl.textContent = hnode.sub;
+      invalidateNodeSearchHighlight(data, h.id);
+    }
     var chev = el.querySelector('.mm-node-chevron');
     if (chev) {
       chev.innerHTML = svgIcon(h.collapsed ? 'chevron-right' : 'chevron-down', 'sm');
       chev.title = t(h.collapsed ? 'mindmap:node.heading.expandTitle' : 'mindmap:node.heading.collapseTitle');
     }
     invalidateNodeSize(data, h.id);
+    changed.push(h.id);
   }
-  scheduleNodeMeasure(data);
+  if (changed.length) scheduleNodeMeasure(data, changed);
 }
 
 export function toggleRootLinks() {
@@ -1173,7 +1362,7 @@ function showEdgeMenu(e, idx) {
   if (hasEdgeBend(ed)) {
     addMenuItem(menu, t('mindmap:menu.straightenEdge'), 'x', function() {
       clearEdgeBend(ed);
-      updateSvgLines(data);
+      updateCustomEdge(data, idx);
       saveMindMapGraph();
     });
   }
@@ -1419,17 +1608,24 @@ function nodeSize(data, n) {
   var el = data.nodeEls && data.nodeEls[n.id];
   if (!el) el = document.getElementById('mm_' + n.id);
   if (!el) return { w: 128, h: 44 };
-  size = { w: el.offsetWidth || 128, h: el.offsetHeight || 44 };
+  var w = el.offsetWidth;
+  var h = el.offsetHeight;
+  // Скрытый блок (display:none) измерять нельзя — вернём заглушку,
+  // но не кэшируем её, чтобы после раскрытия группы получить реальный размер.
+  if (!w || !h) return { w: 128, h: 44 };
+  size = { w: w, h: h };
   data.nodeSizes[n.id] = size;
   return size;
 }
 
-function measureNodeSizes(data) {
+function measureNodeSizes(data, only) {
   if (!data || !data.nodes) return;
   if (!data.nodeEls) rebuildMindMapIndex(data);
   var sizes = data.nodeSizes || (data.nodeSizes = {});
-  for (var i = 0; i < data.nodes.length; i++) {
-    var n = data.nodes[i];
+  var list = data.nodes;
+  for (var i = 0; i < list.length; i++) {
+    var n = list[i];
+    if (only && !only[n.id]) continue;
     var el = (data.nodeEls && data.nodeEls[n.id]) || document.getElementById('mm_' + n.id);
     if (!el) continue;
     var w = el.offsetWidth;
@@ -1452,39 +1648,6 @@ var MM_ALIGN_ATTRACT_PX = 4;   // с какого расстояния начи�
 var MM_ALIGN_RELEASE_PX = 9;   // до какого расстояния привязка ещё держится
 var MM_ALIGN_NEAR_PX = 48;     // насколько близко по перпендикуляру должны быть блоки
 
-function intervalGap(a1, a2, b1, b2) {
-  if (a1 > b2) return a1 - b2;
-  if (b1 > a2) return b1 - a2;
-  return 0;
-}
-
-// Короткий отрезок-направляющая между двумя выровненными блоками.
-// a1..a2 и b1..b2 — интервалы по перпендикулярной оси.
-function snapGuideSegment(a1, a2, b1, b2, scale) {
-  var lo, hi;
-  if (a2 <= b1) { lo = a2; hi = b1; }
-  else if (b2 <= a1) { lo = b2; hi = a1; }
-  else {
-    lo = hi = (Math.max(a1, b1) + Math.min(a2, b2)) / 2;
-  }
-  var pad = 4 / scale;
-  var minLen = 14 / scale;
-  var maxLen = 32 / scale;
-  var start = lo - pad;
-  var end = hi + pad;
-  if (end - start > maxLen) {
-    var mid = (start + end) / 2;
-    start = mid - maxLen / 2;
-    end = mid + maxLen / 2;
-  }
-  if (end - start < minLen) {
-    var mid2 = (start + end) / 2;
-    start = mid2 - minLen / 2;
-    end = mid2 + minLen / 2;
-  }
-  return { start: start, end: end };
-}
-
 function ensureSnapLines(data) {
   if (data.snapLines) return data.snapLines;
   var layer = document.getElementById('mindmapNodesLayer');
@@ -1503,8 +1666,30 @@ function ensureSnapLines(data) {
 
 function hideSnapLines(data) {
   if (!data || !data.snapLines) return;
-  data.snapLines.v.style.display = 'none';
-  data.snapLines.h.style.display = 'none';
+  var g = data.snapLines;
+  if (g.v.style.display !== 'none') g.v.style.display = 'none';
+  if (g.h.style.display !== 'none') g.h.style.display = 'none';
+  g.lastV = g.lastH = null;
+}
+
+function setSnapLineStyle(el, cache, display, values) {
+  var left = values ? values.left : undefined;
+  var top = values ? values.top : undefined;
+  var width = values ? values.width : undefined;
+  var height = values ? values.height : undefined;
+  if (cache && cache.display === display &&
+      cache.left === left && cache.top === top &&
+      cache.width === width && cache.height === height) {
+    return cache;
+  }
+  el.style.display = display;
+  if (display !== 'none') {
+    el.style.left = left;
+    el.style.top = top;
+    el.style.width = width;
+    el.style.height = height;
+  }
+  return { display: display, left: left, top: top, width: width, height: height };
 }
 
 function renderSnapLines(data, lockX, lockY, resDx, resDy, l, r, t, b) {
@@ -1527,13 +1712,14 @@ function renderSnapLines(data, lockX, lockY, resDx, resDy, l, r, t, b) {
       var nt = targetX.y - sx.h / 2;
       var nb = targetX.y + sx.h / 2;
       var segV = snapGuideSegment(ft, fb, nt, nb, scale);
-      g.v.style.display = 'block';
-      g.v.style.left = (lockX.line - thickness / 2) + 'px';
-      g.v.style.top = segV.start + 'px';
-      g.v.style.width = thickness + 'px';
-      g.v.style.height = Math.max(thickness, segV.end - segV.start) + 'px';
+      g.lastV = setSnapLineStyle(g.v, g.lastV, 'block', {
+        left: (lockX.line - thickness / 2) + 'px',
+        top: segV.start + 'px',
+        width: thickness + 'px',
+        height: Math.max(thickness, segV.end - segV.start) + 'px'
+      });
     } else {
-      g.v.style.display = 'none';
+      g.lastV = setSnapLineStyle(g.v, g.lastV, 'none', null);
     }
   }
 
@@ -1544,15 +1730,44 @@ function renderSnapLines(data, lockX, lockY, resDx, resDy, l, r, t, b) {
       var nl = targetY.x - sy.w / 2;
       var nr = targetY.x + sy.w / 2;
       var segH = snapGuideSegment(fl, fr, nl, nr, scale);
-      g.h.style.display = 'block';
-      g.h.style.top = (lockY.line - thickness / 2) + 'px';
-      g.h.style.left = segH.start + 'px';
-      g.h.style.height = thickness + 'px';
-      g.h.style.width = Math.max(thickness, segH.end - segH.start) + 'px';
+      g.lastH = setSnapLineStyle(g.h, g.lastH, 'block', {
+        left: segH.start + 'px',
+        top: (lockY.line - thickness / 2) + 'px',
+        width: Math.max(thickness, segH.end - segH.start) + 'px',
+        height: thickness + 'px'
+      });
     } else {
-      g.h.style.display = 'none';
+      g.lastH = setSnapLineStyle(g.h, g.lastH, 'none', null);
     }
   }
+}
+
+// Соседи для привязки готовятся один раз на старте перетаскивания:
+// во время движения только сравнение чисел, без обходов узлов и размеров.
+function buildDragNeighbors(data) {
+  var boxes = [];
+  var nodes = data.nodes || [];
+  var exclude = data.dragIds || {};
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (!n || n.hidden || exclude[n.id]) continue;
+    var size = nodeSize(data, n);
+    var hw = size.w / 2;
+    var hh = size.h / 2;
+    boxes.push({
+      id: n.id,
+      x: n.x,
+      y: n.y,
+      cx: n.x,
+      cy: n.y,
+      l: n.x - hw,
+      r: n.x + hw,
+      t: n.y - hh,
+      b: n.y + hh
+    });
+  }
+  data.dragNeighbors = boxes;
+  return boxes;
 }
 
 // Пересчитывает активные привязки по осям с учётом гистерезиса.
@@ -1577,10 +1792,10 @@ function updateNodeAlignmentSnap(data) {
   var b = b0.b + raw.dy;
   var cx = (l + r) / 2;
   var cy = (t + b) / 2;
+  var moved = { l: l, r: r, t: t, b: b, cx: cx, cy: cy };
 
   var locks = data.dragSnapLocks || (data.dragSnapLocks = { x: null, y: null });
-  var nodes = data.nodes || [];
-  var exclude = data.dragIds;
+  var boxes = data.dragNeighbors || buildDragNeighbors(data);
 
   // --- Вертикальное выравнивание (общая колонка) ---
   var lockX = locks.x;
@@ -1589,32 +1804,7 @@ function updateNodeAlignmentSnap(data) {
     if (Math.abs(lockX.line - curX) > release) { locks.x = null; lockX = null; }
   }
   if (!lockX) {
-    var bestX = null;
-    for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i];
-      if (!n || n.hidden || (exclude && exclude[n.id])) continue;
-      var ns = nodeSize(data, n);
-      var nhw = ns.w / 2;
-      var nhh = ns.h / 2;
-      var nl = n.x - nhw;
-      var nr = n.x + nhw;
-      var nt = n.y - nhh;
-      var nb = n.y + nhh;
-      var gapY = intervalGap(t, b, nt, nb);
-      if (gapY > near) continue;
-      var movedX = [l, cx, r];
-      var otherX = [nl, n.x, nr];
-      var xSides = ['l', 'c', 'r'];
-      for (var xi = 0; xi < 3; xi++) {
-        var xd = otherX[xi] - movedX[xi];
-        var axd = Math.abs(xd);
-        if (axd <= attract &&
-            (!bestX || axd < Math.abs(bestX.delta) ||
-             (axd === Math.abs(bestX.delta) && gapY < bestX.gap))) {
-          bestX = { side: xSides[xi], line: otherX[xi], delta: xd, gap: gapY, targetId: n.id };
-        }
-      }
-    }
+    var bestX = bestSnapX(moved, boxes, attract, near);
     if (bestX) {
       locks.x = { side: bestX.side, line: bestX.line, targetId: bestX.targetId };
       lockX = locks.x;
@@ -1628,32 +1818,7 @@ function updateNodeAlignmentSnap(data) {
     if (Math.abs(lockY.line - curY) > release) { locks.y = null; lockY = null; }
   }
   if (!lockY) {
-    var bestY = null;
-    for (var j = 0; j < nodes.length; j++) {
-      var m = nodes[j];
-      if (!m || m.hidden || (exclude && exclude[m.id])) continue;
-      var ms = nodeSize(data, m);
-      var mhw = ms.w / 2;
-      var mhh = ms.h / 2;
-      var ml = m.x - mhw;
-      var mr = m.x + mhw;
-      var mt = m.y - mhh;
-      var mb = m.y + mhh;
-      var gapX = intervalGap(l, r, ml, mr);
-      if (gapX > near) continue;
-      var movedY = [t, cy, b];
-      var otherY = [mt, m.y, mb];
-      var ySides = ['t', 'c', 'b'];
-      for (var yi = 0; yi < 3; yi++) {
-        var yd = otherY[yi] - movedY[yi];
-        var ayd = Math.abs(yd);
-        if (ayd <= attract &&
-            (!bestY || ayd < Math.abs(bestY.delta) ||
-             (ayd === Math.abs(bestY.delta) && gapX < bestY.gap))) {
-          bestY = { side: ySides[yi], line: otherY[yi], delta: yd, gap: gapX, targetId: m.id };
-        }
-      }
-    }
+    var bestY = bestSnapY(moved, boxes, attract, near);
     if (bestY) {
       locks.y = { side: bestY.side, line: bestY.line, targetId: bestY.targetId };
       lockY = locks.y;
@@ -1676,18 +1841,22 @@ function updateNodeAlignmentSnap(data) {
 }
 
 // Применяет итоговый сдвиг к перетаскиваемому блоку/группе и их DOM.
+// Повторный вызов с тем же смещением ничего не переписывает.
 function applyMindMapDragDelta(data, dx, dy) {
+  if (data.dragApplied && data.dragApplied.dx === dx && data.dragApplied.dy === dy) return;
   var node = getMmNode(data, data.dragNode);
   if (!node) return;
+  data.dragApplied = { dx: dx, dy: dy };
   node.x = data.nodeOrigLeft + dx;
   node.y = data.nodeOrigTop + dy;
 
   var moved = [data.dragNode];
   var nodeEl = (data.nodeEls && data.nodeEls[data.dragNode]) || document.getElementById('mm_' + data.dragNode);
+  var translate = dx + 'px ' + dy + 'px';
   if (nodeEl) {
     // Отдельное свойство translate двигает карточку на композиторе,
     // без пересчёта layout полотна на каждом кадре.
-    nodeEl.style.translate = dx + 'px ' + dy + 'px';
+    nodeEl.style.translate = translate;
   }
 
   if (data.groupOrig) {
@@ -1699,26 +1868,43 @@ function applyMindMapDragDelta(data, dx, dy) {
       gc.y = go.y + dy;
       moved.push(go.id);
       var gel = (data.nodeEls && data.nodeEls[go.id]) || document.getElementById('mm_' + go.id);
-      if (gel) gel.style.translate = dx + 'px ' + dy + 'px';
+      if (gel) gel.style.translate = translate;
     }
   }
 
+  data.dragUniform = { dx: dx, dy: dy, ids: data.dragIds };
   markNodesDirty(data, moved);
 }
 
 // Пересчитывает размеры после смены содержимого карточек (бейджи групп,
 // переименование, чекбоксы режима выделения) и обновляет рамки групп.
-function scheduleNodeMeasure(data) {
-  if (!data || data.measureQueued) return;
+// ids (необязательно) ограничивает перемер затронутыми карточками.
+function scheduleNodeMeasure(data, ids) {
+  if (!data) return;
+  if (ids && ids.length) {
+    var queued = data.measureIds || (data.measureIds = {});
+    for (var i = 0; i < ids.length; i++) queued[ids[i]] = true;
+  } else {
+    data.measureAll = true;
+  }
+  if (data.measureQueued) return;
   data.measureQueued = true;
   requestAnimationFrame(function() {
     data.measureQueued = false;
     if (data !== window._mindmapData) return;
-    measureNodeSizes(data);
-    updateGroupFrames(data);
-    // Точки крепления линий зависят от размеров карточек — обновляем их
-    // после переименования, смены метаданных и т. п.
-    updateAllEdgeGeometry(data);
+    var only = data.measureAll ? null : data.measureIds;
+    data.measureIds = null;
+    data.measureAll = false;
+    measureNodeSizes(data, only);
+    if (!only) {
+      updateGroupFrames(data);
+      // Точки крепления линий зависят от размеров карточек — обновляем их
+      // после переименования, смены метаданных и т. п.
+      updateAllEdgeGeometry(data);
+      return;
+    }
+    updateGroupFrames(data, only);
+    updateEdgesForNodes(data, only);
   });
 }
 
@@ -1832,6 +2018,7 @@ function renameHeading(headingId) {
       if (hnode) { hnode.label = label; hnode.searchText = label; }
       var el = document.getElementById('mm_' + headingId);
       if (el) { var lab = el.querySelector('.mm-node-label'); if (lab) lab.textContent = label; }
+      invalidateNodeSearchHighlight(data, headingId);
       invalidateNodeSize(data, headingId);
       scheduleNodeMeasure(data);
       saveMindMapHeadings();
@@ -1849,10 +2036,12 @@ function toggleHeadingCollapse(headingId) {
   // Пользователь сам меняет состояние группы — больше не восстанавливаем его после поиска.
   if (data.searchExpanded) delete data.searchExpanded[headingId];
   h.collapsed = !h.collapsed;
-  applyHiddenStates(data);
+  var shown = applyHiddenStates(data);
   refreshHeadingBadges(data);
-  updateSvgLines(data);
+  syncSvgVisibility(data);
   updateGroupFrames(data);
+  if (shown) updateEdgesForNodes(data, shown);
+  scheduleMinimapRefresh(data);
   saveMindMapHeadings();
 }
 
@@ -2399,7 +2588,7 @@ export function mountMindMap(containerId, proj) {
 
     function minimapPointToWorld(clientX, clientY) {
       var mm = data.minimap;
-      var rect = document.getElementById('mmMinimapInner').getBoundingClientRect();
+      var rect = data.minimapRect || document.getElementById('mmMinimapInner').getBoundingClientRect();
       return {
         x: ((clientX - rect.left) - mm.ox) / mm.scale,
         y: ((clientY - rect.top) - mm.oy) / mm.scale
@@ -2429,6 +2618,8 @@ export function mountMindMap(containerId, proj) {
       hideNodePreview();
       setMindMapInteracting(data, true, true);
       data.mmPanDrag = true;
+      var inner = document.getElementById('mmMinimapInner');
+      data.minimapRect = inner ? inner.getBoundingClientRect() : null;
       panToMinimapPoint(e.clientX, e.clientY);
     }
 
@@ -2440,6 +2631,7 @@ export function mountMindMap(containerId, proj) {
     function onMinimapUp() {
       if (!data.mmPanDrag) return;
       data.mmPanDrag = false;
+      data.minimapRect = null;
       setMindMapInteracting(data, false);
       saveMindMapViewport(data);
     }
@@ -2592,7 +2784,7 @@ export function mountMindMap(containerId, proj) {
         var ed = data.edges[idx];
         if (ed) {
           clearEdgeBend(ed);
-          updateSvgLines(data);
+          updateCustomEdge(data, idx);
           saveMindMapGraph();
         }
         return;
@@ -2789,20 +2981,24 @@ export function mountMindMap(containerId, proj) {
         if (db > bounds.b) bounds.b = db;
       }
       data.dragBounds = isFinite(bounds.l) ? bounds : null;
+      data.dragNeighbors = buildDragNeighbors(data);
 
       data.dragRaw = { dx: 0, dy: 0 };
       data.dragSnapOffset = { dx: 0, dy: 0 };
       data.dragSnapOffsetTarget = { dx: 0, dy: 0 };
       data.dragSnapLocks = { x: null, y: null };
+      data.dragApplied = { dx: 0, dy: 0 };
+      data.dragUniform = null;
       data.dragRaf = 0;
       data.dragLastTick = 0;
       hideSnapLines(data);
     };
 
     // Плавное доведение блока до линии привязки и обратно.
+    // Возвращает true, пока сглаживание ещё не доехало до цели.
     function updateDragVisual() {
       var raw = data.dragRaw;
-      if (!raw) return;
+      if (!raw) return false;
       var now = (window.performance && performance.now) ? performance.now() : Date.now();
       var dt = data.dragLastTick ? Math.min(64, Math.max(1, now - data.dragLastTick)) : 16.7;
       data.dragLastTick = now;
@@ -2814,12 +3010,24 @@ export function mountMindMap(containerId, proj) {
       if (Math.abs(tgt.dx - cur.dx) < 0.02) cur.dx = tgt.dx;
       if (Math.abs(tgt.dy - cur.dy) < 0.02) cur.dy = tgt.dy;
       applyMindMapDragDelta(data, raw.dx + cur.dx, raw.dy + cur.dy);
+      return cur.dx !== tgt.dx || cur.dy !== tgt.dy;
     }
 
+    // Кадр планируется только по событию или пока идёт сглаживание привязки.
+    // В покое цикл останавливается — main thread свободен.
     function dragTick() {
       data.dragRaf = 0;
       if (!data.dragNode) return;
-      updateDragVisual();
+      var active = updateDragVisual();
+      if (active) {
+        data.dragRaf = requestAnimationFrame(dragTick);
+      } else {
+        data.dragLastTick = 0;
+      }
+    }
+
+    function scheduleDragFrame() {
+      if (data.dragRaf || !data.dragNode) return;
       data.dragRaf = requestAnimationFrame(dragTick);
     }
 
@@ -2849,10 +3057,7 @@ export function mountMindMap(containerId, proj) {
         hideSnapLines(data);
       }
 
-      if (!data.dragRaf) {
-        data.dragLastTick = 0;
-        data.dragRaf = requestAnimationFrame(dragTick);
-      }
+      scheduleDragFrame();
     }
 
     // Отпускание узла
@@ -2914,18 +3119,22 @@ export function mountMindMap(containerId, proj) {
         }
       }
 
-      var wasDirty = data.dirty;
+      var wasMoved = !!(data.dragApplied && (data.dragApplied.dx !== 0 || data.dragApplied.dy !== 0));
+      var wasDirty = data.dirty || wasMoved;
       data.dragNode = null;
       data.groupOrig = null;
       data.dragIds = null;
       data.dragBounds = null;
+      data.dragNeighbors = null;
       data.dragRaw = null;
       data.dragSnapOffset = null;
       data.dragSnapOffsetTarget = null;
       data.dragSnapLocks = null;
+      data.dragApplied = null;
 
       // Догоняем геометрию связей, если последний кадр ещё не успел пройти.
       if (data.dirtyNodeIds) flushMindMapFrame(data);
+      data.dragUniform = null;
 
       if (wasDirty) {
         data.dirty = false;
@@ -3131,6 +3340,11 @@ function mindMapSearchTerms(query) {
   return String(query || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
+// Сбрасывает кэш подсветки блока, если его текст был переписан вне поиска.
+function invalidateNodeSearchHighlight(data, id) {
+  if (data && data.searchHighlight) delete data.searchHighlight[id];
+}
+
 function mindMapNodeMatchesSearch(node, terms) {
   if (!node || !terms.length) return false;
   var haystack = [node.label, node.sub, node.searchText].filter(Boolean).join('\n').toLowerCase();
@@ -3221,13 +3435,14 @@ function applyMindMapSearch(data, opts) {
   }
 
   if (headingsChanged) {
-    applyHiddenStates(data);
+    var shown = applyHiddenStates(data);
     refreshHeadingBadges(data);
-    updateSvgLines(data);
+    syncSvgVisibility(data);
     updateGroupFrames(data);
+    if (shown) updateEdgesForNodes(data, shown);
+    scheduleMinimapRefresh(data);
   }
 
-  var prevQuery = data.searchQuery || '';
   data.searchQuery = query;
   data.searchMatches = matches;
   if (opts.reset || data.searchIndex >= matches.length) {
@@ -3239,32 +3454,59 @@ function applyMindMapSearch(data, opts) {
   var matchMap = {};
   for (var k = 0; k < matches.length; k++) matchMap[matches[k]] = true;
 
-  var container = document.getElementById(data.containerId);
-  var nodeEls = container ? container.querySelectorAll('.mindmap-node') : [];
   var searching = terms.length > 0;
-  for (var j = 0; j < nodeEls.length; j++) {
-    var el = nodeEls[j];
-    var nid = el.dataset.nodeId;
+  var visual = data.searchVisual || (data.searchVisual = {});
+  var highlighted = data.searchHighlight || (data.searchHighlight = {});
+  var refs = data.searchEls || (data.searchEls = {});
+  var changedIds = [];
+
+  for (var j = 0; j < data.nodes.length; j++) {
+    var node = data.nodes[j];
+    var nid = node.id;
+    var el = (data.nodeEls && data.nodeEls[nid]) || document.getElementById('mm_' + nid);
+    if (!el) continue;
     var isMatch = !!matchMap[nid];
-    el.classList.toggle('mm-search-match', searching && isMatch);
-    el.classList.toggle('mm-search-current', searching && nid === currentId);
-    el.classList.toggle('mm-search-dim', searching && !isMatch);
-    var labelEl = el.querySelector('.mm-node-label');
-    var metaEl = el.querySelector('.mm-node-meta');
-    if (searching && isMatch) {
-      highlightSearchInElement(labelEl, query);
-      highlightSearchInElement(metaEl, query);
-    } else if (prevQuery || searching) {
-      clearSearchHighlights(labelEl);
-      clearSearchHighlights(metaEl);
+    var st = visual[nid] || (visual[nid] = {});
+    var isMatchCls = searching && isMatch;
+    var isCurrentCls = searching && nid === currentId;
+    var isDimCls = searching && !isMatch;
+    if (st.match !== isMatchCls) { el.classList.toggle('mm-search-match', isMatchCls); st.match = isMatchCls; }
+    if (st.current !== isCurrentCls) { el.classList.toggle('mm-search-current', isCurrentCls); st.current = isCurrentCls; }
+    if (st.dim !== isDimCls) { el.classList.toggle('mm-search-dim', isDimCls); st.dim = isDimCls; }
+
+    var needHighlight = searching && isMatch;
+    if (needHighlight) {
+      if (highlighted[nid] === query) continue;
+      highlighted[nid] = query;
+      var ref = refs[nid];
+      if (!ref) {
+        ref = refs[nid] = {
+          label: el.querySelector('.mm-node-label'),
+          meta: el.querySelector('.mm-node-meta')
+        };
+      }
+      if (ref.label) ref.label.innerHTML = highlightText(node.label || '', query);
+      if (ref.meta) ref.meta.innerHTML = highlightText(node.sub || '', query);
+      changedIds.push(nid);
+    } else if (highlighted[nid] !== undefined) {
+      delete highlighted[nid];
+      var resetRef = refs[nid];
+      if (!resetRef) {
+        resetRef = refs[nid] = {
+          label: el.querySelector('.mm-node-label'),
+          meta: el.querySelector('.mm-node-meta')
+        };
+      }
+      if (resetRef.label) resetRef.label.textContent = node.label || '';
+      if (resetRef.meta) resetRef.meta.textContent = node.sub || '';
+      changedIds.push(nid);
     }
   }
   updateMindMapSearchUI(data);
 
-  if (searching) {
-    if (prevQuery !== query) scheduleNodeMeasure(data);
-    if (opts.focus !== false && currentId) focusMindMapNode(data, currentId);
-  }
+  // Меняется только разметка подсветки, поэтому перемеряем затронутые блоки.
+  if (changedIds.length) scheduleNodeMeasure(data, changedIds);
+  if (searching && opts.focus !== false && currentId) focusMindMapNode(data, currentId);
 }
 
 function moveMindMapSearch(data, delta) {
@@ -3280,12 +3522,12 @@ function moveMindMapSearch(data, delta) {
   applyMindMapSearch(data, { focus: true });
 }
 
-function updateSvgLines(data) {
+function ensureCanvasBounds(data) {
   var svg = document.getElementById('mindmapSvg');
   var nodesLayer = document.getElementById('mindmapNodesLayer');
   if (!svg || !data || !nodesLayer) return;
-  
-  // Пересчитываем границы всех узлов и расширяем SVG при необходимости
+
+  // Пересчитываем границы всех узлов и расширяем полотно при необходимости
   var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (var i = 0; i < data.nodes.length; i++) {
     var nx = data.nodes[i].x;
@@ -3295,27 +3537,52 @@ function updateSvgLines(data) {
     if (ny < minY) minY = ny;
     if (ny > maxY) maxY = ny;
   }
-  
-  // Добавляем отступ 150px вокруг для линий
   var padding = 150;
   var neededWidth = (maxX - minX) + padding * 2;
   var neededHeight = (maxY - minY) + padding * 2;
-  
   var currentWidth = parseInt(svg.style.width);
   var currentHeight = parseInt(svg.style.height);
-  
   if (neededWidth > currentWidth || neededHeight > currentHeight) {
-    svg.style.width = Math.max(currentWidth, neededWidth) + 'px';
-    svg.style.height = Math.max(currentHeight, neededHeight) + 'px';
-    if (nodesLayer) {
-      nodesLayer.style.width = Math.max(currentWidth, neededWidth) + 'px';
-      nodesLayer.style.height = Math.max(currentHeight, neededHeight) + 'px';
-    }
+    var w = Math.max(currentWidth, neededWidth);
+    var h = Math.max(currentHeight, neededHeight);
+    svg.style.width = w + 'px';
+    svg.style.height = h + 'px';
+    nodesLayer.style.width = w + 'px';
+    nodesLayer.style.height = h + 'px';
   }
-  
+}
+
+// Показывает/прячет уже нарисованные связи по видимости их концов.
+// Позволяет сворачивать/разворачивать группы и искать без пересборки SVG.
+function syncSvgVisibility(data) {
+  if (!data || !data.edgeEls) return;
+  var els = data.edgeEls;
+  for (var rid in els.rootLinks) {
+    var link = els.rootLinks[rid];
+    var rn = getMmNode(data, rid);
+    var show = !!(showRootLinks && rn && !rn.hidden);
+    var linkDisp = show ? '' : 'none';
+    if (link.style.display !== linkDisp) link.style.display = linkDisp;
+  }
+  for (var i = 0; i < (data.edges || []).length; i++) {
+    var entry = els.edges[i];
+    if (!entry || !entry.g) continue;
+    var ed = data.edges[i];
+    var a = ed && getMmNode(data, ed.from);
+    var b = ed && getMmNode(data, ed.to);
+    var edgeDisp = (a && b && !a.hidden && !b.hidden) ? '' : 'none';
+    if (entry.g.style.display !== edgeDisp) entry.g.style.display = edgeDisp;
+  }
+}
+
+function updateSvgLines(data) {
+  var svg = document.getElementById('mindmapSvg');
+  if (!svg || !data) return;
+  ensureCanvasBounds(data);
   var payload = renderEdges(data, data.nodes, data.edges);
   svg.innerHTML = payload;
   cacheEdgeElements(data, svg);
+  syncSvgVisibility(data);
   scheduleMinimapRefresh(data);
 }
 
@@ -3365,11 +3632,14 @@ function updateCustomEdge(data, idx) {
   if (!ed || !entry) return;
   var a = getMmNode(data, ed.from);
   var b = getMmNode(data, ed.to);
-  if (!a || !b || a.hidden || b.hidden) return;
+  if (!a || !b) return;
 
   var d = edgePathD(data, a, b, ed);
-  if (entry.line) entry.line.setAttribute('d', d);
-  if (entry.hit) entry.hit.setAttribute('d', d);
+  if (entry.lastD !== d) {
+    entry.lastD = d;
+    if (entry.line) entry.line.setAttribute('d', d);
+    if (entry.hit) entry.hit.setAttribute('d', d);
+  }
 
   var bent = hasEdgeBend(ed);
   if (bent) {
@@ -3393,7 +3663,7 @@ function updateCustomEdge(data, idx) {
 }
 
 // Инкрементально сдвигает только те связи, которые касаются изменившихся блоков.
-function updateEdgesForNodes(data, ids) {
+function updateEdgesForNodes(data, ids, uniform) {
   if (!data) return;
   if (!data.edgeEls) {
     var svg = document.getElementById('mindmapSvg');
@@ -3406,7 +3676,8 @@ function updateEdgesForNodes(data, ids) {
 
   if (ids['root'] && showRootLinks && root) {
     for (var rid in els.rootLinks) {
-      applyRootLinkGeometry(data, els.rootLinks[rid], root, getMmNode(data, rid));
+      var rtarget = getMmNode(data, rid);
+      if (rtarget && !rtarget.hidden) applyRootLinkGeometry(data, els.rootLinks[rid], root, rtarget);
     }
   }
 
@@ -3414,10 +3685,22 @@ function updateEdgesForNodes(data, ids) {
     var n = getMmNode(data, nid);
     if (!n) continue;
     var link = els.rootLinks[nid];
-    if (link) applyRootLinkGeometry(data, link, root, n);
+    if (link && !n.hidden) applyRootLinkGeometry(data, link, root, n);
     var list = els.edgesByNode[nid];
     if (!list) continue;
-    for (var i = 0; i < list.length; i++) updateCustomEdge(data, list[i]);
+    for (var i = 0; i < list.length; i++) {
+      var idx = list[i];
+      var ed = data.edges && data.edges[idx];
+      if (!ed) continue;
+      var ea = getMmNode(data, ed.from);
+      var eb = getMmNode(data, ed.to);
+      // Скрытые связи не видны; их геометрия обновится при показе концов.
+      if (!ea || !eb || ea.hidden || eb.hidden) continue;
+      // Оба конца сдвинулись одинаково (перетаскивание группы) —
+      // относительная геометрия связи не изменилась.
+      if (uniform && uniform.ids && uniform.ids[ed.from] && uniform.ids[ed.to]) continue;
+      updateCustomEdge(data, idx);
+    }
   }
 }
 
@@ -3433,9 +3716,16 @@ function updateAllEdgeGeometry(data) {
   if (!els) return;
   var root = getMmNode(data, 'root');
   for (var rid in els.rootLinks) {
-    applyRootLinkGeometry(data, els.rootLinks[rid], root, getMmNode(data, rid));
+    var rtarget = getMmNode(data, rid);
+    if (rtarget && !rtarget.hidden) applyRootLinkGeometry(data, els.rootLinks[rid], root, rtarget);
   }
-  for (var i = 0; i < (data.edges || []).length; i++) updateCustomEdge(data, i);
+  for (var i = 0; i < (data.edges || []).length; i++) {
+    var ed = data.edges[i];
+    var ea = getMmNode(data, ed.from);
+    var eb = getMmNode(data, ed.to);
+    if (!ea || !eb || ea.hidden || eb.hidden) continue;
+    updateCustomEdge(data, i);
+  }
 }
 
 // Рисует рёбра «корень → узел» и произвольные связи между блоками
@@ -3454,11 +3744,12 @@ function renderEdges(data, nodeList, edgeList) {
   if (rootNode && showRootLinks) {
     for (var j = 0; j < nodeList.length; j++) {
       var n = nodeList[j];
-      if (n.isRoot || n.heading || n.hidden) continue;
+      if (n.isRoot || n.heading) continue;
       var dash = n.color === '#aeaeb2' ? ' stroke-dasharray="6,3"' : '';
       var opacity = n.type === 'file' ? '0.4' : '0.6';
       var re = edgeAnchors(data, rootNode, n);
-      lines += '<line class="mm-root-link" data-mm-root="' + n.id + '" x1="' + fmtNum(re.s.x) + '" y1="' + fmtNum(re.s.y) + '" x2="' + fmtNum(re.t.x) + '" y2="' + fmtNum(re.t.y) + '" stroke="' + n.color + '" stroke-width="2"' + dash + ' opacity="' + opacity + '"/>';
+      var rootDisp = n.hidden ? ' style="display:none"' : '';
+      lines += '<line class="mm-root-link" data-mm-root="' + n.id + '" x1="' + fmtNum(re.s.x) + '" y1="' + fmtNum(re.s.y) + '" x2="' + fmtNum(re.t.x) + '" y2="' + fmtNum(re.t.y) + '" stroke="' + n.color + '" stroke-width="2"' + dash + ' opacity="' + opacity + '"' + rootDisp + '/>';
     }
   }
 
@@ -3467,10 +3758,11 @@ function renderEdges(data, nodeList, edgeList) {
       var ed = edgeList[k];
       var a = byId[ed.from];
       var b = byId[ed.to];
-      if (!a || !b || a.hidden || b.hidden) continue;
+      if (!a || !b) continue;
       var d = edgePathD(data, a, b, ed);
       var bent = hasEdgeBend(ed);
-      lines += '<g class="mm-edge" data-edge-i="' + k + '">';
+      var edgeDisp = (a.hidden || b.hidden) ? ' style="display:none"' : '';
+      lines += '<g class="mm-edge" data-edge-i="' + k + '"' + edgeDisp + '>';
       lines += '<path class="mm-edge-line" d="' + d + '" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#mmArrowHead)" opacity="0.9"/>';
       lines += '<path class="mm-edge-hit" d="' + d + '" data-edge-hit="' + k + '" stroke="transparent" stroke-width="16" fill="none" style="stroke:transparent;pointer-events:stroke;cursor:grab"/>';
       if (bent) {
@@ -3783,10 +4075,12 @@ function setAllHeadingsCollapsed(collapsed) {
     }
   }
   if (!changed) return;
-  applyHiddenStates(data);
+  var shown = applyHiddenStates(data);
   refreshHeadingBadges(data);
-  updateSvgLines(data);
+  syncSvgVisibility(data);
   updateGroupFrames(data);
+  if (shown) updateEdgesForNodes(data, shown);
+  scheduleMinimapRefresh(data);
   saveMindMapHeadings();
   showToast(collapsed ? t('mindmap:toast.allCollapsed') : t('mindmap:toast.allExpanded'));
 }
@@ -3847,7 +4141,8 @@ function resetMindMapLayout() {
 
   data.savedPositions = {};
   saveMindMapPositions();
-  updateSvgLines(data);
+  ensureCanvasBounds(data);
+  updateAllEdgeGeometry(data);
   updateGroupFrames(data);
   buildMinimap(data);
   fitMindMapView(data);
@@ -3949,23 +4244,25 @@ function groupFrameBoxes(data) {
   for (var i = 0; i < headings.length; i++) {
     var h = headings[i];
     var hnode = getMmNode(data, h.id);
-    if (!hnode || hnode.hidden) continue;
-    var kids = (h.children || []).map(function(id) { return getMmNode(data, id); })
-      .filter(function(n) { return n && !n.hidden; });
-    if (h.collapsed || !kids.length) continue;
-    var boxes = [hnode].concat(kids).map(function(n) {
-      var size = nodeSize(data, n);
-      return { l: n.x - size.w / 2, t: n.y - size.h / 2, r: n.x + size.w / 2, b: n.y + size.h / 2 };
-    });
-    var minL = Math.min.apply(null, boxes.map(function(b) { return b.l; }));
-    var minT = Math.min.apply(null, boxes.map(function(b) { return b.t; }));
-    var maxR = Math.max.apply(null, boxes.map(function(b) { return b.r; }));
-    var maxB = Math.max.apply(null, boxes.map(function(b) { return b.b; }));
+    if (!hnode || hnode.hidden || h.collapsed) continue;
+    var childIds = h.children || [];
+    var kids = [];
+    nodeSize(data, hnode);
+    for (var c = 0; c < childIds.length; c++) {
+      var kn = getMmNode(data, childIds[c]);
+      if (kn && !kn.hidden) {
+        nodeSize(data, kn);
+        kids.push(kn);
+      }
+    }
+    if (!kids.length) continue;
+    var box = measureGroupBox(hnode, kids, data.nodeSizes, MM_GROUP_PADS);
+    if (!box) continue;
     list.push({
-      x: minL - 22,
-      y: minT - 14,
-      w: maxR - minL + 44,
-      h: maxB - minT + 32,
+      x: box.left,
+      y: box.top,
+      w: box.width,
+      h: box.height,
       color: groupColor(h.id)
     });
   }
@@ -4294,10 +4591,9 @@ function saveMindMapPositions() {
     positions[n.id] = { x: n.x, y: n.y };
   }
   data.savedPositions = positions;
-
-  persistMindMapField(data.proj, {
-    mindmap_positions: JSON.stringify(positions)
-  });
+  var serialized = JSON.stringify(positions);
+  data.proj.mindmap_positions = serialized;
+  schedulePositionPersist(data.proj, { mindmap_positions: serialized });
 }
 
 function saveMindMapGraph() {

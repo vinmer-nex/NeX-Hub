@@ -306,6 +306,11 @@ class API {
     return this.request('GET', `/projects/${enc(projectId)}/git/diff${qs}`);
   }
 
+  gitCommitFileDiff(projectId, hash, filePath) {
+    const qs = '?hash=' + encodeURIComponent(hash) + '&path=' + encodeURIComponent(filePath);
+    return this.request('GET', `/projects/${enc(projectId)}/git/commit-diff${qs}`);
+  }
+
   gitStage(projectId, payload) {
     return this.request('POST', `/projects/${enc(projectId)}/git/stage`, payload || {});
   }

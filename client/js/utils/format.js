@@ -9,10 +9,22 @@ function queryRegex(query) {
 }
 
 export function highlightText(text, query) {
-  const escaped = escapeHTML(text);
+  const raw = String(text == null ? '' : text);
   const regex = queryRegex(query);
-  if (!regex) return escaped;
-  return escaped.replace(regex, '<span class="search-highlight">$1</span>');
+  if (!regex) return escapeHTML(raw);
+  // Подсвечиваем исходный текст и экранируем куски отдельно, чтобы запрос
+  // вроде «amp» не попадал внутрь HTML-сущности &amp;.
+  let out = '';
+  let last = 0;
+  let match;
+  while ((match = regex.exec(raw)) !== null) {
+    if (match[0].length === 0) { regex.lastIndex++; continue; }
+    if (match.index > last) out += escapeHTML(raw.slice(last, match.index));
+    out += '<span class="search-highlight">' + escapeHTML(match[0]) + '</span>';
+    last = match.index + match[0].length;
+  }
+  if (last < raw.length) out += escapeHTML(raw.slice(last));
+  return out;
 }
 
 // Убирает подсветку, добавленную highlightSearchInElement / highlightText.

@@ -100,6 +100,7 @@ router.post('/:id/open', controller.openProjectPath);
 router.get('/:id/git/status', gitController.getStatus);
 router.get('/:id/git/log', gitController.getLog);
 router.get('/:id/git/log/:hash', gitController.getCommit);
+router.get('/:id/git/commit-diff', gitController.getCommitDiff);
 router.get('/:id/git/diff', gitController.getDiff);
 router.post('/:id/git/init', gitController.initializeRepository);
 router.post('/:id/git/trust', gitController.trustDirectory);

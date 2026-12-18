@@ -13,7 +13,7 @@
     "prerelease": "node scripts/prepare-dist.js",
     "release": "electron-builder --publish always",
     "postinstall": "node scripts/fetch-native.js",
-    "test": "node --test \"tests/i18n/*.test.mjs\"",
+    "test": "node --test \"tests/i18n/*.test.mjs\" \"tests/mindmap/*.test.mjs\"",
     "i18n:check": "node scripts/i18n-check.js",
     "i18n:scan": "node scripts/i18n-scan.js",
     "i18n:build-vendor": "node scripts/build-i18n-vendor.js"

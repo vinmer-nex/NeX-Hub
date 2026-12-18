@@ -14,6 +14,7 @@ import { getErrorMessage } from '../utils/errors.mjs';
 const LOG_LIMIT = 30;
 const DIFF_LINE_LIMIT = 4000;
 const GROUP_PAGE = 200;
+const COMMIT_FILES_PREVIEW = 24;
 const OPERATION_LABELS = {
   merge: 'Merge',
   rebase: 'Rebase',
@@ -42,6 +43,7 @@ const S = {
   searchGen: 0,
   selected: null,
   detailCache: new Map(),
+  detailExpanded: new Set(),
   detailLoading: '',
   diffs: new Map(),
   collapsed: new Set(),
@@ -157,6 +159,7 @@ function resetGitState() {
   S.searchLoading = false;
   S.selected = null;
   S.detailCache = new Map();
+  S.detailExpanded = new Set();
   S.detailLoading = '';
   S.diffs = new Map();
   S.collapsed = new Set();
@@ -948,8 +951,6 @@ function renderGroup(id, title, files) {
 }
 
 function renderFileRow(file) {
-  const key = (file.staged ? 's' : 'u') + ':' + file.path;
-  const open = S.diffs.has(key) && !S.diffs.get(key).collapsed;
   const status = file.status || 'M';
 
   let stats = '';
@@ -963,8 +964,9 @@ function renderFileRow(file) {
   }
 
   const stageTitle = file.staged ? t('git:file.unstageTitle') : t('git:file.stageTitle');
-  return '<div class="git-file' + (file.staged ? ' staged' : '') + (open ? ' open' : '') + '" ' +
-      'role="button" tabindex="0" data-git-act="diff" data-key="' + escAttr(key) + '" data-path="' + escAttr(file.path) + '" data-staged="' + (file.staged ? '1' : '0') + '">' +
+  return '<div class="git-file' + (file.staged ? ' staged' : '') + '" ' +
+      'role="button" tabindex="0" data-git-act="diff" data-path="' + escAttr(file.path) + '" data-staged="' + (file.staged ? '1' : '0') + '" ' +
+      'title="' + escAttr(t('git:file.diffTitle')) + '">' +
     '<button class="git-check" type="button" data-git-act="stage" data-path="' + escAttr(file.path) + '" data-staged="' + (file.staged ? '1' : '0') + '" ' +
       'title="' + escAttr(stageTitle) + '" aria-label="' + escAttr(stageTitle) + '">' +
       icon('check') +
@@ -972,34 +974,105 @@ function renderFileRow(file) {
     '<span class="git-status st-' + statusClass(status) + '">' + esc(status) + '</span>' +
     '<span class="git-path">' + renderPath(file.path) + '</span>' +
     '<span class="git-file-meta">' + stats + '</span>' +
-  '</div>' +
-  (open ? renderDiffBlock(key) : '');
+  '</div>';
 }
 
-function renderDiffBlock(key) {
-  const entry = S.diffs.get(key) || {};
-  let body = '';
-
-  if (entry.loading) {
-    body = '<div class="git-diff-note">' + esc(t('git:diff.loading')) + '</div>';
-  } else if (entry.error) {
-    body = '<div class="git-diff-note">' + esc(gitErrorText(entry.error, t('git:error.diffFailed'))) + '</div>';
-  } else if (!entry.data) {
-    body = '<div class="git-diff-note">' + esc(t('git:diff.loading')) + '</div>';
-  } else if (entry.data.binary) {
-    body = '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.binaryUnavailable')) + '</div>';
-  } else if (!entry.data.diff) {
-    body = '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.unavailable')) + '</div>';
-  } else {
-    const parsed = parseDiff(entry.data.diff);
-    body = '<div class="git-diff-body">' + parsed.lines.map(renderDiffLine).join('') + '</div>' +
-      (entry.data.truncated ? '<div class="git-diff-note">' + esc(entry.data.note || t('git:diff.truncated')) + '</div>' : '') +
-      (parsed.truncated ? '<div class="git-diff-note">' + esc(t('git:diff.linesLimit', { limit: DIFF_LINE_LIMIT })) + '</div>' : '');
+// Содержимое diff-модалки: загрузка, ошибка, бинарный файл, заметка
+// или отрендеренные строки. Используется и для рабочей копии, и для коммита.
+function renderDiffContent(entry) {
+  entry = entry || {};
+  if (entry.error) {
+    return '<div class="git-diff-note">' + esc(gitErrorText(entry.error, t('git:error.diffFailed'))) + '</div>';
   }
+  const data = entry.data;
+  if (!data) {
+    return '<div class="git-diff-note">' + esc(t('git:diff.loading')) + '</div>';
+  }
+  if (data.binary) {
+    return '<div class="git-diff-note">' + esc(data.note || t('git:diff.binaryUnavailable')) + '</div>';
+  }
+  if (!data.diff) {
+    return '<div class="git-diff-note">' + esc(data.note || t('git:diff.unavailable')) + '</div>';
+  }
+  const parsed = parseDiff(data.diff);
+  if (!parsed.lines.length) {
+    return '<div class="git-diff-note">' + esc(t('git:diff.unavailable')) + '</div>';
+  }
+  return '<div class="git-diff-body">' + parsed.lines.map(renderDiffLine).join('') + '</div>' +
+    (data.truncated ? '<div class="git-diff-note">' + esc(data.note || t('git:diff.truncated')) + '</div>' : '') +
+    (parsed.truncated ? '<div class="git-diff-note">' + esc(t('git:diff.linesLimit', { limit: DIFF_LINE_LIMIT })) + '</div>' : '');
+}
 
-  return '<div class="git-diff" data-diff-key="' + escAttr(key) + '">' +
-    body +
-  '</div>';
+function commitDiffKey(hash, path) {
+  return 'c:' + hash + ':' + path;
+}
+
+function openDiffModal(options) {
+  const key = options.key;
+  const cached = S.diffs.get(key);
+  const overlay = openModal(esc(options.title), renderDiffContent(cached), null, {
+    size: 'lg',
+    subtitle: options.subtitle ? esc(options.subtitle) : '',
+    footer: '<button class="btn btn-secondary" id="gitDiffCopyPath" type="button">' + esc(t('git:action.copyPath')) + '</button>' +
+      '<button class="btn btn-primary modal-close-x" type="button">' + esc(t('common:actions.close')) + '</button>'
+  });
+
+  const modal = overlay.querySelector('.modal');
+  if (modal) modal.classList.add('git-diff-modal');
+  const bodyEl = overlay.querySelector('.modal-body');
+  const copyBtn = overlay.querySelector('#gitDiffCopyPath');
+  if (copyBtn) copyBtn.addEventListener('click', function() { copyText(options.path); });
+
+  if (cached) return;
+
+  const gen = S.gen;
+  const store = function(entry) {
+    if (gen !== S.gen) {
+      // Пока грузился diff, переключили проект или папку — старая модалка не нужна.
+      if (overlay.isConnected) overlay.remove();
+      return;
+    }
+    S.diffs.set(key, entry);
+    if (!overlay.isConnected || !bodyEl) return;
+    bodyEl.innerHTML = renderDiffContent(entry);
+  };
+
+  options.load().then(function(data) {
+    store({ data: data || {} });
+  }, function(err) {
+    store({ data: null, error: err || { message: t('git:error.diffFailed') } });
+  });
+}
+
+function openChangesDiff(filePath, staged) {
+  if (!filePath) return;
+  const file = findFileByPath(filePath, staged);
+  const label = staged
+    ? t('git:group.staged')
+    : (file && file.untracked ? t('git:group.untracked') : t('git:tab.changes'));
+  const subtitle = label + (file && file.status ? ' · ' + file.status : '');
+  const projectId = S.projectId;
+  openDiffModal({
+    key: rowKey(filePath, staged),
+    title: filePath,
+    subtitle: subtitle,
+    path: filePath,
+    load: function() { return api.gitDiff(projectId, filePath, staged); }
+  });
+}
+
+function openCommitDiff(hash, repoPath) {
+  if (!hash || !repoPath) return;
+  const commit = findCommitByHash(hash);
+  const shortHash = commit ? commit.shortHash : hash.slice(0, 7);
+  const projectId = S.projectId;
+  openDiffModal({
+    key: commitDiffKey(hash, repoPath),
+    title: repoPath,
+    subtitle: shortHash,
+    path: repoPath,
+    load: function() { return api.gitCommitFileDiff(projectId, hash, repoPath); }
+  });
 }
 
 function parseDiff(raw) {
@@ -1156,8 +1229,8 @@ function renderCommitRow(commit) {
     ? highlightText(rawMessage, query)
     : esc(rawMessage);
   const authorHTML = query ? highlightText(commit.author, query) : esc(commit.author);
-  let html = '<button class="git-commit-row' + (commit.isMerge ? ' merge' : '') + (selected ? ' selected' : '') + '" type="button" ' +
-      'data-git-act="select-commit" data-hash="' + escAttr(commit.hash) + '" aria-expanded="' + (selected ? 'true' : 'false') + '">' +
+  let html = '<div class="git-commit-row' + (commit.isMerge ? ' merge' : '') + (selected ? ' selected' : '') + '" ' +
+      'role="button" tabindex="0" data-git-act="select-commit" data-hash="' + escAttr(commit.hash) + '" aria-expanded="' + (selected ? 'true' : 'false') + '">' +
     '<span class="git-graph"><span class="git-graph-line"></span><span class="git-dot"></span></span>' +
     '<span class="git-commit-main">' +
       '<span class="git-commit-msg">' + messageHTML +
@@ -1171,8 +1244,10 @@ function renderCommitRow(commit) {
           : '<span>·</span><span>' + esc(fileCount(commit.filesCount)) + '</span>' + diffStat(commit.additions, commit.deletions)) +
       '</span>' +
     '</span>' +
-    '<code class="git-hash">' + esc(commit.shortHash) + '</code>' +
-  '</button>';
+    '<button class="git-hash-chip git-commit-hash" type="button" data-git-act="copy" data-copy="' + escAttr(commit.hash) + '" title="' + escAttr(t('git:detail.copyHash')) + '">' +
+      esc(commit.shortHash) + icon('copy') +
+    '</button>' +
+  '</div>';
 
   if (selected) {
     html += renderCommitDetail(commit);
@@ -1198,11 +1273,15 @@ function renderCommitDetail(commit) {
 
   const detail = cached;
   const files = detail.files || [];
-  const shownFiles = files.slice(0, 24);
+  const expanded = S.detailExpanded.has(commit.hash);
+  const shownFiles = expanded ? files : files.slice(0, COMMIT_FILES_PREVIEW);
 
   let filesHTML = shownFiles.map(function(file) {
     const path = file.openPath != null && file.openPath !== '' ? file.openPath : file.path;
-    return '<div class="git-cd-file" data-path="' + escAttr(path) + '" data-status="' + escAttr(file.status || '') + '" title="' + escAttr(t('git:file.contextHint')) + '">' +
+    return '<div class="git-cd-file" role="button" tabindex="0" data-git-act="commit-diff" ' +
+        'data-hash="' + escAttr(commit.hash) + '" data-repo-path="' + escAttr(file.path) + '" ' +
+        'data-path="' + escAttr(path) + '" data-status="' + escAttr(file.status || '') + '" ' +
+        'title="' + escAttr(t('git:file.diffTitle')) + '">' +
       '<span class="git-status st-' + statusClass(file.status) + ' st">' + esc(file.status) + '</span>' +
       '<span class="name">' + esc(file.path) + '</span>' +
       diffStat(file.add, file.del) +
@@ -1210,7 +1289,8 @@ function renderCommitDetail(commit) {
   }).join('');
 
   if (files.length > shownFiles.length) {
-    filesHTML += '<div class="git-cd-more">' + esc(t('git:detail.moreFiles', { count: files.length - shownFiles.length })) + '</div>';
+    filesHTML += '<button class="git-link-btn git-cd-more" type="button" data-git-act="expand-commit-files" data-hash="' + escAttr(commit.hash) + '">' +
+      esc(t('git:detail.showAllFiles')) + ' · ' + files.length + '</button>';
   }
 
   const tags = detail.tags || [];
@@ -1219,15 +1299,7 @@ function renderCommitDetail(commit) {
   });
   const knownVersion = versionTag && S.versions.some(function(v) { return v.number === versionTag.replace(/^v/i, ''); });
 
-  let html = '<div class="git-commit-detail">' +
-    '<div class="git-cd-head">' +
-      '<span class="git-avatar">' + esc((detail.author || '?').trim().charAt(0).toUpperCase()) + '</span>' +
-      '<span>' + esc(detail.author) + '</span><span class="sep">·</span><span>' + esc(whenLabel(detail.timestamp)) + '</span>' +
-      '<button class="git-hash-chip" type="button" data-git-act="copy" data-copy="' + escAttr(detail.hash) + '" title="' + escAttr(t('git:detail.copyHash')) + '">' +
-        esc(detail.shortHash) + icon('copy') +
-      '</button>' +
-      diffStat(files.reduce(function(s, f) { return s + (f.add || 0); }, 0), files.reduce(function(s, f) { return s + (f.del || 0); }, 0)) +
-    '</div>';
+  let html = '<div class="git-commit-detail">';
 
   if (detail.body && detail.body !== detail.subject) {
     html += '<div class="git-cd-body">' + esc(detail.body) + '</div>';
@@ -1811,10 +1883,26 @@ function onRootKeydown(event) {
     return;
   }
 
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+
   const row = event.target.closest && event.target.closest('.git-file[data-git-act="diff"]');
-  if (row && !event.target.closest('button') && (event.key === 'Enter' || event.key === ' ')) {
+  if (row && !event.target.closest('button')) {
     event.preventDefault();
-    toggleDiff(row.dataset.key, row.dataset.path, row.dataset.staged === '1');
+    openChangesDiff(row.dataset.path, row.dataset.staged === '1');
+    return;
+  }
+
+  const commitRow = event.target.closest && event.target.closest('.git-commit-row[data-git-act="select-commit"]');
+  if (commitRow && !event.target.closest('button')) {
+    event.preventDefault();
+    selectCommit(commitRow.dataset.hash);
+    return;
+  }
+
+  const commitFile = event.target.closest && event.target.closest('.git-cd-file[data-git-act="commit-diff"]');
+  if (commitFile) {
+    event.preventDefault();
+    openCommitDiff(commitFile.dataset.hash, commitFile.dataset.repoPath);
   }
 }
 
@@ -1889,7 +1977,9 @@ function handleAction(action, el) {
     case 'fetch': doFetch(); break;
     case 'pull': openPull(); break;
     case 'push': openPush(); break;
-    case 'diff': toggleDiff(el.dataset.key, el.dataset.path, el.dataset.staged === '1'); break;
+    case 'diff': openChangesDiff(el.dataset.path, el.dataset.staged === '1'); break;
+    case 'commit-diff': openCommitDiff(el.dataset.hash, el.dataset.repoPath); break;
+    case 'expand-commit-files': expandCommitFiles(el.dataset.hash); break;
     case 'stage': toggleStage(el.dataset.path, el.dataset.staged === '1'); break;
     case 'stage-all': toggleAll(); break;
     case 'discard-all': confirmDiscardAll(); break;
@@ -1937,26 +2027,9 @@ function toggleGroup(group) {
   render();
 }
 
-async function toggleDiff(key, path, staged) {
-  const entry = S.diffs.get(key);
-  if (entry) {
-    entry.collapsed = !entry.collapsed;
-    render();
-    return;
-  }
-
-  const gen = S.gen;
-  S.diffs.set(key, { loading: true, data: null });
-  render();
-
-  try {
-    const data = await api.gitDiff(S.projectId, path, staged);
-    if (gen !== S.gen) return;
-    S.diffs.set(key, { loading: false, data: data || {}, collapsed: false });
-  } catch (err) {
-    if (gen !== S.gen) return;
-    S.diffs.set(key, { loading: false, data: null, error: err || { message: t('git:error.diffFailed') }, collapsed: false });
-  }
+function expandCommitFiles(hash) {
+  if (!hash) return;
+  S.detailExpanded.add(hash);
   render();
 }
 
@@ -2054,6 +2127,7 @@ async function doCommit() {
 
 async function doRefresh() {
   if (S.busy) return;
+  S.diffs.clear();
   S.busy = 'fetch';
   render();
   try {

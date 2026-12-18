@@ -3432,6 +3432,7 @@ h2.page-title {
   opacity: .6;
   z-index: 1;
   pointer-events: none;
+  contain: layout style;
 }
 
 /* --------------------- Мини-карта и панель управления --------------------- */
@@ -3487,6 +3488,8 @@ h2.page-title {
 .mm-minimap-dot.root { width: 8px; height: 8px; }
 .mm-minimap-viewport {
   position: absolute;
+  left: 0;
+  top: 0;
   box-sizing: border-box;
   border: 1.5px solid var(--accent);
   border-radius: 5px;
@@ -6695,7 +6698,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .git-file:last-child { border-bottom: 0; }
 .git-file:hover { background: var(--surface-2); }
 .git-file.is-context { background: var(--surface-2); }
-.git-file.open { background: var(--surface-2); }
 .git-file:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -6791,10 +6793,33 @@ body.density-spacious .kanban-cards { gap: 12px; }
 
 /* ---------- diff ---------- */
 
-.git-diff {
+.git-diff-modal { max-width: min(1020px, 92vw); }
+.git-diff-modal .modal-header { align-items: flex-start; }
+.git-diff-modal .modal-header-text { min-width: 0; }
+.git-diff-modal .modal-header h2 {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.git-diff-modal .modal-body {
+  display: block;
+  padding: 0;
+  overflow: hidden;
   border-bottom: 1px solid var(--border);
+}
+.git-diff-modal .git-diff-body {
+  max-height: min(68vh, 620px);
   background: var(--surface-2);
 }
+.git-diff-modal .git-diff-note { padding: 16px; }
+.git-diff-modal .modal-footer {
+  gap: 10px;
+  padding: 12px 18px 16px;
+  background: var(--surface);
+}
+.git-diff-modal .modal-footer .btn { min-width: 96px; }
 
 .git-diff-body {
   max-height: 420px;
@@ -6940,6 +6965,10 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .git-commit-row.selected { background: var(--accent-light); }
 .git-commit-row.is-context:not(.selected) { background: var(--surface-2); }
 .git-commit-row.selected .git-commit-msg { color: var(--accent); }
+.git-commit-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .git-graph {
   position: relative;
   display: flex;
@@ -6992,16 +7021,13 @@ body.density-spacious .kanban-cards { gap: 12px; }
   font-family: var(--font-mono);
   font-size: 10.5px;
 }
-.git-commit-row .git-hash {
+.git-commit-row .git-commit-hash {
   align-self: center;
   padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--surface-3);
   color: var(--text-tertiary);
-  font-family: var(--font-mono);
   font-size: 11px;
-  white-space: nowrap;
 }
+.git-commit-row .git-commit-hash:hover { color: var(--text); }
 .git-loadmore {
   display: flex;
   justify-content: center;
@@ -7042,39 +7068,18 @@ body.density-spacious .kanban-cards { gap: 12px; }
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
+  border-radius: 0 0 var(--radius) 0;
   background: var(--surface-2);
 }
-.git-cd-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  color: var(--text-tertiary);
-  font-size: 11px;
-}
-.git-cd-head .sep { opacity: .55; }
 .git-cd-body {
-  margin-top: 7px;
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
 }
-.git-avatar {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--accent-light);
-  color: var(--accent);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 500;
-}
+.git-cd-body + .git-cd-files,
+.git-cd-body + .git-cd-tag { margin-top: 7px; }
 .git-hash-chip {
   display: inline-flex;
   align-items: center;
@@ -7092,7 +7097,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 7px;
 }
 .git-cd-file {
   display: flex;
@@ -7106,8 +7110,13 @@ body.density-spacious .kanban-cards { gap: 12px; }
   color: var(--text-secondary);
   font-size: 11.5px;
   text-align: left;
+  cursor: pointer;
 }
-.git-cd-file:hover { color: var(--text); }
+.git-cd-file:hover { color: var(--text); background: var(--surface-2); }
+.git-cd-file:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .git-cd-file.is-context { background: var(--surface-3); color: var(--text); }
 .git-cd-file .name {
   flex: 1;
@@ -7117,16 +7126,15 @@ body.density-spacious .kanban-cards { gap: 12px; }
   white-space: nowrap;
 }
 .git-cd-more {
-  color: var(--text-tertiary);
-  font-size: 10.5px;
+  align-self: flex-start;
   padding: 2px 0;
+  font-size: 11px;
 }
 .git-cd-tag {
   display: flex;
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  margin-top: 7px;
   color: var(--text-tertiary);
   font-size: 11px;
 }
