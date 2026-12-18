@@ -147,6 +147,8 @@ export function updateApiPresence() {
 
 export function renderHeader() {
   if (!auth.isLoggedIn()) return '';
+  // Настройки открываются на весь экран: сайдбар в этом режиме скрыт.
+  if (store.currentView === 'settings') return '';
 
   var folderActive = !store.showTrash && !store.showArchive && !!store.currentFolderId &&
     (store.currentView === 'list' || store.currentView === 'detail');

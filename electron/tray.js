@@ -351,6 +351,27 @@ function shouldHideOnClose() {
   return getBool('tray_enabled', true) && getBool('tray_minimize_on_close', false);
 }
 
+function launchAtLoginSupported() {
+  return process.platform === 'win32' || process.platform === 'darwin';
+}
+
+// Автозапуск при входе в Windows. В неупакованной сборке (electron .)
+// передаём путь к проекту аргументом, чтобы запускалось именно приложение.
+function applyLaunchAtLogin(enabled) {
+  if (!launchAtLoginSupported()) return false;
+  try {
+    const options = { openAtLogin: !!enabled };
+    if (process.platform === 'win32') {
+      options.path = process.execPath;
+      if (!app.isPackaged) options.args = [app.getAppPath()];
+    }
+    app.setLoginItemSettings(options);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function getState() {
   return {
     trayEnabled: getBool('tray_enabled', true),
@@ -360,7 +381,9 @@ function getState() {
     shortcuts: SHORTCUTS.slice(),
     shortcutRegistered: !!registeredShortcut && globalShortcut.isRegistered(registeredShortcut),
     shortcutError: shortcutErrorText(),
-    trayActive: !!tray
+    trayActive: !!tray,
+    launchAtLogin: getBool('launch_at_login', false),
+    launchAtLoginSupported: launchAtLoginSupported()
   };
 }
 
@@ -370,6 +393,10 @@ function applySettings(patch) {
   if (input.trayEnabled !== undefined) settings.setBool('tray_enabled', !!input.trayEnabled);
   if (input.minimizeToTray !== undefined) settings.setBool('tray_minimize_on_close', !!input.minimizeToTray);
   if (input.quickCaptureEnabled !== undefined) settings.setBool('quick_capture_enabled', !!input.quickCaptureEnabled);
+  if (input.launchAtLogin !== undefined) {
+    settings.setBool('launch_at_login', !!input.launchAtLogin);
+    applyLaunchAtLogin(!!input.launchAtLogin);
+  }
   if (input.quickCaptureShortcut !== undefined) {
     const value = String(input.quickCaptureShortcut || '').trim();
     if (SHORTCUTS.indexOf(value) !== -1) settings.set('quick_capture_shortcut', value);
@@ -458,6 +485,7 @@ function init(options) {
   registerIpc();
   registerLanguageListener();
   configure();
+  applyLaunchAtLogin(getBool('launch_at_login', false));
   return getState();
 }
 

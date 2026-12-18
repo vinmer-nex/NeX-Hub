@@ -304,6 +304,26 @@ export function setFont(id) {
   applyAppearance();
 }
 
+export function resetAppearance() {
+  store.themeMode = 'light';
+  store.accent = 'clay';
+  store.corners = 'default';
+  store.density = 'default';
+  store.uiScale = 100;
+  store.fontFamily = 'system';
+  try {
+    localStorage.setItem('themeMode', 'light');
+    localStorage.setItem('accent', 'clay');
+    localStorage.setItem('corners', 'default');
+    localStorage.setItem('density', 'default');
+    localStorage.setItem('uiScale', '100');
+    localStorage.setItem('fontFamily', 'system');
+    localStorage.removeItem(CUSTOM_ACCENT_KEY);
+    localStorage.removeItem(PROJECT_TABS_KEY);
+  } catch (e) { /* localStorage может быть недоступен */ }
+  applyAppearance();
+}
+
 if (typeof window !== 'undefined' && window.matchMedia) {
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const onChange = () => { if (store.themeMode === 'system') applyAppearance(); };
@@ -315,6 +335,7 @@ export default {
   THEME_MODES, ACCENTS, CORNERS, DENSITIES, SCALES, FONTS, PROJECT_TABS,
   applyAppearance, resolveIsDark,
   setThemeMode, setAccent, setCustomAccent, setCorners, setDensity, setScale, setFont,
+  resetAppearance,
   getCustomAccentColor, normalizeHex, accentPalette,
   getVisibleProjectTabs, setVisibleProjectTabs, resetVisibleProjectTabs
 };

@@ -239,14 +239,14 @@ function aboutActions() {
 function aboutContent() {
   let html = '';
 
-  html += '<div class="settings-block-label">' + escapeHTML(t('widgets:update.blockLabel')) + '</div>';
-
   html += '<p class="update-status' + (state.status === 'error' ? ' error' : '') + '" id="aboutUpdateStatus">' +
     escapeHTML(aboutStatusLine()) + '</p>';
 
   if (state.error && state.status !== 'error') {
     html += '<p class="update-status error" id="aboutUpdateError">' + escapeHTML(state.error) + '</p>';
   }
+
+  html += aboutActions();
 
   if (state.portable) {
     html += '<p class="settings-block-hint">' + escapeHTML(t('widgets:update.about.portableHint')) + '</p>';
@@ -258,7 +258,6 @@ function aboutContent() {
     html += '<div class="update-notes" id="aboutUpdateNotes">' + escapeHTML(state.releaseNotes) + '</div>';
   }
 
-  html += aboutActions();
   html += '<p class="update-checked" id="aboutUpdateChecked">' + escapeHTML(checkedLine()) + '</p>';
   return html;
 }
@@ -275,7 +274,7 @@ function checkedLine() {
 }
 
 export function renderAboutUpdateBlock() {
-  return '<div class="settings-block" id="aboutUpdateBox" data-sig="' +
+  return '<div class="about-update" id="aboutUpdateBox" data-sig="' +
     escapeAttr(aboutSignature()) + '">' + aboutContent() + '</div>';
 }
 

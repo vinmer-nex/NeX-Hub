@@ -7,6 +7,77 @@
     "message": "Управление аккаунтом и приложением",
     "description": "Подзаголовок страницы настроек под заголовком."
   },
+  "page.back": {
+    "message": "Назад",
+    "description": "Кнопка возврата из полноэкранных настроек."
+  },
+  "groups.links": { "message": "Ссылки" },
+  "groups.storage": { "message": "Хранилище" },
+  "groups.server": { "message": "Сервер" },
+  "groups.access": { "message": "Доступ" },
+  "groups.connection": { "message": "Подключение" },
+  "groups.login": { "message": "Защита входа" },
+  "groups.actions": { "message": "Защита действий" },
+  "groups.recovery": { "message": "Восстановление доступа" },
+  "groups.general": { "message": "Основные" },
+  "groups.events": { "message": "События" },
+  "groups.display": { "message": "Способ показа" },
+  "groups.tray": { "message": "Системный трей" },
+  "groups.capture": { "message": "Быстрый захват" },
+  "groups.appearance": { "message": "Оформление" },
+  "groups.interface": { "message": "Интерфейс" },
+  "groups.startup": { "message": "При запуске" },
+  "groups.shell": { "message": "Оболочка" },
+  "groups.foundShells": { "message": "Найденные оболочки" },
+  "groups.foundBrowsers": { "message": "Найденные браузеры" },
+  "groups.danger": { "message": "Опасная зона" },
+  "integrations.localApiTitle": { "message": "Локальный API" },
+  "integrations.addressTitle": { "message": "Адрес сервера" },
+  "integrations.addressHint": { "message": "Локальный MCP-эндпоинт" },
+  "integrations.tokenRowDesc": { "message": "Заголовок Authorization: Bearer '<токен>'" },
+  "integrations.connectionHint": { "message": "Для MCP-клиента с поддержкой HTTP" },
+  "integrations.portAfterHint": { "message": "После смены порта сервер перезапустится" },
+  "data.storageRowDesc": { "message": "Где хранятся проекты, файлы и база данных" },
+  "data.exportRowDesc": { "message": "Сохранить все проекты в один файл" },
+  "data.importRowDesc": { "message": "Добавить проекты из файла резервной копии" },
+  "data.exportShort": { "message": "Экспортировать" },
+  "data.importShort": { "message": "Импортировать" },
+  "data.openShort": { "message": "Открыть" },
+  "data.copyDir": { "message": "Копировать путь" },
+  "data.dirCopied": { "message": "Путь скопирован" },
+  "data.resetRowDesc": { "message": "Удалить проекты, заметки и файлы. Аккаунт и его вход сохранятся" },
+  "data.resetShort": { "message": "Сбросить данные" },
+  "security.pinNotSetShort": { "message": "Не установлен" },
+  "security.pinSetShort": { "message": "Установлен" },
+  "security.autoLockRowDesc": { "message": "Сначала установите PIN-код" },
+  "security.recoveryRowDesc": { "message": "Понадобится, если вы забудете пароль" },
+  "appearance.themeRowDesc": { "message": "Светлая, тёмная или как в системе" },
+  "appearance.accentRowDesc": { "message": "Цвет активных элементов и кнопок" },
+  "appearance.cornersRowDesc": { "message": "Форма углов кнопок и карточек" },
+  "appearance.densityRowDesc": { "message": "Расстояние между элементами" },
+  "appearance.scaleRowDesc": { "message": "Размер интерфейса" },
+  "appearance.fontRowDesc": { "message": "Гарнитура текста во всём приложении" },
+  "appearance.tabsRowDesc": { "message": "Какие разделы показывать внутри проектов" },
+  "appearance.tabsCount": { "message": "{visible} из {total}" },
+  "desktop.shortcutRowDesc": { "message": "Сочетание клавиш для быстрого захвата" },
+  "notifications.historyEmpty": { "message": "Пока нет уведомлений" },
+  "groups.account": { "message": "Аккаунт" },
+  "groups.tools": { "message": "Инструменты" },
+  "groups.system": { "message": "Система" },
+  "search.placeholder": { "message": "Поиск по настройкам" },
+  "search.clear": { "message": "Очистить поиск" },
+  "search.noResults": { "message": "Ничего не найдено" },
+  "search.keywords.profile": { "message": "профиль profile аккаунт account аватар avatar имя name" },
+  "search.keywords.account": { "message": "аккаунт account пароль password вход login запомнить remember" },
+  "search.keywords.security": { "message": "безопасность security пин pin пароль password автоблокировка lock" },
+  "search.keywords.appearance": { "message": "оформление appearance тема theme цвет color шрифт font масштаб scale плотность density язык language" },
+  "search.keywords.notifications": { "message": "уведомления notifications оповещения sound звук" },
+  "search.keywords.desktop": { "message": "трей tray автозапуск autostart startup windows захват capture сочетание shortcut hotkey" },
+  "search.keywords.hotkeys": { "message": "горячие клавиши hotkeys сочетания shortcuts клавиатура keyboard" },
+  "search.keywords.environment": { "message": "браузер browser ссылки links скрипты scripts оболочка shell терминал terminal" },
+  "search.keywords.integrations": { "message": "интеграции integrations api mcp токен token порт port" },
+  "search.keywords.data": { "message": "данные data экспорт export импорт import хранилище storage папка folder" },
+  "search.keywords.about": { "message": "о нас about версия version обновление update" },
   "sections.profile.label": {
     "message": "Профиль",
     "description": "Пункт бокового меню настроек: личные данные и аватар."
@@ -63,13 +134,13 @@
     "message": "Сочетания клавиш для быстрых действий",
     "description": "Краткое описание раздела «Горячие клавиши»."
   },
-  "sections.browser.label": {
-    "message": "Браузер",
-    "description": "Пункт бокового меню настроек: выбор браузера для ссылок."
+  "sections.environment.label": {
+    "message": "Браузер и скрипты",
+    "description": "Пункт бокового меню настроек: браузер для ссылок и оболочка для скриптов."
   },
-  "sections.browser.desc": {
-    "message": "Ссылки и NeX Browser",
-    "description": "Краткое описание раздела «Браузер»."
+  "sections.environment.desc": {
+    "message": "Ссылки, браузер и оболочка скриптов",
+    "description": "Краткое описание раздела «Браузер и скрипты»."
   },
   "sections.integrations.label": {
     "message": "MCP и API",
@@ -78,14 +149,6 @@
   "sections.integrations.desc": {
     "message": "Локальный API и интеграция с ИИ",
     "description": "Краткое описание раздела «MCP и API»."
-  },
-  "sections.scripts.label": {
-    "message": "Скрипты",
-    "description": "Пункт бокового меню настроек: оболочка для скриптов."
-  },
-  "sections.scripts.desc": {
-    "message": "Оболочка и запуск команд",
-    "description": "Краткое описание раздела «Скрипты»."
   },
   "sections.data.label": {
     "message": "Данные",
@@ -586,6 +649,7 @@
     "message": "Свой акцентный цвет",
     "description": "Aria-label скрытого поля выбора собственного акцентного цвета."
   },
+  "appearance.accent.invalid": { "message": "Введите цвет в формате #RRGGBB" },
   "appearance.shapeTitle": {
     "message": "Форма и плотность",
     "description": "Заголовок блока настройки скруглений и плотности интерфейса."
@@ -694,6 +758,9 @@
     "message": "Вкладки проекта",
     "description": "Заголовок блока видимости вкладок проекта."
   },
+  "appearance.tabsConfigure": { "message": "Настроить" },
+  "appearance.reset": { "message": "Сбросить оформление" },
+  "appearance.resetDone": { "message": "Оформление сброшено" },
   "appearance.tabsShowAll": {
     "message": "Показать все",
     "description": "Кнопка включения всех вкладок проекта."
@@ -1248,6 +1315,18 @@
   "desktop.minimizeDesc": {
     "message": "Кнопка закрытия будет прятать окно, а не завершать приложение.",
     "description": "Описание переключателя сворачивания в трей."
+  },
+  "desktop.launchAtLogin": {
+    "message": "Автозапуск с Windows",
+    "description": "Заголовок переключателя автозапуска приложения при входе в Windows."
+  },
+  "desktop.launchAtLoginDesc": {
+    "message": "Запускать NeX Hub автоматически при входе в Windows.",
+    "description": "Описание переключателя автозапуска приложения при входе в Windows."
+  },
+  "desktop.launchAtLoginUnsupported": {
+    "message": "Автозапуск недоступен в этой системе",
+    "description": "Подсказка отключённого переключателя автозапуска, если система его не поддерживает."
   },
   "desktop.quickCapture": {
     "message": "Глобальное сочетание",

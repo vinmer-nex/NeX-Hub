@@ -5,6 +5,76 @@
   "page.subtitle": {
     "message": "Manage your account and app"
   },
+  "page.back": {
+    "message": "Back"
+  },
+  "groups.links": { "message": "Links" },
+  "groups.storage": { "message": "Storage" },
+  "groups.server": { "message": "Server" },
+  "groups.access": { "message": "Access" },
+  "groups.connection": { "message": "Connection" },
+  "groups.login": { "message": "Sign-in protection" },
+  "groups.actions": { "message": "Action protection" },
+  "groups.recovery": { "message": "Access recovery" },
+  "groups.general": { "message": "General" },
+  "groups.events": { "message": "Events" },
+  "groups.display": { "message": "Display" },
+  "groups.tray": { "message": "System tray" },
+  "groups.capture": { "message": "Quick capture" },
+  "groups.appearance": { "message": "Appearance" },
+  "groups.interface": { "message": "Interface" },
+  "groups.startup": { "message": "On startup" },
+  "groups.shell": { "message": "Shell" },
+  "groups.foundShells": { "message": "Found shells" },
+  "groups.foundBrowsers": { "message": "Found browsers" },
+  "groups.danger": { "message": "Danger zone" },
+  "integrations.localApiTitle": { "message": "Local API" },
+  "integrations.addressTitle": { "message": "Server address" },
+  "integrations.addressHint": { "message": "Local MCP endpoint" },
+  "integrations.tokenRowDesc": { "message": "Header Authorization: Bearer '<token>'" },
+  "integrations.connectionHint": { "message": "For MCP clients with HTTP support" },
+  "integrations.portAfterHint": { "message": "The server restarts after the port changes" },
+  "data.storageRowDesc": { "message": "Where projects, files and the database are stored" },
+  "data.exportRowDesc": { "message": "Save all projects into one file" },
+  "data.importRowDesc": { "message": "Add projects from a backup file" },
+  "data.exportShort": { "message": "Export" },
+  "data.importShort": { "message": "Import" },
+  "data.openShort": { "message": "Open" },
+  "data.copyDir": { "message": "Copy path" },
+  "data.dirCopied": { "message": "Path copied" },
+  "data.resetRowDesc": { "message": "Delete projects, notes and files. The account and sign-in stay" },
+  "data.resetShort": { "message": "Reset data" },
+  "security.pinNotSetShort": { "message": "Not set" },
+  "security.pinSetShort": { "message": "Set" },
+  "security.autoLockRowDesc": { "message": "Set a PIN code first" },
+  "security.recoveryRowDesc": { "message": "Needed if you forget your password" },
+  "appearance.themeRowDesc": { "message": "Light, dark or system" },
+  "appearance.accentRowDesc": { "message": "Color of active elements and buttons" },
+  "appearance.cornersRowDesc": { "message": "Shape of button and card corners" },
+  "appearance.densityRowDesc": { "message": "Spacing between elements" },
+  "appearance.scaleRowDesc": { "message": "Interface size" },
+  "appearance.fontRowDesc": { "message": "Font family across the app" },
+  "appearance.tabsRowDesc": { "message": "Which sections to show inside projects" },
+  "appearance.tabsCount": { "message": "{visible} of {total}" },
+  "desktop.shortcutRowDesc": { "message": "Keyboard shortcut for quick capture" },
+  "notifications.historyEmpty": { "message": "No notifications yet" },
+  "groups.account": { "message": "Account" },
+  "groups.tools": { "message": "Tools" },
+  "groups.system": { "message": "System" },
+  "search.placeholder": { "message": "Search settings" },
+  "search.clear": { "message": "Clear search" },
+  "search.noResults": { "message": "Nothing found" },
+  "search.keywords.profile": { "message": "profile account avatar name" },
+  "search.keywords.account": { "message": "account password sign in login remember" },
+  "search.keywords.security": { "message": "security pin password auto-lock lock" },
+  "search.keywords.appearance": { "message": "appearance theme color colour font scale density language" },
+  "search.keywords.notifications": { "message": "notifications alerts sound" },
+  "search.keywords.desktop": { "message": "tray autostart startup windows launch login capture shortcut hotkey" },
+  "search.keywords.hotkeys": { "message": "hotkeys shortcuts keyboard keys" },
+  "search.keywords.environment": { "message": "browser links scripts shell terminal" },
+  "search.keywords.integrations": { "message": "integrations api mcp token port" },
+  "search.keywords.data": { "message": "data export import storage folder backup" },
+  "search.keywords.about": { "message": "about version update releases" },
   "sections.profile.label": {
     "message": "Profile"
   },
@@ -47,23 +117,17 @@
   "sections.hotkeys.desc": {
     "message": "Key combinations for quick actions"
   },
-  "sections.browser.label": {
-    "message": "Browser"
+  "sections.environment.label": {
+    "message": "Browser and scripts"
   },
-  "sections.browser.desc": {
-    "message": "Links and NeX Browser"
+  "sections.environment.desc": {
+    "message": "Links, browser and script shell"
   },
   "sections.integrations.label": {
     "message": "MCP and API"
   },
   "sections.integrations.desc": {
     "message": "Local API and AI integration"
-  },
-  "sections.scripts.label": {
-    "message": "Scripts"
-  },
-  "sections.scripts.desc": {
-    "message": "Shell and running commands"
   },
   "sections.data.label": {
     "message": "Data"
@@ -434,6 +498,7 @@
   "appearance.accent.customAria": {
     "message": "Custom accent color"
   },
+  "appearance.accent.invalid": { "message": "Enter a color as #RRGGBB" },
   "appearance.shapeTitle": {
     "message": "Shape and density"
   },
@@ -515,6 +580,9 @@
   "appearance.tabsTitle": {
     "message": "Project tabs"
   },
+  "appearance.tabsConfigure": { "message": "Configure" },
+  "appearance.reset": { "message": "Reset appearance" },
+  "appearance.resetDone": { "message": "Appearance reset" },
   "appearance.tabsShowAll": {
     "message": "Show all"
   },
@@ -925,6 +993,15 @@
   },
   "desktop.minimizeDesc": {
     "message": "The close button will hide the window instead of quitting the app."
+  },
+  "desktop.launchAtLogin": {
+    "message": "Launch with Windows"
+  },
+  "desktop.launchAtLoginDesc": {
+    "message": "Start NeX Hub automatically when you sign in to Windows."
+  },
+  "desktop.launchAtLoginUnsupported": {
+    "message": "Launch at login isn’t available on this system"
   },
   "desktop.quickCapture": {
     "message": "Global shortcut"

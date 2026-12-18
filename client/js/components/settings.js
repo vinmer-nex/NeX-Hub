@@ -5,8 +5,9 @@ import { svgIcon, escapeHTML, showToast, formatDate, formatRelativeTime, formatF
 import {
   ACCENTS, CORNERS, DENSITIES, SCALES, FONTS, PROJECT_TABS,
   setThemeMode, setAccent, setCustomAccent, setCorners, setDensity, setScale, setFont,
+  resetAppearance,
   getCustomAccentColor, normalizeHex,
-  getVisibleProjectTabs, setVisibleProjectTabs, resetVisibleProjectTabs
+  getVisibleProjectTabs, setVisibleProjectTabs
 } from '../appearance.js';
 import security from '../security.js';
 import { openModal } from './modal.js';
@@ -26,23 +27,31 @@ import { t, format, getLanguageState, setLanguageMode } from '../i18n/runtime.mj
 import { hasUnsavedChanges, registerUnsavedGuard } from '../i18n/unsaved.mjs';
 import { getErrorMessage } from '../utils/errors.mjs';
 
-const SECTIONS = [
-  { id: 'profile', labelKey: 'settings:sections.profile.label', descKey: 'settings:sections.profile.desc', icon: 'user' },
-  { id: 'account', labelKey: 'settings:sections.account.label', descKey: 'settings:sections.account.desc', icon: 'shield' },
-  { id: 'security', labelKey: 'settings:sections.security.label', descKey: 'settings:sections.security.desc', icon: 'lock' },
-  { id: 'desktop', labelKey: 'settings:sections.desktop.label', descKey: 'settings:sections.desktop.desc', icon: 'tray' },
-  { id: 'notifications', labelKey: 'settings:sections.notifications.label', descKey: 'settings:sections.notifications.desc', icon: 'bell' },
-  { id: 'appearance', labelKey: 'settings:sections.appearance.label', descKey: 'settings:sections.appearance.desc', icon: 'palette' },
-  // Подписи раздела языка системные и берутся из `system`, чтобы не заводить
-  // дубликат переключателя языка из этапа 2.
-  { id: 'language', labelKey: 'system:language.title', descKey: 'system:language.description', icon: 'globe' },
-  { id: 'hotkeys', labelKey: 'settings:sections.hotkeys.label', descKey: 'settings:sections.hotkeys.desc', icon: 'keyboard' },
-  { id: 'browser', labelKey: 'settings:sections.browser.label', descKey: 'settings:sections.browser.desc', icon: 'globe' },
-  { id: 'integrations', labelKey: 'settings:sections.integrations.label', descKey: 'settings:sections.integrations.desc', icon: 'code' },
-  { id: 'scripts', labelKey: 'settings:sections.scripts.label', descKey: 'settings:sections.scripts.desc', icon: 'terminal' },
-  { id: 'data', labelKey: 'settings:sections.data.label', descKey: 'settings:sections.data.desc', icon: 'database' },
-  { id: 'about', labelKey: 'settings:sections.about.label', descKey: 'settings:sections.about.desc', icon: 'info' }
+const SECTION_GROUPS = [
+  { id: 'account', labelKey: 'settings:groups.account' },
+  { id: 'interface', labelKey: 'settings:groups.interface' },
+  { id: 'tools', labelKey: 'settings:groups.tools' },
+  { id: 'system', labelKey: 'settings:groups.system' }
 ];
+
+const SECTIONS = [
+  { id: 'profile', group: 'account', labelKey: 'settings:sections.profile.label', descKey: 'settings:sections.profile.desc', icon: 'user' },
+  { id: 'account', group: 'account', labelKey: 'settings:sections.account.label', descKey: 'settings:sections.account.desc', icon: 'shield' },
+  { id: 'security', group: 'account', labelKey: 'settings:sections.security.label', descKey: 'settings:sections.security.desc', icon: 'lock' },
+  { id: 'appearance', group: 'interface', labelKey: 'settings:sections.appearance.label', descKey: 'settings:sections.appearance.desc', icon: 'palette' },
+  { id: 'notifications', group: 'interface', labelKey: 'settings:sections.notifications.label', descKey: 'settings:sections.notifications.desc', icon: 'bell' },
+  { id: 'desktop', group: 'interface', labelKey: 'settings:sections.desktop.label', descKey: 'settings:sections.desktop.desc', icon: 'tray' },
+  { id: 'hotkeys', group: 'interface', labelKey: 'settings:sections.hotkeys.label', descKey: 'settings:sections.hotkeys.desc', icon: 'keyboard' },
+  { id: 'environment', group: 'tools', labelKey: 'settings:sections.environment.label', descKey: 'settings:sections.environment.desc', icon: 'terminal' },
+  { id: 'integrations', group: 'tools', labelKey: 'settings:sections.integrations.label', descKey: 'settings:sections.integrations.desc', icon: 'code' },
+  { id: 'data', group: 'system', labelKey: 'settings:sections.data.label', descKey: 'settings:sections.data.desc', icon: 'database' },
+  { id: 'about', group: 'system', labelKey: 'settings:sections.about.label', descKey: 'settings:sections.about.desc', icon: 'info' }
+];
+
+let settingsSearchCache = null;
+let activeSearchMatches = [];
+let activeSearchIndex = 0;
+let searchRevealToken = 0;
 
 function escapeAttr(value) {
   return escapeHTML(value).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -56,26 +65,301 @@ function sectionDesc(section) {
   return t(section.descKey);
 }
 
+// Старые id вкладок остаются рабочими: language → appearance,
+// browser/scripts → объединённая вкладка environment.
+function normalizeSettingsTabId(tab) {
+  if (tab === 'language') return 'appearance';
+  if (tab === 'browser' || tab === 'scripts') return 'environment';
+  return tab;
+}
+
+function setGroup(label, body, opts) {
+  const o = opts || {};
+  const cls = o.danger ? ' is-danger' : '';
+  return '<div class="set-group' + (o.className ? ' ' + o.className : '') + '">' +
+    '<div class="set-group-label' + cls + '">' + label + '</div>' +
+    '<div class="set-card">' + body + '</div>' +
+  '</div>';
+}
+
+function setRow(title, desc, control, opts) {
+  const o = opts || {};
+  let html = '<div class="set-row' + (o.className ? ' ' + o.className : '') + '">';
+  html += '<div class="set-row-main">';
+  html += '<span class="set-row-title">' + title + '</span>';
+  if (desc) html += '<span class="set-row-desc">' + desc + '</span>';
+  html += '</div>';
+  if (control) html += '<div class="set-row-control">' + control + '</div>';
+  html += '</div>';
+  return html;
+}
+
+function setSelect(id, optionsHtml, attrs) {
+  return '<span class="set-select-wrap">' +
+    '<select class="set-select" id="' + id + '"' + (attrs ? ' ' + attrs : '') + '>' + optionsHtml + '</select>' +
+    svgIcon('chevron-down', 'sm') +
+  '</span>';
+}
+
+let selectMeasureCtx = null;
+
+function fitSelectWidth(select) {
+  if (!select || !select.isConnected) return;
+  const option = select.options[select.selectedIndex];
+  const label = option ? option.textContent : '';
+  const cs = window.getComputedStyle(select);
+  if (!selectMeasureCtx) {
+    selectMeasureCtx = document.createElement('canvas').getContext('2d');
+  }
+  let textWidth = 0;
+  if (selectMeasureCtx) {
+    selectMeasureCtx.font = (cs.fontStyle || 'normal') + ' ' + (cs.fontWeight || '400') + ' ' +
+      (cs.fontSize || '13px') + ' ' + (cs.fontFamily || 'sans-serif');
+    textWidth = selectMeasureCtx.measureText(label).width;
+  }
+  const padLeft = parseFloat(cs.paddingLeft) || 0;
+  const padRight = parseFloat(cs.paddingRight) || 0;
+  const border = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+  select.style.width = Math.ceil(textWidth + padLeft + padRight + border + 1) + 'px';
+}
+
+function fitSettingsSelects(root) {
+  const scope = root || document;
+  scope.querySelectorAll('select.set-select').forEach(fitSelectWidth);
+}
+
+let activeSettingsMenu = null;
+
+function closeSettingsMenu() {
+  if (!activeSettingsMenu) return;
+  const current = activeSettingsMenu;
+  activeSettingsMenu = null;
+  current.cleanup();
+  if (current.anchor && current.anchor.classList) current.anchor.classList.remove('is-open');
+  if (current.anchor && current.anchor.setAttribute) current.anchor.setAttribute('aria-expanded', 'false');
+  current.menu.remove();
+}
+
+function openSettingsMenu(anchor, menu) {
+  closeSettingsMenu();
+
+  document.body.appendChild(menu);
+  if (anchor && anchor.classList) anchor.classList.add('is-open');
+  if (anchor && anchor.setAttribute) anchor.setAttribute('aria-expanded', 'true');
+
+  const rect = anchor.getBoundingClientRect();
+  const pad = 8;
+  const cssMinWidth = parseFloat(getComputedStyle(menu).minWidth) || 0;
+  menu.style.minWidth = Math.round(Math.max(rect.width, cssMinWidth)) + 'px';
+  const menuW = menu.offsetWidth;
+  const menuH = menu.offsetHeight;
+
+  let left = rect.left;
+  if (left + menuW > window.innerWidth - pad) left = Math.max(pad, rect.right - menuW);
+  if (left < pad) left = pad;
+
+  let top = rect.bottom + 6;
+  if (top + menuH > window.innerHeight - pad) {
+    const above = rect.top - menuH - 6;
+    top = above >= pad ? above : Math.max(pad, window.innerHeight - menuH - pad);
+  }
+
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+
+  const onDocDown = function(ev) {
+    if (menu.contains(ev.target)) return;
+    if (anchor && (anchor === ev.target || anchor.contains(ev.target))) return;
+    closeSettingsMenu();
+  };
+  const onKeyDown = function(ev) {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    closeSettingsMenu();
+    if (anchor && anchor.focus && anchor.isConnected) anchor.focus();
+  };
+  const onViewport = function(ev) {
+    if (ev && ev.target && menu.contains(ev.target)) return;
+    closeSettingsMenu();
+  };
+
+  activeSettingsMenu = {
+    menu: menu,
+    anchor: anchor,
+    cleanup: function() {
+      document.removeEventListener('mousedown', onDocDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('resize', onViewport);
+      window.removeEventListener('scroll', onViewport, true);
+    }
+  };
+
+  setTimeout(function() {
+    if (!activeSettingsMenu || activeSettingsMenu.menu !== menu) return;
+    document.addEventListener('mousedown', onDocDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('resize', onViewport);
+    window.addEventListener('scroll', onViewport, true);
+  }, 0);
+}
+
+function buildSelectMenu(select) {
+  const menu = document.createElement('div');
+  menu.className = 'context-menu set-select-menu';
+  menu.setAttribute('role', 'listbox');
+
+  Array.prototype.forEach.call(select.options, function(opt) {
+    const item = document.createElement('div');
+    item.className = 'context-menu-item' + (opt.selected ? ' is-active' : '') + (opt.disabled ? ' disabled' : '');
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', opt.selected ? 'true' : 'false');
+
+    const label = document.createElement('span');
+    label.className = 'context-menu-label';
+    label.textContent = opt.textContent;
+    item.appendChild(label);
+
+    if (opt.selected) {
+      const check = document.createElement('span');
+      check.className = 'context-menu-check';
+      check.textContent = '✓';
+      item.appendChild(check);
+    }
+
+    if (!opt.disabled) {
+      item.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        const changed = select.value !== opt.value;
+        select.value = opt.value;
+        fitSelectWidth(select);
+        closeSettingsMenu();
+        if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+        if (select.isConnected) select.focus();
+      });
+    }
+
+    menu.appendChild(item);
+  });
+
+  return menu;
+}
+
+function openSelectMenu(select) {
+  select.focus();
+  openSettingsMenu(select, buildSelectMenu(select));
+}
+
+let customSelectsBound = false;
+
+function bindCustomSelectMenus() {
+  if (customSelectsBound) return;
+  customSelectsBound = true;
+
+  const findSelect = function(target) {
+    return target && target.closest ? target.closest('select.set-select') : null;
+  };
+
+  document.addEventListener('mousedown', function(ev) {
+    const select = findSelect(ev.target);
+    if (!select) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (select.disabled) return;
+    if (activeSettingsMenu && activeSettingsMenu.anchor === select) {
+      closeSettingsMenu();
+      return;
+    }
+    openSelectMenu(select);
+  }, true);
+
+  document.addEventListener('click', function(ev) {
+    const select = findSelect(ev.target);
+    if (!select) return;
+    ev.preventDefault();
+  }, true);
+
+  document.addEventListener('change', function(ev) {
+    const select = findSelect(ev.target);
+    if (select) fitSelectWidth(select);
+  }, true);
+
+  document.addEventListener('keydown', function(ev) {
+    const select = findSelect(ev.target);
+    if (!select) return;
+    if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+    ev.preventDefault();
+    if (select.disabled) return;
+    if (activeSettingsMenu && activeSettingsMenu.anchor === select) return;
+    openSelectMenu(select);
+  }, true);
+}
+
+function setBadge(text, cls) {
+  return '<span class="set-badge' + (cls ? ' ' + cls : '') + '">' + escapeHTML(text) + '</span>';
+}
+
+function setLinkRow(icon, title, desc, url) {
+  return '<a class="set-row set-link-row" href="' + escapeAttr(url) + '" target="_blank" rel="noopener noreferrer">' +
+    '<span class="set-link-icon">' + svgIcon(icon) + '</span>' +
+    '<span class="set-row-main">' +
+      '<span class="set-row-title">' + title + '</span>' +
+      '<span class="set-row-desc">' + desc + '</span>' +
+    '</span>' +
+    '<span class="set-link-arrow">' + svgIcon('external-link', 'sm') + '</span>' +
+  '</a>';
+}
+
 export function renderSettings() {
   stopHotkeyRecording();
-  const active = store.currentSettingsTab || 'profile';
+  closeSettingsMenu();
+  bindCustomSelectMenus();
+  settingsSearchCache = null;
+  activeSearchMatches = [];
+  activeSearchIndex = 0;
+  searchRevealToken += 1;
+  let active = normalizeSettingsTabId(store.currentSettingsTab || 'profile');
+  const section = SECTIONS.find(function(s) { return s.id === active; }) || SECTIONS[0];
 
   let html = '';
   html += '<div class="settings-page">';
-  html += '<div class="settings-head">';
-  html += '<h2 class="page-title">' + escapeHTML(t('settings:page.title')) + '</h2>';
-  html += '<p class="settings-sub">' + escapeHTML(t('settings:page.subtitle')) + '</p>';
-  html += '</div>';
+  html += '<button class="detail-back settings-back" id="btnSettingsBack" type="button">';
+  html += svgIcon('chevron-left', 'sm') + ' ' + escapeHTML(t('settings:page.back'));
+  html += '</button>';
   html += '<div class="settings-layout">';
+  html += '<aside class="settings-side">';
+  html += '<div class="settings-search" role="search">';
+  html += '<span class="settings-search-icon">' + svgIcon('search', 'sm') + '</span>';
+  html += '<input type="search" class="settings-search-input" id="settingsSearchInput" placeholder="' + escapeAttr(t('settings:search.placeholder')) + '" aria-label="' + escapeAttr(t('settings:search.placeholder')) + '" autocomplete="off" spellcheck="false">';
+  html += '<button type="button" class="settings-search-clear" id="settingsSearchClear" aria-label="' + escapeAttr(t('settings:search.clear')) + '" hidden>' + svgIcon('x', 'sm') + '</button>';
+  html += '</div>';
   html += '<nav class="settings-nav">';
-  for (let i = 0; i < SECTIONS.length; i++) {
-    const s = SECTIONS[i];
-    html += '<button class="settings-nav-item ' + (s.id === active ? 'active' : '') + '" data-tab="' + s.id + '">';
-    html += svgIcon(s.icon) + '<span>' + escapeHTML(sectionLabel(s)) + '</span>';
-    html += '</button>';
-  }
+  SECTION_GROUPS.forEach(function(group) {
+    const items = SECTIONS.filter(function(s) { return s.group === group.id; });
+    if (!items.length) return;
+    const labelId = 'settingsNavGroup-' + group.id;
+    html += '<div class="settings-nav-group" role="group" aria-labelledby="' + labelId + '">';
+    html += '<div class="settings-nav-group-label" id="' + labelId + '">' + escapeHTML(t(group.labelKey)) + '</div>';
+    items.forEach(function(s) {
+      html += '<button class="settings-nav-item ' + (s.id === active ? 'active' : '') + '" data-tab="' + s.id + '">';
+      html += svgIcon(s.icon) + '<span>' + escapeHTML(sectionLabel(s)) + '</span>';
+      html += '</button>';
+    });
+    html += '</div>';
+  });
   html += '</nav>';
+  html += '<div class="settings-search-results" id="settingsSearchResults" hidden></div>';
+  html += '</aside>';
+  html += '<div class="settings-main">';
+  html += '<div class="settings-head">';
+  html += '<div class="settings-head-text">';
+  html += '<h2 class="page-title">' + escapeHTML(sectionLabel(section)) + '</h2>';
+  html += '<p class="settings-sub">' + escapeHTML(sectionDesc(section)) + '</p>';
+  html += '</div>';
+  html += '<button type="button" class="settings-reset-link" id="btnResetAppearance"' + (active === 'appearance' ? '' : ' hidden') + '>' +
+    escapeHTML(t('settings:appearance.reset')) + '</button>';
+  html += '</div>';
   html += '<div class="settings-content">' + renderSection(active) + '</div>';
+  html += '</div>';
   html += '</div></div>';
 
   setTimeout(function() { bindSettingsEvents(); }, 0);
@@ -83,8 +367,7 @@ export function renderSettings() {
 }
 
 function renderSection(id) {
-  const section = SECTIONS.find(function(s) { return s.id === id; }) || SECTIONS[0];
-
+  id = normalizeSettingsTabId(id);
   let body = '';
   if (id === 'profile') body = renderProfile();
   else if (id === 'account') body = renderAccount();
@@ -92,39 +375,30 @@ function renderSection(id) {
   else if (id === 'desktop') body = renderDesktopSettings();
   else if (id === 'notifications') body = renderNotificationSettings();
   else if (id === 'appearance') body = renderAppearance();
-  else if (id === 'language') body = renderLanguage();
   else if (id === 'hotkeys') body = renderHotkeys();
-  else if (id === 'browser') body = renderBrowser();
+  else if (id === 'environment') body = renderEnvironment();
   else if (id === 'integrations') body = renderIntegrations();
-  else if (id === 'scripts') body = renderScriptsSettings();
   else if (id === 'data') body = renderData();
   else if (id === 'about') body = renderAbout();
   else body = renderDevPlaceholder();
 
-  let html = '';
-  html += '<div class="settings-section">';
-  html += '<div class="settings-section-head">';
-  html += '<span class="settings-section-icon">' + svgIcon(section.icon) + '</span>';
-  html += '<div>';
-  html += '<h3 class="settings-section-title">' + escapeHTML(sectionLabel(section)) + '</h3>';
-  html += '<p class="settings-section-desc">' + escapeHTML(sectionDesc(section)) + '</p>';
-  html += '</div>';
-  html += '</div>';
-  html += body;
-  html += '</div>';
-  return html;
+  return body;
+}
+
+function renderEnvironment() {
+  return renderBrowser() + renderScriptsSettings();
 }
 
 /* ============================= Профиль ============================= */
 
 function switchRow(id, label, desc, checked) {
   let html = '';
-  html += '<label class="switch-row" for="' + id + '">';
-  html += '<span class="switch-text">';
-  html += '<span class="switch-label">' + label + '</span>';
-  if (desc) html += '<span class="switch-desc">' + desc + '</span>';
+  html += '<label class="set-row set-row-switch" for="' + id + '">';
+  html += '<span class="set-row-main">';
+  html += '<span class="set-row-title">' + label + '</span>';
+  if (desc) html += '<span class="set-row-desc">' + desc + '</span>';
   html += '</span>';
-  html += '<span class="switch"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span class="switch-track"></span></span>';
+  html += '<span class="set-row-control"><span class="switch"><input type="checkbox" id="' + id + '"' + (checked ? ' checked' : '') + '><span class="switch-track"></span></span></span>';
   html += '</label>';
   return html;
 }
@@ -138,48 +412,29 @@ function renderProfile() {
   if (user.created_at) meta.push(t('settings:profile.created', { date: formatDate(user.created_at) || String(user.created_at) }));
 
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="avatar-editor">';
-  html += '<button type="button" class="avatar-pick" id="avatarPick" title="' + escapeAttr(t('settings:profile.avatarChangeTitle')) + '">';
-  html += userAvatar(user, { style: 'width:72px;height:72px;font-size:28px' });
+  html += '<div class="set-card set-profile-card">';
+  html += '<div class="set-row set-profile-row">';
+  html += '<button type="button" class="avatar-pick set-profile-avatar" id="avatarPick" title="' + escapeAttr(t('settings:profile.avatarChangeTitle')) + '">';
+  html += userAvatar(user, { style: 'width:64px;height:64px;font-size:26px' });
   html += '<span class="avatar-pick-overlay">' + svgIcon('camera', 'lg') + '</span>';
   html += '</button>';
   html += '<input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="display:none">';
-  html += '<div class="avatar-editor-info">';
-  html += '<div style="font-size:18px;font-weight:720;letter-spacing:-.02em">' + escapeHTML(name) + '</div>';
-  html += '<div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px">' + escapeHTML(meta.length ? meta.join(' · ') : t('settings:profile.localAccount')) + '</div>';
-  html += '<div class="avatar-actions">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnUploadAvatar" type="button">' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('settings:profile.avatarUpload')) + '</button>';
-  if (user.avatar) {
-    html += '<button class="btn btn-secondary btn-sm" id="btnRemoveAvatar" type="button">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:profile.avatarRemove')) + '</button>';
+  html += '<div class="set-row-main">';
+  html += '<span class="set-row-title set-profile-name">' + escapeHTML(name) + '</span>';
+  html += '<span class="set-row-desc">' + escapeHTML(meta.length ? meta.join(' · ') : t('settings:profile.localAccount')) + '</span>';
+  html += '</div>';
+  if (user.id != null) {
+    html += '<div class="set-row-control set-profile-actions">';
+    html += '<button class="btn btn-danger btn-sm" id="btnDeleteAccount" type="button">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:account.delete')) + '</button>';
+    html += '</div>';
   }
   html += '</div>';
-  html += '<p class="avatar-hint">' + escapeHTML(t('settings:profile.avatarHint')) + '</p>';
-  html += '</div>';
-  html += '</div>';
-  html += '<div style="margin-top:18px">';
-  html += '<button class="btn btn-secondary" id="btnSwitchAccount">' + svgIcon('log-out', 'sm') + ' ' + escapeHTML(t('settings:profile.switchAccount')) + '</button>';
-  html += '</div>';
   html += '</div>';
 
-  // Вход
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += switchRow('profileRemember', escapeHTML(t('settings:profile.rememberMe')), escapeHTML(t('settings:profile.rememberMeDesc')), !!store.remember);
-  html += '</div>';
-
-  // Статистика
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:profile.statsTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:profile.statsHint')) + '</p>';
-  html += '<div class="stats-grid" id="profileStats"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += '</div>';
-
-  // Опасная зона
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label" style="color:var(--red)">' + escapeHTML(t('settings:profile.dangerTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:profile.dangerHint')) + '</p>';
-  html += '<button class="btn btn-danger btn-sm" id="btnResetData">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:profile.resetData')) + '</button>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:profile.statsTitle')),
+    '<div class="set-stats" id="profileStats"><span class="set-empty">' + escapeHTML(t('common:loading')) + '</span></div>'
+  );
 
   return html;
 }
@@ -248,20 +503,6 @@ async function applyAvatar(file) {
   }
 }
 
-async function removeAvatar() {
-  if (avatarBusy) return;
-  avatarBusy = true;
-  try {
-    await auth.removeAvatar();
-    await rerenderProfile();
-    showToast(t('settings:avatar.removed'));
-  } catch (err) {
-    showToast(getErrorMessage(err, t, t('settings:avatar.removeFailed')), true);
-  } finally {
-    avatarBusy = false;
-  }
-}
-
 async function rerenderProfile() {
   store.currentSettingsTab = 'profile';
   const app = await import('../app.js');
@@ -269,44 +510,22 @@ async function rerenderProfile() {
 }
 
 function bindProfileEvents() {
-  const btn = document.getElementById('btnSwitchAccount');
-  if (btn) btn.addEventListener('click', function() {
-    Promise.resolve(auth.logout()).then(function() {
-      return import('./login.js');
-    }).then(function(m) { m.renderLoginScreen(); });
-  });
-
   const pick = document.getElementById('avatarPick');
   const input = document.getElementById('avatarInput');
-  const uploadBtn = document.getElementById('btnUploadAvatar');
-  const removeBtn = document.getElementById('btnRemoveAvatar');
 
-  const chooseFile = function() {
-    if (input) input.click();
-  };
-
-  if (pick) pick.addEventListener('click', chooseFile);
-  if (uploadBtn) uploadBtn.addEventListener('click', chooseFile);
+  if (pick && input) pick.addEventListener('click', function() {
+    input.click();
+  });
   if (input) input.addEventListener('change', function() {
     const file = input.files && input.files[0];
     input.value = '';
     if (file) applyAvatar(file);
   });
-  if (removeBtn) removeBtn.addEventListener('click', removeAvatar);
 
-  const remember = document.getElementById('profileRemember');
-  if (remember) remember.addEventListener('change', function() {
-    auth.setRemember(remember.checked).then(function(val) {
-      store.remember = !!val;
-      showToast(val ? t('settings:profile.rememberOn') : t('settings:profile.rememberOff'));
-    }).catch(function() {
-      remember.checked = !remember.checked;
-      showToast(t('settings:error.saveFailed'), true);
-    });
+  const deleteBtn = document.getElementById('btnDeleteAccount');
+  if (deleteBtn && auth.user) deleteBtn.addEventListener('click', function() {
+    openDeleteAccountModal(auth.user);
   });
-
-  const resetBtn = document.getElementById('btnResetData');
-  if (resetBtn) resetBtn.addEventListener('click', openResetDataModal);
 
   loadStats();
 }
@@ -317,7 +536,7 @@ function loadStats() {
   auth.getStats().then(function(s) {
     box.innerHTML = statsCards(s);
   }).catch(function() {
-    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:profile.statsLoadFailed')) + '</span>';
+    box.innerHTML = '<span class="set-empty">' + escapeHTML(t('settings:profile.statsLoadFailed')) + '</span>';
   });
 }
 
@@ -336,9 +555,9 @@ function statsCards(s) {
   ];
   let html = '';
   items.forEach(function(it) {
-    html += '<div class="stat-card"><span class="stat-value">' + escapeHTML(format.formatNumber(it[1] || 0)) + '</span><span class="stat-label">' + escapeHTML(it[0]) + '</span></div>';
+    html += '<div class="set-stat"><span class="set-stat-value">' + escapeHTML(format.formatNumber(it[1] || 0)) + '</span><span class="set-stat-label">' + escapeHTML(it[0]) + '</span></div>';
   });
-  html += '<div class="stat-card"><span class="stat-value">' + escapeHTML(formatFileSize(s.storageBytes || 0)) + '</span><span class="stat-label">' + escapeHTML(t('settings:profile.stats.storage')) + '</span></div>';
+  html += '<div class="set-stat"><span class="set-stat-value">' + escapeHTML(formatFileSize(s.storageBytes || 0)) + '</span><span class="set-stat-label">' + escapeHTML(t('settings:profile.stats.storage')) + '</span></div>';
   return html;
 }
 
@@ -372,16 +591,19 @@ let accountsCache = [];
 function renderAccount() {
   accountsCache = [];
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:account.localTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:account.localHint')) + '</p>';
-  html += '<div id="accountsList" style="display:flex;flex-direction:column;gap:10px">';
-  html += '<div class="settings-block-hint" id="accountsLoading">' + escapeHTML(t('settings:account.loading')) + '</div>';
+  html += '<div class="set-group">';
+  html += '<div class="set-group-head">';
+  html += '<div class="set-group-label">' + escapeHTML(t('settings:account.localTitle')) + ' <span class="set-count" id="accountsCount"></span></div>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnAddAccount">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('settings:account.add')) + '</button>';
   html += '</div>';
-  html += '<div style="margin-top:16px">';
-  html += '<button class="btn btn-primary btn-sm" id="btnAddAccount">' + svgIcon('plus', 'sm') + ' ' + escapeHTML(t('settings:account.add')) + '</button>';
-  html += '</div>';
-  html += '</div>';
+  html += '<div class="set-card" id="accountsList">';
+  html += '<div class="set-row"><span class="set-row-desc">' + escapeHTML(t('settings:account.loading')) + '</span></div>';
+  html += '</div></div>';
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.startup')),
+    switchRow('accountRemember', escapeHTML(t('settings:profile.rememberMe')), escapeHTML(t('settings:profile.rememberMeDesc')), !!store.remember)
+  );
   return html;
 }
 
@@ -390,23 +612,22 @@ function renderAccountRow(acc) {
   const isCurrent = !!(auth.user && Number(acc.id) === Number(auth.user.id));
 
   let html = '';
-  html += '<div class="account-row" data-id="' + escapeHTML(String(acc.id)) + '" style="display:flex;align-items:center;gap:12px;padding:12px;border:1px solid ' + (isCurrent ? 'var(--accent)' : 'var(--border)') + ';border-radius:var(--radius);background:var(--surface-2)">';
+  html += '<div class="set-row set-account-row" data-id="' + escapeHTML(String(acc.id)) + '">';
   html += userAvatar(acc, { style: 'width:40px;height:40px;font-size:16px' });
-  html += '<div style="flex:1;min-width:0">';
-  html += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
-  html += '<span style="font-size:13.5px;font-weight:650">' + escapeHTML(name) + '</span>';
-  if (isCurrent) html += '<span class="badge badge-accent">' + escapeHTML(t('settings:account.currentBadge')) + '</span>';
+  html += '<div class="set-row-main">';
+  html += '<span class="set-row-title set-account-name">' + escapeHTML(name);
+  if (isCurrent) html += ' ' + setBadge(t('settings:account.currentBadge'), 'badge-accent');
+  html += '</span>';
+  html += '<span class="set-row-desc">' + escapeHTML(acc.created_at ? t('settings:profile.created', { date: formatDate(acc.created_at) || String(acc.created_at) }) : t('settings:profile.localAccount')) + '</span>';
   html += '</div>';
-  html += '<div style="font-size:12px;color:var(--text-secondary);margin-top:2px">' + escapeHTML(acc.created_at ? t('settings:profile.created', { date: formatDate(acc.created_at) || String(acc.created_at) }) : t('settings:profile.localAccount')) + '</div>';
-  html += '</div>';
-  html += '<div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">';
-  html += '<button class="btn btn-secondary btn-xs" data-action="edit">' + svgIcon('edit', 'sm') + ' ' + escapeHTML(t('settings:account.edit')) + '</button>';
+  html += '<div class="set-row-control set-account-actions">';
   if (isCurrent) {
-    html += '<button class="btn btn-secondary btn-xs" data-action="recovery">' + escapeHTML(t('settings:account.newCode')) + '</button>';
+    html += '<button class="btn btn-secondary btn-sm" data-action="edit" title="' + escapeAttr(t('settings:account.edit')) + '">' + svgIcon('edit', 'sm') + ' <span>' + escapeHTML(t('settings:account.edit')) + '</span></button>';
+    html += '<button class="btn btn-danger btn-sm" data-action="delete" title="' + escapeAttr(t('settings:account.delete')) + '">' + svgIcon('trash', 'sm') + ' <span>' + escapeHTML(t('settings:account.delete')) + '</span></button>';
   } else {
-    html += '<button class="btn btn-primary btn-xs" data-action="switch">' + escapeHTML(t('settings:account.switch')) + '</button>';
+    html += '<button class="btn btn-primary btn-sm" data-action="switch">' + escapeHTML(t('settings:account.switch')) + '</button>';
+    html += '<button class="btn btn-tertiary btn-icon btn-sm" data-action="menu" title="' + escapeAttr(t('common:contextMenu.more')) + '" aria-label="' + escapeAttr(t('common:contextMenu.more')) + '">' + svgIcon('ellipsis', 'sm') + '</button>';
   }
-  html += '<button class="btn btn-danger btn-xs" data-action="delete">' + escapeHTML(t('settings:account.delete')) + '</button>';
   html += '</div>';
   html += '</div>';
   return html;
@@ -420,15 +641,17 @@ async function loadAccounts() {
   try {
     accounts = await auth.listAccounts();
   } catch (err) {
-    container.innerHTML = '<div class="settings-block-hint">' +
-      escapeHTML(t('settings:account.loadFailed', { error: getErrorMessage(err, t, t('settings:error.unknown')) })) + '</div>';
+    container.innerHTML = '<div class="set-row"><span class="set-row-desc">' +
+      escapeHTML(t('settings:account.loadFailed', { error: getErrorMessage(err, t, t('settings:error.unknown')) })) + '</span></div>';
     return;
   }
 
   accountsCache = accounts || [];
+  const countEl = document.getElementById('accountsCount');
+  if (countEl) countEl.textContent = String(accountsCache.length);
 
   if (!accountsCache.length) {
-    container.innerHTML = '<div class="settings-block-hint">' + escapeHTML(t('settings:account.notFound')) + '</div>';
+    container.innerHTML = '<div class="set-row"><span class="set-row-desc">' + escapeHTML(t('settings:account.notFound')) + '</span></div>';
     return;
   }
 
@@ -443,6 +666,17 @@ function bindAccountEvents() {
     import('./login.js').then(function(m) { m.renderLoginScreen(); });
   });
 
+  const remember = document.getElementById('accountRemember');
+  if (remember) remember.addEventListener('change', function() {
+    auth.setRemember(remember.checked).then(function(val) {
+      store.remember = !!val;
+      showToast(val ? t('settings:profile.rememberOn') : t('settings:profile.rememberOff'));
+    }).catch(function() {
+      remember.checked = !remember.checked;
+      showToast(t('settings:error.saveFailed'), true);
+    });
+  });
+
   const container = document.getElementById('accountsList');
   if (container) container.addEventListener('click', function(e) {
     const btn = e.target.closest('[data-action]');
@@ -454,8 +688,15 @@ function bindAccountEvents() {
 
     if (action === 'switch' && acc) openSwitchAccountModal(acc);
     else if (action === 'edit' && acc) openEditAccountModal(acc);
-    else if (action === 'recovery') openRecoveryModal();
     else if (action === 'delete' && acc) openDeleteAccountModal(acc);
+    else if (action === 'menu' && acc) {
+      import('./context-menu.js').then(function(m) {
+        m.showMenu(e, [
+          { label: t('settings:account.edit'), icon: 'edit', action: function() { openEditAccountModal(acc); } },
+          { label: t('settings:account.delete'), icon: 'trash', danger: true, action: function() { openDeleteAccountModal(acc); } }
+        ]);
+      });
+    }
   });
 }
 
@@ -697,25 +938,6 @@ function labelFromMap(map, id, fallback) {
   return key ? t(key) : fallback;
 }
 
-function themeCard(mode) {
-  const active = store.themeMode === mode.id;
-  let html = '';
-  html += '<button type="button" class="theme-option' + (active ? ' active' : '') + '" data-theme="' + mode.id + '">';
-  html += '<div class="theme-preview theme-preview-' + mode.id + '">';
-  html += '<span class="tp-side"></span><span class="tp-body"><span class="tp-line"></span><span class="tp-line short"></span></span>';
-  html += '</div>';
-  html += '<div class="theme-option-meta">';
-  html += '<span class="theme-option-name">' + svgIcon(mode.icon, 'sm') + ' ' + escapeHTML(labelFromMap(THEME_LABEL_KEYS, mode.id, mode.label || mode.id)) + '</span>';
-  html += (active ? '<span class="theme-option-check">' + svgIcon('check', 'sm') + '</span>' : '');
-  html += '</div></button>';
-  return html;
-}
-
-function optChip(group, value, label, active, style) {
-  return '<button type="button" class="opt-chip' + (active ? ' active' : '') + '" data-group="' + group + '" data-value="' + value + '"' +
-    (style ? ' style="' + style + '"' : '') + '>' + escapeHTML(label) + '</button>';
-}
-
 // Тёмная или светлая иконка поверх выбранного пользователем цвета.
 function customSwatchInk(hex) {
   const c = normalizeHex(hex);
@@ -735,80 +957,96 @@ function renderAppearance() {
   const scale = Number(store.uiScale) || 100;
   const font = store.fontFamily || 'system';
 
+  const themeOrder = [
+    { id: 'dark', icon: 'moon' },
+    { id: 'light', icon: 'sun' },
+    { id: 'system', icon: 'monitor' }
+  ];
+  let themeChoice = '<div class="set-theme-choice" role="group" aria-label="' + escapeAttr(t('settings:appearance.themeTitle')) + '">';
+  themeOrder.forEach(function(item) {
+    const active = themeMode === item.id;
+    themeChoice += '<button type="button" class="set-theme-option' + (active ? ' is-active' : '') +
+      '" data-theme="' + item.id + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+      svgIcon(item.icon, 'sm') + '<span>' + escapeHTML(labelFromMap(THEME_LABEL_KEYS, item.id, item.id)) + '</span></button>';
+  });
+  themeChoice += '</div>';
+
+  const cornerOrder = ['sharp', 'default', 'round'];
+  const cornerOptions = CORNERS.slice().sort(function(a, b) {
+    return cornerOrder.indexOf(a.id) - cornerOrder.indexOf(b.id);
+  }).map(function(c) {
+    return '<option value="' + c.id + '"' + (corners === c.id ? ' selected' : '') + '>' +
+      escapeHTML(labelFromMap(CORNER_LABEL_KEYS, c.id, c.label)) + '</option>';
+  }).join('');
+
+  const densityOrder = ['compact', 'default', 'spacious'];
+  const densityOptions = DENSITIES.slice().sort(function(a, b) {
+    return densityOrder.indexOf(a.id) - densityOrder.indexOf(b.id);
+  }).map(function(d) {
+    return '<option value="' + d.id + '"' + (density === d.id ? ' selected' : '') + '>' +
+      escapeHTML(labelFromMap(DENSITY_LABEL_KEYS, d.id, d.label)) + '</option>';
+  }).join('');
+
+  const scaleOptions = SCALES.map(function(s) {
+    return '<option value="' + s + '"' + (scale === s ? ' selected' : '') + '>' +
+      escapeHTML(format.formatPercent(Number(s) / 100, { maximumFractionDigits: 0 })) + '</option>';
+  }).join('');
+
+  const fontOptions = FONTS.map(function(f) {
+    return '<option value="' + escapeAttr(f.id) + '"' + (font === f.id ? ' selected' : '') + ' style="font-family:' + escapeAttr(f.stack) + '">' +
+      escapeHTML(labelFromMap(FONT_LABEL_KEYS, f.id, f.label)) + '</option>';
+  }).join('');
+
   let html = '';
 
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.themeTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.themeHint')) + '</p>';
-  html += '<div class="theme-options">';
-  html += themeCard({ id: 'light', icon: 'sun' });
-  html += themeCard({ id: 'dark', icon: 'moon' });
-  html += themeCard({ id: 'system', icon: 'monitor' });
-  html += '</div></div>';
-
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.accentTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.accentHint')) + '</p>';
-  html += '<div class="accent-grid">';
+  let accentRow = '';
+  accentRow += '<div class="accent-grid set-accent-grid">';
   ACCENTS.forEach(function(a) {
-    html += '<button type="button" class="accent-swatch' + (a.id === accent ? ' active' : '') + '" data-accent="' + a.id + '" title="' + escapeAttr(labelFromMap(ACCENT_LABEL_KEYS, a.id, a.label)) + '" style="background:' + a.light.accent + '"></button>';
+    accentRow += '<button type="button" class="accent-swatch' + (a.id === accent ? ' active' : '') + '" data-accent="' + a.id + '" title="' + escapeAttr(labelFromMap(ACCENT_LABEL_KEYS, a.id, a.label)) + '" style="background:' + a.light.accent + '"></button>';
   });
   const customColor = getCustomAccentColor();
   const isCustom = accent === 'custom' && !!customColor;
   const customInk = customColor ? customSwatchInk(customColor) : null;
-  html += '<div class="accent-cell-custom">';
-  html += '<button type="button" class="accent-swatch accent-swatch-custom' + (isCustom ? ' active' : '') +
-    '" data-accent-custom="1" title="' + escapeAttr(t('settings:appearance.accent.customTitle')) + '"' +
+  accentRow += '<div class="accent-cell-custom">';
+  accentRow += '<button type="button" class="accent-swatch accent-swatch-custom' + (isCustom ? ' active' : '') +
+    '" data-accent-custom="1" title="' + escapeAttr(t('settings:appearance.accent.customTitle')) +
+    '" aria-label="' + escapeAttr(t('settings:appearance.accent.customAria')) +
+    '" aria-haspopup="dialog" aria-expanded="false"' +
     (customColor ? ' data-filled="1" data-ink="' + customInk + '" style="background:' + customColor + '"' : '') + '>' +
     svgIcon('pencil', 'sm') + '</button>';
-  html += '<input type="color" class="accent-color-input" id="accentColorInput" value="' + (customColor || '#a45f2c') + '" tabindex="-1" aria-label="' + escapeAttr(t('settings:appearance.accent.customAria')) + '">';
-  html += '</div>';
-  html += '</div>';
+  accentRow += '</div></div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.shapeTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.shapeHint')) + '</p>';
-  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.cornersLabel')) + '</span><div class="opt-grid">';
-  CORNERS.forEach(function(c) { html += optChip('corners', c.id, labelFromMap(CORNER_LABEL_KEYS, c.id, c.label), corners === c.id); });
-  html += '</div></div>';
-  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.densityLabel')) + '</span><div class="opt-grid">';
-  DENSITIES.forEach(function(d) { html += optChip('density', d.id, labelFromMap(DENSITY_LABEL_KEYS, d.id, d.label), density === d.id); });
-  html += '</div></div>';
-  html += '</div>';
-
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.scaleTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.scaleHint')) + '</p>';
-  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.scaleLabel')) + '</span><div class="opt-grid">';
-  SCALES.forEach(function(s) { html += optChip('scale', String(s), format.formatPercent(Number(s) / 100, { maximumFractionDigits: 0 }), scale === s); });
-  html += '</div></div>';
-  html += '<div class="opt-field"><span class="opt-field-label">' + escapeHTML(t('settings:appearance.fontLabel')) + '</span><div class="opt-grid">';
-  FONTS.forEach(function(f) {
-    html += optChip('font', f.id, labelFromMap(FONT_LABEL_KEYS, f.id, f.label), font === f.id, 'font-family:' + f.stack);
-  });
-  html += '</div></div>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.appearance')),
+    setRow(escapeHTML(t('settings:appearance.themeTitle')), escapeHTML(t('settings:appearance.themeRowDesc')), themeChoice) +
+    setRow(escapeHTML(t('settings:appearance.accentTitle')), escapeHTML(t('settings:appearance.accentRowDesc')), accentRow)
+  );
 
   const visibleTabs = getVisibleProjectTabs();
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-head">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:appearance.tabsTitle')) + '</div>';
-  html += '<button type="button" class="btn btn-xs btn-tertiary" id="btnShowAllTabs">' + escapeHTML(t('settings:appearance.tabsShowAll')) + '</button>';
-  html += '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:appearance.tabsHint')) + '</p>';
-  html += '<div class="tab-visibility-grid" id="projectTabsGrid">';
-  PROJECT_TABS.forEach(function(tab) {
-    const on = visibleTabs.indexOf(tab.id) !== -1;
-    html += '<button type="button" class="tab-visibility-item' + (on ? ' active' : '') +
-      '" data-tab="' + tab.id + '" aria-pressed="' + on + '"' +
-      ' title="' + escapeAttr(on ? t('settings:appearance.tabsHide') : t('settings:appearance.tabsShow')) + '">' +
-      '<span class="tab-visibility-icon">' + svgIcon(tab.icon, 'sm') + '</span>' +
-      '<span class="tab-visibility-name">' + escapeHTML(labelFromMap(PROJECT_TAB_LABEL_KEYS, tab.id, tab.label)) + '</span>' +
-      '<span class="tab-visibility-check">' + svgIcon('check', 'sm') + '</span>' +
-      '</button>';
+  const tabsTotal = PROJECT_TABS.length;
+  const tabsCount = t('settings:appearance.tabsCount', {
+    visible: format.formatNumber(visibleTabs.length),
+    total: format.formatNumber(tabsTotal)
   });
-  html += '</div>';
-  html += '</div>';
+
+  let tabsRow = setRow(
+    escapeHTML(t('settings:appearance.tabsTitle')),
+    escapeHTML(t('settings:appearance.tabsRowDesc')),
+    '<button type="button" class="set-select-trigger" id="btnOpenTabs" aria-haspopup="menu" aria-expanded="false">' +
+      '<span class="set-select-trigger-text" id="tabsCount">' + escapeHTML(tabsCount) + '</span>' +
+      svgIcon('chevron-down', 'sm') +
+    '</button>'
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.interface')),
+    languageRow() +
+    setRow(escapeHTML(t('settings:appearance.cornersLabel')), escapeHTML(t('settings:appearance.cornersRowDesc')), setSelect('cornersSelect', cornerOptions)) +
+    setRow(escapeHTML(t('settings:appearance.densityLabel')), escapeHTML(t('settings:appearance.densityRowDesc')), setSelect('densitySelect', densityOptions)) +
+    setRow(escapeHTML(t('settings:appearance.scaleLabel')), escapeHTML(t('settings:appearance.scaleRowDesc')), setSelect('scaleSelect', scaleOptions)) +
+    setRow(escapeHTML(t('settings:appearance.fontLabel')), escapeHTML(t('settings:appearance.fontRowDesc')), setSelect('fontSelect', fontOptions)) +
+    tabsRow
+  );
 
   return html;
 }
@@ -817,58 +1055,37 @@ function renderAppearance() {
 
 let languageBusy = false;
 
-function languageNativeName(state, code) {
-  const list = state && Array.isArray(state.available) ? state.available : [];
-  const item = list.find(function(entry) { return entry.code === code; });
-  return item ? (item.nativeName || item.code) : code;
-}
-
-function languageChip(mode, label, active) {
-  return '<button type="button" class="opt-chip language-chip' + (active ? ' active' : '') +
-    '" data-language-mode="' + escapeAttr(mode) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-    escapeHTML(label) + '</button>';
-}
-
-function renderLanguage() {
+function languageRow() {
   const state = getLanguageState();
-  const currentName = languageNativeName(state, state.locale);
   const available = Array.isArray(state.available) ? state.available : [];
   const title = t('system:language.title');
+  const current = state.mode === 'system' ? state.locale : state.mode;
 
-  let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="opt-grid" id="languageModes" role="group" aria-label="' + escapeAttr(title) + '">';
-  html += languageChip('system', t('system:language.mode.system'), state.mode === 'system');
+  let options = '';
   available.forEach(function(item) {
-    html += languageChip(item.code, item.nativeName || item.code, state.mode === item.code);
+    options += '<option value="' + escapeAttr(item.code) + '"' + (current === item.code ? ' selected' : '') + '>' +
+      escapeHTML(item.nativeName || item.code) + '</option>';
   });
-  html += '</div>';
-  html += '<p class="settings-block-hint" id="languageCurrent" style="margin-top:12px">' +
-    escapeHTML(t('system:language.current', { language: currentName })) + '</p>';
-  html += '</div>';
-  return html;
+
+  return setRow(
+    escapeHTML(title),
+    escapeHTML(t('system:language.description')),
+    setSelect('languageSelect', options, 'aria-label="' + escapeAttr(title) + '"')
+  );
 }
 
 function setLanguageControlsBusy(busy) {
-  const group = document.getElementById('languageModes');
-  if (group) group.setAttribute('aria-busy', busy ? 'true' : 'false');
-  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
-    btn.disabled = !!busy;
-  });
+  const select = document.getElementById('languageSelect');
+  if (select) select.disabled = !!busy;
 }
 
 function paintLanguageControls() {
   const state = getLanguageState();
-  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
-    const active = btn.dataset.languageMode === state.mode;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-  });
-  const current = document.getElementById('languageCurrent');
-  if (current) {
-    current.textContent = t('system:language.current', {
-      language: languageNativeName(state, state.locale)
-    });
+  const select = document.getElementById('languageSelect');
+  if (select) {
+    select.value = state.mode === 'system' ? state.locale : state.mode;
+    select.disabled = false;
+    fitSelectWidth(select);
   }
 }
 
@@ -876,7 +1093,7 @@ async function changeLanguageMode(mode) {
   if (languageBusy || !mode) return;
 
   const state = getLanguageState();
-  if (mode === state.mode) return;
+  if (mode === state.mode) { paintLanguageControls(); return; }
 
   // Несохранённый ввод важнее смены языка: отменяем переключение, пока
   // пользователь не сохранит или не отменит правки.
@@ -903,11 +1120,12 @@ async function changeLanguageMode(mode) {
 }
 
 function bindLanguageEvents() {
-  document.querySelectorAll('[data-language-mode]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      changeLanguageMode(btn.dataset.languageMode).catch(function(error) {
-        console.error('language switch failed:', error);
-      });
+  const select = document.getElementById('languageSelect');
+  if (!select) return;
+  select.addEventListener('change', function() {
+    changeLanguageMode(select.value).catch(function(error) {
+      console.error('language switch failed:', error);
+      paintLanguageControls();
     });
   });
 }
@@ -944,40 +1162,29 @@ function renderHotkeys() {
   const map = getShortcutMap();
   let html = '';
 
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:hotkeys.title')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:hotkeys.hint')) + '</p>';
-
   HOTKEY_GROUPS.forEach(function(group) {
     const items = HOTKEY_ACTIONS.filter(function(action) { return action.group === group.id; });
     if (!items.length) return;
-    html += '<div class="hotkeys-group">';
-    html += '<div class="hotkeys-group-title">' + escapeHTML(group.label) + '</div>';
+    let rows = '';
     items.forEach(function(action) {
-      html += hotkeyRow(action, map[action.id]);
+      rows += hotkeyRow(action, map[action.id]);
     });
-    html += '</div>';
+    html += setGroup(escapeHTML(group.label), rows);
   });
 
-  html += '<div class="hotkeys-footer">';
-  html += '<button type="button" class="btn btn-secondary btn-sm" id="btnResetHotkeys">' + escapeHTML(t('settings:hotkeys.resetAll')) + '</button>';
-  html += '</div>';
-  html += '</div>';
-
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:hotkeys.systemTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:hotkeys.systemHint')) + '</p>';
-  html += '<div class="hotkeys-group">';
+  let systemRows = '';
   SYSTEM_SHORTCUTS.forEach(function(item) {
-    html += '<div class="hotkey-row hotkey-row-system">';
-    html += '<div class="hotkey-info">';
-    html += '<span class="hotkey-label">' + escapeHTML(item.label) + '</span>';
-    html += '<span class="hotkey-desc">' + escapeHTML(item.desc) + '</span>';
-    html += '</div>';
-    html += '<div class="hotkey-controls"><span class="hotkey-keys">' + renderCombo(item.combo) + '</span></div>';
-    html += '</div>';
+    systemRows += '<div class="hotkey-row hotkey-row-system">';
+    systemRows += '<div class="hotkey-info">';
+    systemRows += '<span class="hotkey-label">' + escapeHTML(item.label) + '</span>';
+    systemRows += '<span class="hotkey-desc">' + escapeHTML(item.desc) + '</span>';
+    systemRows += '</div>';
+    systemRows += '<div class="hotkey-controls"><span class="hotkey-keys">' + renderCombo(item.combo) + '</span></div>';
+    systemRows += '</div>';
   });
-  html += '</div></div>';
+  html += setGroup(escapeHTML(t('settings:hotkeys.systemTitle')), systemRows);
+
+  html += '<div class="set-actions"><button type="button" class="btn btn-secondary btn-sm" id="btnResetHotkeys">' + escapeHTML(t('settings:hotkeys.resetAll')) + '</button></div>';
 
   return html;
 }
@@ -1128,43 +1335,49 @@ function autoLockLabel(value) {
 }
 
 function renderSecurity() {
-  let html = '';
-
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.pinTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:security.pinHint')) + '</p>';
+  let pinControl = '';
   if (store.hasPin) {
-    html += '<div class="sec-status">' + svgIcon('check', 'sm') + ' ' + escapeHTML(t('settings:security.pinSet')) + '</div>';
-    html += '<div class="sec-actions">';
-    html += '<button class="btn btn-secondary btn-sm" id="btnChangePin">' + escapeHTML(t('settings:security.pinChange')) + '</button>';
-    html += '<button class="btn btn-danger btn-sm" id="btnRemovePin">' + escapeHTML(t('settings:security.pinRemove')) + '</button>';
-    html += '</div>';
+    pinControl += setBadge(t('settings:security.pinSetShort'), 'is-success');
+    pinControl += '<button class="btn btn-secondary btn-sm" id="btnChangePin">' + escapeHTML(t('settings:security.pinChange')) + '</button>';
+    pinControl += '<button class="btn btn-danger btn-sm" id="btnRemovePin">' + escapeHTML(t('settings:security.pinRemove')) + '</button>';
   } else {
-    html += '<div class="sec-status sec-status-off">' + svgIcon('lock', 'sm') + ' ' + escapeHTML(t('settings:security.pinNotSet')) + '</div>';
-    html += '<div class="sec-actions"><button class="btn btn-primary btn-sm" id="btnSetPin">' + svgIcon('lock', 'sm') + ' ' + escapeHTML(t('settings:security.pinInstall')) + '</button></div>';
+    pinControl += setBadge(t('settings:security.pinNotSetShort'));
+    pinControl += '<button class="btn btn-primary btn-sm" id="btnSetPin">' + svgIcon('lock', 'sm') + ' ' + escapeHTML(t('settings:security.pinInstall')) + '</button>';
   }
-  html += '</div>';
 
-  html += '<div class="settings-block' + (store.hasPin ? '' : ' sec-disabled') + '" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.autoLockTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(store.hasPin
-    ? t('settings:security.autoLockHint')
-    : t('settings:security.autoLockNeedPin')) + '</p>';
-  html += '<div class="opt-grid">';
-  AUTO_LOCK_VALUES.forEach(function(value) {
-    html += optChip('autolock', String(value), autoLockLabel(value), Number(store.autoLockMinutes) === value);
-  });
-  html += '</div></div>';
+  const autoLockOptions = AUTO_LOCK_VALUES.map(function(value) {
+    return '<option value="' + value + '"' + (Number(store.autoLockMinutes) === value ? ' selected' : '') + '>' +
+      escapeHTML(autoLockLabel(value)) + '</option>';
+  }).join('');
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += switchRow('secProtect', escapeHTML(t('settings:security.protectLabel')), escapeHTML(t('settings:security.protectDesc')), !!store.protectDangerous);
-  html += '</div>';
+  let html = '';
+  html += setGroup(
+    escapeHTML(t('settings:groups.login')),
+    setRow(
+      escapeHTML(t('settings:security.pinTitle')),
+      escapeHTML(t('settings:security.pinHint')),
+      pinControl
+    ) +
+    setRow(
+      escapeHTML(t('settings:security.autoLockTitle')),
+      escapeHTML(store.hasPin ? t('settings:security.autoLockHint') : t('settings:security.autoLockRowDesc')),
+      setSelect('autoLockSelect', autoLockOptions, store.hasPin ? '' : ' disabled')
+    )
+  );
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:security.recoveryTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:security.recoveryHint')) + '</p>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnNewRecovery">' + svgIcon('key', 'sm') + ' ' + escapeHTML(t('settings:security.recoveryNew')) + '</button>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.actions')),
+    switchRow('secProtect', escapeHTML(t('settings:security.protectLabel')), escapeHTML(t('settings:security.protectDesc')), !!store.protectDangerous)
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.recovery')),
+    setRow(
+      escapeHTML(t('settings:security.recoveryTitle')),
+      escapeHTML(t('settings:security.recoveryRowDesc')),
+      '<button class="btn btn-secondary btn-sm" id="btnNewRecovery">' + svgIcon('key', 'sm') + ' ' + escapeHTML(t('settings:security.recoveryNew')) + '</button>'
+    )
+  );
 
   return html;
 }
@@ -1172,6 +1385,7 @@ function renderSecurity() {
 function rerenderSecurity() {
   const content = document.querySelector('.settings-content');
   if (content) content.innerHTML = renderSection('security');
+  fitSettingsSelects();
   bindSecurityEvents();
 }
 
@@ -1188,15 +1402,19 @@ function bindSecurityEvents() {
   const newRecoveryBtn = document.getElementById('btnNewRecovery');
   if (newRecoveryBtn) newRecoveryBtn.addEventListener('click', openRecoveryModal);
 
-  document.querySelectorAll('.opt-chip[data-group="autolock"]').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-      const val = Number(chip.dataset.value);
-      if (val === Number(store.autoLockMinutes)) return;
-      auth.updateSecurity({ autoLockMinutes: val }).then(function(sec) {
-        security.applySecurity(sec);
-        security.resetIdleTimer();
-        rerenderSecurity();
-      }).catch(function() { showToast(t('settings:error.saveFailed'), true); });
+  const autoLockSelect = document.getElementById('autoLockSelect');
+  if (autoLockSelect) autoLockSelect.addEventListener('change', function() {
+    if (!store.hasPin) return;
+    const val = Number(autoLockSelect.value);
+    if (val === Number(store.autoLockMinutes)) return;
+    auth.updateSecurity({ autoLockMinutes: val }).then(function(sec) {
+      security.applySecurity(sec);
+      security.resetIdleTimer();
+      rerenderSecurity();
+    }).catch(function() {
+      autoLockSelect.value = String(Number(store.autoLockMinutes) || 0);
+      fitSelectWidth(autoLockSelect);
+      showToast(t('settings:error.saveFailed'), true);
     });
   });
 
@@ -1268,23 +1486,45 @@ function openRemovePinModal() {
 
 function renderData() {
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:data.dirTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:data.dirHint')) + '</p>';
-  html += '<div id="dataDirPath" style="font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:12.5px;padding:10px 12px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);word-break:break-all;color:var(--text-secondary)">' + escapeHTML(t('settings:data.dirDetecting')) + '</div>';
-  html += '<div style="margin-top:12px">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnOpenDataDir">' + svgIcon('folder-open', 'sm') + ' ' + escapeHTML(t('settings:data.openDir')) + '</button>';
-  html += '</div>';
-  html += '</div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:data.backupTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:data.backupHint')) + '</p>';
-  html += '<div style="display:flex;gap:10px;flex-wrap:wrap">';
-  html += '<button class="btn btn-primary btn-sm" id="btnExportProjects">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('settings:data.export')) + '</button>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnImportProjects">' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('settings:data.import')) + '</button>';
-  html += '</div>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.storage')),
+    '<div class="set-row">' +
+      '<div class="set-row-main">' +
+        '<span class="set-row-title">' + escapeHTML(t('settings:data.dirTitle')) + '</span>' +
+        '<span class="set-row-desc set-mono" id="dataDirPath">' + escapeHTML(t('settings:data.dirDetecting')) + '</span>' +
+      '</div>' +
+      '<div class="set-row-control">' +
+        '<button class="btn btn-tertiary btn-icon" id="btnCopyDataDir" type="button" title="' + escapeAttr(t('settings:data.copyDir')) + '" aria-label="' + escapeAttr(t('settings:data.copyDir')) + '">' + svgIcon('copy', 'sm') + '</button>' +
+        '<button class="btn btn-secondary btn-sm" id="btnOpenDataDir" type="button">' + svgIcon('folder-open', 'sm') + ' ' + escapeHTML(t('settings:data.openShort')) + '</button>' +
+      '</div>' +
+    '</div>'
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:data.backupTitle')),
+    setRow(
+      escapeHTML(t('settings:data.export')),
+      escapeHTML(t('settings:data.exportRowDesc')),
+      '<button class="btn btn-primary btn-sm" id="btnExportProjects">' + svgIcon('download', 'sm') + ' ' + escapeHTML(t('settings:data.exportShort')) + '</button>'
+    ) +
+    setRow(
+      escapeHTML(t('settings:data.import')),
+      escapeHTML(t('settings:data.importRowDesc')),
+      '<button class="btn btn-secondary btn-sm" id="btnImportProjects">' + svgIcon('upload', 'sm') + ' ' + escapeHTML(t('settings:data.importShort')) + '</button>'
+    )
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.danger')),
+    setRow(
+      escapeHTML(t('settings:profile.resetData')),
+      escapeHTML(t('settings:data.resetRowDesc')),
+      '<button class="btn btn-danger-ghost btn-sm" id="btnResetData">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:data.resetShort')) + '</button>'
+    ),
+    { danger: true }
+  );
+
   return html;
 }
 
@@ -1328,6 +1568,20 @@ function bindDataEvents() {
       .then(function(m) { return m.importProjectsFromFile(); })
       .catch(function(err) { showToast(t('settings:data.importFailed', { message: getErrorMessage(err, t, String(err)) }), true); });
   });
+
+  const copyDirBtn = document.getElementById('btnCopyDataDir');
+  if (copyDirBtn) copyDirBtn.addEventListener('click', function() {
+    const el = document.getElementById('dataDirPath');
+    const value = el ? el.textContent : '';
+    if (!value || value === t('settings:data.dirDetecting') || value === t('settings:data.unavailable') || value === '—') {
+      showToast(t('settings:data.unavailable'), true);
+      return;
+    }
+    copyText(value, t('settings:data.dirCopied'));
+  });
+
+  const resetBtn = document.getElementById('btnResetData');
+  if (resetBtn) resetBtn.addEventListener('click', openResetDataModal);
 }
 
 /* ============================= О нас ============================= */
@@ -1354,18 +1608,8 @@ function aboutLogo() {
   '</svg>';
 }
 
-function aboutLink(icon, title, desc, url) {
-  return '<a class="about-link" href="' + escapeAttr(url) + '" target="_blank" rel="noopener noreferrer">' +
-    '<span class="about-link-icon">' + svgIcon(icon) + '</span>' +
-    '<span class="about-link-body">' +
-      '<span class="about-link-title">' + escapeHTML(title) + svgIcon('external-link', 'sm') + '</span>' +
-      '<span class="about-link-desc">' + escapeHTML(desc) + '</span>' +
-    '</span>' +
-  '</a>';
-}
-
-function aboutMetaRow(label, value) {
-  return '<div class="about-meta-row">' +
+function aboutMetaCell(label, value) {
+  return '<div class="about-meta-cell">' +
     '<span class="about-meta-key">' + escapeHTML(label) + '</span>' +
     '<span class="about-meta-value">' + escapeHTML(value) + '</span>' +
   '</div>';
@@ -1387,31 +1631,32 @@ function aboutPlatformLabel() {
 
 function renderAbout() {
   let html = '';
+  html += '<div class="set-card about-hero-card">';
   html += '<div class="about-hero">';
   html += '<div class="about-logo">' + aboutLogo() + '</div>';
   html += '<div class="about-hero-text">';
   html += '<div class="about-name">NeX Hub</div>';
   html += '<div class="about-tagline">' + escapeHTML(t('settings:about.tagline')) + '</div>';
   html += '<div class="about-version">' + escapeHTML(t('settings:about.version')) + ' <span id="aboutVersion">…</span></div>';
-  html += '</div>';
-  html += '</div>';
-
-  html += '<div class="about-links">';
-  html += aboutLink('code', t('settings:about.sourceTitle'), t('settings:about.sourceDesc'), ABOUT_REPO);
-  html += aboutLink('download', t('settings:about.releasesTitle'), t('settings:about.releasesDesc'), ABOUT_REPO + '/releases');
-  html += aboutLink('message-square', t('settings:about.feedbackTitle'), t('settings:about.feedbackDesc'), ABOUT_REPO + '/issues');
+  html += '</div></div>';
+  html += renderAboutUpdateBlock();
   html += '</div>';
 
-  html += '<div class="settings-block about-meta">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:about.infoTitle')) + '</div>';
-  html += '<div class="about-meta-list">';
-  html += aboutMetaRow(t('settings:about.developer'), 'vinmer-nex');
-  html += aboutMetaRow(t('settings:about.license'), 'MIT');
-  html += aboutMetaRow(t('settings:about.platform'), aboutPlatformLabel());
-  html += '</div>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.links')),
+    setLinkRow('code', escapeHTML(t('settings:about.sourceTitle')), escapeHTML(t('settings:about.sourceDesc')), ABOUT_REPO) +
+    setLinkRow('download', escapeHTML(t('settings:about.releasesTitle')), escapeHTML(t('settings:about.releasesDesc')), ABOUT_REPO + '/releases') +
+    setLinkRow('message-square', escapeHTML(t('settings:about.feedbackTitle')), escapeHTML(t('settings:about.feedbackDesc')), ABOUT_REPO + '/issues')
+  );
 
-  html += '<div style="margin-top:22px">' + renderAboutUpdateBlock() + '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:about.infoTitle')),
+    aboutMetaCell(t('settings:about.developer'), 'vinmer-nex') +
+    aboutMetaCell(t('settings:about.license'), 'MIT') +
+    aboutMetaCell(t('settings:about.platform'), aboutPlatformLabel()),
+    { className: 'set-group-meta' }
+  );
+
   return html;
 }
 
@@ -1436,12 +1681,10 @@ let browserSettingsCache = null;
 
 function renderBrowser() {
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:browser.linksTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:browser.linksHint')) + '</p>';
-  html += '<div id="browserTargetBox"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += '</div>';
-
+  html += setGroup(
+    escapeHTML(t('settings:groups.links')),
+    '<div id="browserTargetBox"><div class="set-row"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></div></div>'
+  );
   return html;
 }
 
@@ -1453,7 +1696,7 @@ async function loadBrowserSettings(force) {
     const btn = document.getElementById('btnRefreshBrowsers');
     if (btn) btn.disabled = true;
   } else if (!browserSettingsCache) {
-    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
+    box.innerHTML = '<div class="set-row"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></div>';
   }
 
   try {
@@ -1463,8 +1706,8 @@ async function loadBrowserSettings(force) {
   } catch (err) {
     const current = document.getElementById('browserTargetBox');
     if (!current) return;
-    current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
-      escapeHTML(getErrorMessage(err, t, t('settings:browser.loadFailed'))) + '</p>';
+    current.innerHTML = '<div class="set-row"><span class="set-row-desc set-warning">' +
+      escapeHTML(getErrorMessage(err, t, t('settings:browser.loadFailed'))) + '</span></div>';
   }
 }
 
@@ -1492,29 +1735,36 @@ function paintBrowserSettings(data) {
 
   let rows = '';
   list.forEach(function(browser) {
-    rows += '<div class="script-shell-item">';
-    rows += '<span class="script-shell-name">' + escapeHTML(browser.label) + '</span>';
-    rows += '<span class="script-shell-path" title="' + escapeAttr(browser.path || '') + '">' +
+    rows += '<div class="set-shell-item">';
+    rows += '<span class="set-shell-name">' + escapeHTML(browser.label) + '</span>';
+    rows += '<span class="set-shell-path" title="' + escapeAttr(browser.path || '') + '">' +
       escapeHTML(browser.path || '') + '</span>';
     rows += '</div>';
   });
 
   if (!list.length) {
-    rows = '<div class="script-shell-item"><span class="script-shell-name">' + escapeHTML(t('settings:browser.emptyName')) + '</span>' +
-      '<span class="script-shell-path">' + escapeHTML(t('settings:browser.emptyHint')) + '</span></div>';
+    rows = '<div class="set-shell-item"><span class="set-shell-name">' + escapeHTML(t('settings:browser.emptyName')) + '</span>' +
+      '<span class="set-shell-path">' + escapeHTML(t('settings:browser.emptyHint')) + '</span></div>';
   }
 
   box.innerHTML = '' +
-    '<div class="form-group">' +
-      '<label class="form-label" for="settingsBrowserTarget">' + escapeHTML(t('settings:browser.targetLabel')) + '</label>' +
-      '<select class="form-select" id="settingsBrowserTarget">' + options + '</select>' +
-      '<p class="form-hint">' + escapeHTML(t('settings:browser.targetHint')) + '</p>' +
-    '</div>' +
-    (data.missing ? '<p class="form-hint" style="color:var(--red)">' + escapeHTML(t('settings:browser.missing')) + '</p>' : '') +
-    '<div class="script-shell-list">' + rows + '</div>' +
-    '<div style="margin-top:12px">' +
-      '<button class="btn btn-secondary btn-sm" id="btnRefreshBrowsers">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:browser.refresh')) + '</button>' +
-    '</div>';
+    setRow(
+      escapeHTML(t('settings:browser.targetLabel')),
+      escapeHTML(t('settings:browser.targetHint')),
+      setSelect('settingsBrowserTarget', options)
+    ) +
+    (data.missing ? '<div class="set-row set-row-tight"><span class="set-row-desc set-warning">' + escapeHTML(t('settings:browser.missing')) + '</span></div>' : '') +
+    '<div class="set-row set-row-tight"><div class="set-card set-inner-card" style="width:100%"><details class="set-disclosure">' +
+      '<summary class="set-row set-disclosure-head">' +
+        '<span class="set-row-main"><span class="set-row-title">' + escapeHTML(t('settings:groups.foundBrowsers')) + ' <span class="set-count">' + list.length + '</span></span></span>' +
+        '<span class="set-disclosure-chevron">' + svgIcon('chevron-down', 'sm') + '</span>' +
+      '</summary>' +
+      '<div class="set-disclosure-body"><div class="set-shell-list">' + rows + '</div>' +
+        '<div class="set-disclosure-actions"><button class="btn btn-secondary btn-sm" id="btnRefreshBrowsers" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:browser.refresh')) + '</button></div>' +
+      '</div>' +
+    '</details></div></div>';
+
+  fitSettingsSelects(box);
 
   const select = document.getElementById('settingsBrowserTarget');
   if (select) {
@@ -1529,6 +1779,7 @@ function paintBrowserSettings(data) {
       } catch (err) {
         select.disabled = false;
         select.value = current;
+        fitSelectWidth(select);
         showToast(getErrorMessage(err, t, t('settings:browser.saveFailed')), true);
       }
     });
@@ -1553,23 +1804,29 @@ const DESKTOP_SHORTCUTS = [
 let desktopStateCache = null;
 
 function renderDesktopSettings() {
-  let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:desktop.title')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:desktop.hint')) + '</p>';
-  html += switchRow('desktopTrayEnabled', escapeHTML(t('settings:desktop.tray')), escapeHTML(t('settings:desktop.trayDesc')), true);
-  html += switchRow('desktopMinimizeToTray', escapeHTML(t('settings:desktop.minimize')), escapeHTML(t('settings:desktop.minimizeDesc')), false);
-  html += switchRow('desktopQuickCapture', escapeHTML(t('settings:desktop.quickCapture')), escapeHTML(t('settings:desktop.quickCaptureDesc')), true);
-  html += '<div class="form-group" style="margin:16px 0 0;max-width:300px">';
-  html += '<label class="form-label" for="desktopShortcut">' + escapeHTML(t('settings:desktop.shortcutLabel')) + '</label>';
-  html += '<select class="form-select" id="desktopShortcut">';
+  let shortcutOptions = '';
   DESKTOP_SHORTCUTS.forEach(function(item) {
-    html += '<option value="' + escapeAttr(item.id) + '">' + escapeHTML(item.label) + '</option>';
+    shortcutOptions += '<option value="' + escapeAttr(item.id) + '">' + escapeHTML(item.label) + '</option>';
   });
-  html += '</select>';
-  html += '<p class="form-hint" id="desktopShortcutHint">' + escapeHTML(t('common:loading')) + '</p>';
-  html += '</div>';
-  html += '</div>';
+
+  let html = '';
+  html += setGroup(
+    escapeHTML(t('settings:groups.tray')),
+    switchRow('desktopTrayEnabled', escapeHTML(t('settings:desktop.tray')), escapeHTML(t('settings:desktop.trayDesc')), true) +
+    switchRow('desktopMinimizeToTray', escapeHTML(t('settings:desktop.minimize')), escapeHTML(t('settings:desktop.minimizeDesc')), false) +
+    switchRow('desktopLaunchAtLogin', escapeHTML(t('settings:desktop.launchAtLogin')), escapeHTML(t('settings:desktop.launchAtLoginDesc')), false)
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.capture')),
+    switchRow('desktopQuickCapture', escapeHTML(t('settings:desktop.quickCapture')), escapeHTML(t('settings:desktop.quickCaptureDesc')), true) +
+    setRow(
+      escapeHTML(t('settings:desktop.shortcutLabel')),
+      '<span id="desktopShortcutHint">' + escapeHTML(t('common:loading')) + '</span>',
+      setSelect('desktopShortcut', shortcutOptions)
+    )
+  );
+
   return html;
 }
 
@@ -1584,23 +1841,29 @@ const NOTIFICATION_SWITCHES = [
 
 function renderNotificationSettings() {
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:notifications.title')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:notifications.hint')) + '</p>';
-  html += switchRow('notifEnabled', escapeHTML(t('settings:notifications.enabled')), escapeHTML(t('settings:notifications.enabledDesc')), true);
-  html += switchRow('notifDesktop', escapeHTML(t('settings:notifications.desktop')), escapeHTML(t('settings:notifications.desktopDesc')), true);
-  html += switchRow('notifScripts', escapeHTML(t('settings:notifications.scripts')), escapeHTML(t('settings:notifications.scriptsDesc')), true);
-  html += switchRow('notifCapture', escapeHTML(t('settings:notifications.capture')), escapeHTML(t('settings:notifications.captureDesc')), true);
-  html += switchRow('notifUpdates', escapeHTML(t('settings:notifications.updates')), escapeHTML(t('settings:notifications.updatesDesc')), true);
-  html += switchRow('notifDeadlines', escapeHTML(t('settings:notifications.deadlines')), escapeHTML(t('settings:notifications.deadlinesDesc')), true);
-  html += '</div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:notifications.historyTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:notifications.historyHint')) + '</p>';
-  html += '<div id="notifHistoryBox" class="notif-settings-state"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnClearNotifications" type="button" style="margin-top:12px">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:notifications.clear')) + '</button>';
-  html += '</div>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.general')),
+    switchRow('notifEnabled', escapeHTML(t('settings:notifications.enabled')), escapeHTML(t('settings:notifications.enabledDesc')), true) +
+    setRow(
+      escapeHTML(t('settings:notifications.historyTitle')),
+      '<span id="notifHistoryBox">' + escapeHTML(t('common:loading')) + '</span>',
+      '<button class="btn btn-secondary btn-sm" id="btnClearNotifications" type="button">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('settings:notifications.clear')) + '</button>'
+    )
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.events')),
+    switchRow('notifScripts', escapeHTML(t('settings:notifications.scripts')), escapeHTML(t('settings:notifications.scriptsDesc')), true) +
+    switchRow('notifCapture', escapeHTML(t('settings:notifications.capture')), escapeHTML(t('settings:notifications.captureDesc')), true) +
+    switchRow('notifUpdates', escapeHTML(t('settings:notifications.updates')), escapeHTML(t('settings:notifications.updatesDesc')), true) +
+    switchRow('notifDeadlines', escapeHTML(t('settings:notifications.deadlines')), escapeHTML(t('settings:notifications.deadlinesDesc')), true)
+  );
+
+  html += setGroup(
+    escapeHTML(t('settings:groups.display')),
+    switchRow('notifDesktop', escapeHTML(t('settings:notifications.desktop')), escapeHTML(t('settings:notifications.desktopDesc')), true)
+  );
 
   return html;
 }
@@ -1624,7 +1887,7 @@ function paintNotificationSettings(data) {
     if (state.supported === false) {
       desktop.checked = false;
       desktop.disabled = true;
-      const row = desktop.closest('.switch-row');
+      const row = desktop.closest('.set-row');
       if (row) row.title = t('settings:notifications.desktopUnsupported');
     }
   }
@@ -1636,15 +1899,12 @@ function paintNotificationHistory(items) {
   if (!box) return;
   const list = Array.isArray(items) ? items : [];
   const unread = list.filter(function(item) { return !item.read; }).length;
+  box.classList.remove('set-warning');
   if (!list.length) {
-    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:notifications.empty')) + '</span>';
+    box.textContent = t('settings:notifications.historyEmpty');
     return;
   }
-  box.innerHTML = '<div class="notif-settings-line">' +
-    '<span class="settings-block-hint">' +
-    escapeHTML(t('settings:notifications.historyCount', { total: list.length, unread: unread })) +
-    '</span>' +
-    '</div>';
+  box.textContent = t('settings:notifications.historyCount', { total: list.length, unread: unread });
 }
 
 async function loadNotificationSettings() {
@@ -1658,8 +1918,8 @@ async function loadNotificationSettings() {
   } catch (err) {
     const box = document.getElementById('notifHistoryBox');
     if (box) {
-      box.innerHTML = '<span class="settings-block-hint" style="color:var(--red)">' +
-        escapeHTML(getErrorMessage(err, t, t('settings:notifications.loadFailed'))) + '</span>';
+      box.classList.add('set-warning');
+      box.textContent = getErrorMessage(err, t, t('settings:notifications.loadFailed'));
     }
   }
 }
@@ -1729,12 +1989,20 @@ function paintDesktopSettings(data) {
   const state = data || {};
   const tray = document.getElementById('desktopTrayEnabled');
   const minimize = document.getElementById('desktopMinimizeToTray');
+  const launch = document.getElementById('desktopLaunchAtLogin');
   const capture = document.getElementById('desktopQuickCapture');
   const select = document.getElementById('desktopShortcut');
   const hint = document.getElementById('desktopShortcutHint');
 
   if (tray) tray.checked = !!state.trayEnabled;
   if (minimize) minimize.checked = !!state.minimizeToTray;
+  if (launch) {
+    launch.checked = !!state.launchAtLogin;
+    const supported = state.launchAtLoginSupported !== false;
+    launch.disabled = !supported;
+    const row = launch.closest('.set-row');
+    if (row) row.title = supported ? '' : t('settings:desktop.launchAtLoginUnsupported');
+  }
   if (capture) capture.checked = !!state.quickCaptureEnabled;
 
   if (select) {
@@ -1747,6 +2015,7 @@ function paintDesktopSettings(data) {
       return '<option value="' + escapeAttr(id) + '">' + escapeHTML(found ? found.label : id) + '</option>';
     }).join('');
     select.value = current;
+    fitSelectWidth(select);
   }
 
   if (hint) {
@@ -1770,6 +2039,7 @@ function paintDesktopSettings(data) {
 function bindDesktopEvents() {
   const tray = document.getElementById('desktopTrayEnabled');
   const minimize = document.getElementById('desktopMinimizeToTray');
+  const launch = document.getElementById('desktopLaunchAtLogin');
   const capture = document.getElementById('desktopQuickCapture');
   const select = document.getElementById('desktopShortcut');
 
@@ -1781,6 +2051,11 @@ function bindDesktopEvents() {
   if (minimize) {
     minimize.addEventListener('change', function() {
       saveDesktopSettings({ minimizeToTray: minimize.checked });
+    });
+  }
+  if (launch) {
+    launch.addEventListener('change', function() {
+      saveDesktopSettings({ launchAtLogin: launch.checked });
     });
   }
   if (capture) {
@@ -1829,66 +2104,76 @@ function refreshApiPortGuard(port) {
 }
 
 function renderIntegrations() {
+  const apiSwitch = '<label class="switch" for="apiEnabled"><input type="checkbox" id="apiEnabled"><span class="switch-track"></span></label>';
+
   let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.apiTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.apiHint')) + '</p>';
-  html += '<div id="apiStateBox" class="api-state"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += switchRow('apiEnabled', escapeHTML(t('settings:integrations.enable')), escapeHTML(t('settings:integrations.enableDesc')), false);
-  html += '<div class="form-grid api-port-grid">';
-  html += '<div class="form-group" style="margin:0">';
-  html += '<label class="form-label" for="apiPort">' + escapeHTML(t('settings:integrations.portLabel')) + '</label>';
-  html += '<input class="form-input" id="apiPort" type="number" min="1024" max="65535" step="1" inputmode="numeric">';
-  html += '<p class="form-hint">' + escapeHTML(t('settings:integrations.portHint')) + '</p>';
-  html += '</div>';
-  html += '<div class="form-group" style="margin:0;display:flex;align-items:flex-start;padding-top:23px">';
-  html += '<button class="btn btn-secondary" id="btnApplyApiPort" type="button">' + escapeHTML(t('settings:integrations.applyPort')) + '</button>';
-  html += '</div>';
-  html += '</div>';
-  html += '</div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.connectionsTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.connectionsHint')) + '</p>';
-  html += '<div id="apiPresenceBox" class="api-state api-presence"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += '</div>';
+  const serverRows = '' +
+    setRow(
+      escapeHTML(t('settings:integrations.localApiTitle')),
+      '<span class="set-inline-status" id="apiStateBox"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></span>',
+      apiSwitch
+    ) +
+    setRow(
+      escapeHTML(t('settings:integrations.portLabel')),
+      escapeHTML(t('settings:integrations.portAfterHint')),
+      '<input class="form-input set-input set-input-port" id="apiPort" type="number" min="1024" max="65535" step="1" inputmode="numeric">' +
+      '<button class="btn btn-secondary btn-sm" id="btnApplyApiPort" type="button">' + escapeHTML(t('settings:integrations.applyPort')) + '</button>'
+    ) +
+    setRow(
+      escapeHTML(t('settings:integrations.addressTitle')),
+      escapeHTML(t('settings:integrations.addressHint')),
+      '<code class="set-code-value" id="apiAddress">—</code>' +
+      '<button class="btn btn-tertiary btn-icon" id="btnCopyApiAddress" type="button" title="' + escapeAttr(t('settings:integrations.copy')) + '" aria-label="' + escapeAttr(t('settings:integrations.copy')) + '">' + svgIcon('copy', 'sm') + '</button>'
+    ) +
+    '<div class="set-row set-row-stack">' +
+      '<div class="set-row-main">' +
+        '<span class="set-row-title">' + escapeHTML(t('settings:integrations.connectionsTitle')) + '</span>' +
+        '<div class="set-row-desc api-presence" id="apiPresenceBox"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></div>' +
+      '</div>' +
+    '</div>';
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.tokenTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.tokenHintBefore')) + ' <code>Authorization: Bearer …</code>' + escapeHTML(t('settings:integrations.tokenHintAfter')) + '</p>';
-  html += '<div class="api-token-row">';
-  html += '<input class="form-input api-token-input" id="apiToken" type="text" readonly spellcheck="false">';
-  html += '<button class="btn btn-secondary btn-sm" id="btnCopyApiToken" type="button">' + svgIcon('copy', 'sm') + ' ' + escapeHTML(t('settings:integrations.copy')) + '</button>';
-  html += '<button class="btn btn-secondary btn-sm" id="btnRegenerateApiToken" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:integrations.newToken')) + '</button>';
-  html += '</div>';
-  html += '</div>';
+  html += setGroup(escapeHTML(t('settings:groups.server')), serverRows);
 
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.mcpTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.mcpHint')) + '</p>';
+  html += setGroup(
+    escapeHTML(t('settings:groups.access')),
+    setRow(
+      escapeHTML(t('settings:integrations.tokenTitle')),
+      escapeHTML(t('settings:integrations.tokenRowDesc')),
+      '<code class="set-token-value" id="apiToken">…</code>' +
+      '<button class="btn btn-tertiary btn-icon" id="btnCopyApiToken" type="button" title="' + escapeAttr(t('settings:integrations.copy')) + '" aria-label="' + escapeAttr(t('settings:integrations.copy')) + '">' + svgIcon('copy', 'sm') + '</button>' +
+      '<button class="btn btn-secondary btn-sm" id="btnRegenerateApiToken" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:integrations.newToken')) + '</button>'
+    )
+  );
+
+  html += '<div class="set-group">';
+  html += '<div class="set-group-head">';
+  html += '<div class="set-group-label">' + escapeHTML(t('settings:groups.connection')) + '</div>';
+  html += '<div class="set-tabs" role="tablist">';
+  html += '<button type="button" class="set-tab is-active" data-conn-tab="mcp" role="tab" aria-selected="true">MCP</button>';
+  html += '<button type="button" class="set-tab" data-conn-tab="rest" role="tab" aria-selected="false">REST API</button>';
+  html += '</div></div>';
+  html += '<div class="set-card set-code-card">';
+  html += '<div class="set-code-pane" data-conn-pane="mcp">';
   html += '<pre class="api-snippet" id="apiMcpSnippet">' + escapeHTML(t('common:loading')) + '</pre>';
-  html += '<div class="api-snippet-actions">';
+  html += '<div class="set-code-footer">';
+  html += '<span class="set-row-desc">' + escapeHTML(t('settings:integrations.connectionHint')) + '</span>';
   html += '<button class="btn btn-secondary btn-sm" id="btnCopyMcpSnippet" type="button">' + svgIcon('copy', 'sm') + ' ' + escapeHTML(t('settings:integrations.copyConfig')) + '</button>';
-  html += '</div>';
-  html += '</div>';
-
-  html += '<div class="settings-block" style="margin-top:22px">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:integrations.restTitle')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:integrations.restHint')) + '</p>';
+  html += '</div></div>';
+  html += '<div class="set-code-pane" data-conn-pane="rest" hidden>';
   html += '<pre class="api-snippet" id="apiRestSnippet">' + escapeHTML(t('common:loading')) + '</pre>';
-  const restMethodList = ['/v1/projects', '/v1/projects/:id', '/v1/search?q=', '/v1/tasks', '/v1/notes', '/v1/scripts', '/v1/scripts/ports', '/v1/activity'];
-  const restMethodsHtml = restMethodList.map(function(method) {
-    return '<code>' + escapeHTML(method) + '</code>';
-  }).join(', ');
-  html += '<p class="settings-block-hint" style="margin-top:12px">' + escapeHTML(t('settings:integrations.restMethodsLead')) + ' ' + restMethodsHtml + '.</p>';
-  html += '</div>';
+  html += '<div class="set-code-footer">';
+  html += '<span class="set-row-desc">' + escapeHTML(t('settings:integrations.restHint')) + '</span>';
+  html += '<button class="btn btn-secondary btn-sm" id="btnCopyRestSnippet" type="button">' + svgIcon('copy', 'sm') + ' ' + escapeHTML(t('settings:integrations.copy')) + '</button>';
+  html += '</div></div>';
+  html += '</div></div>';
 
   return html;
 }
 
 async function loadIntegrations() {
   const box = document.getElementById('apiStateBox');
-  if (box) box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
+  if (box) box.innerHTML = '<span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span>';
 
   try {
     const data = await api.getApiSettings();
@@ -1897,10 +2182,17 @@ async function loadIntegrations() {
     bindIntegrationEvents();
   } catch (err) {
     if (box) {
-      box.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' +
-        escapeHTML(getErrorMessage(err, t, t('settings:integrations.loadFailed'))) + '</p>';
+      box.innerHTML = '<span class="set-status-error">' +
+        escapeHTML(getErrorMessage(err, t, t('settings:integrations.loadFailed'))) + '</span>';
     }
   }
+}
+
+function maskToken(token) {
+  const value = String(token || '');
+  if (!value) return '—';
+  if (value.length <= 12) return value;
+  return value.slice(0, 9) + '••••••••';
 }
 
 function paintIntegrations(state) {
@@ -1909,6 +2201,7 @@ function paintIntegrations(state) {
   const enabled = document.getElementById('apiEnabled');
   const port = document.getElementById('apiPort');
   const token = document.getElementById('apiToken');
+  const address = document.getElementById('apiAddress');
   const mcp = document.getElementById('apiMcpSnippet');
   const rest = document.getElementById('apiRestSnippet');
 
@@ -1917,24 +2210,21 @@ function paintIntegrations(state) {
     port.value = data.port || 45917;
     refreshApiPortGuard(port);
   }
-  if (token) token.value = data.token || '';
+  if (token) {
+    token.textContent = maskToken(data.token);
+    token.title = data.token || '';
+  }
+  if (address) address.textContent = data.url || 'http://127.0.0.1:45917';
 
   if (box) {
-    const badge = data.running
-      ? '<span class="badge badge-success">' + escapeHTML(t('settings:integrations.statusRunning')) + '</span>'
+    const status = data.running
+      ? t('settings:integrations.statusRunning')
       : data.enabled
-        ? '<span class="badge badge-warning">' + escapeHTML(t('settings:integrations.statusStopped')) + '</span>'
-        : '<span class="badge badge-default">' + escapeHTML(t('settings:integrations.statusDisabled')) + '</span>';
-    let html = '<div class="api-state-line">' + badge;
-    if (data.running) {
-      html += '<span class="api-state-url">' + escapeHTML(data.mcpUrl || '') + '</span>';
-    } else {
-      html += '<span class="api-state-url">' + escapeHTML((data.url || '') + '/mcp') + '</span>';
-    }
-    html += '</div>';
-    if (data.error) {
-      html += '<p class="api-state-error">' + escapeHTML(data.error) + '</p>';
-    }
+        ? t('settings:integrations.statusStopped')
+        : t('settings:integrations.statusDisabled');
+    let html = '<span class="set-status-dot' + (data.running ? ' is-on' : '') + '"></span>';
+    html += '<span class="set-status-text">' + escapeHTML(status) + '</span>';
+    if (data.error) html += '<span class="set-status-error">' + escapeHTML(data.error) + '</span>';
     box.innerHTML = html;
   }
 
@@ -1966,7 +2256,7 @@ function paintPresence(connections) {
 
   const data = connections || {};
   if (!data.visible) {
-    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('settings:integrations.presenceEmpty')) + '</span>';
+    box.innerHTML = '<span class="set-row-desc">' + escapeHTML(t('settings:integrations.presenceEmpty')) + '</span>';
     return;
   }
 
@@ -2093,6 +2383,35 @@ function bindIntegrationEvents() {
       copyText(text ? text.textContent : '', t('settings:integrations.configCopied'));
     });
   }
+
+  const copyAddress = document.getElementById('btnCopyApiAddress');
+  if (copyAddress) copyAddress.addEventListener('click', function() {
+    const text = document.getElementById('apiAddress');
+    const value = text ? text.textContent : '';
+    copyText(value && value !== '—' ? value : '', t('settings:integrations.copied'));
+  });
+
+  const copyRest = document.getElementById('btnCopyRestSnippet');
+  if (copyRest) copyRest.addEventListener('click', function() {
+    const text = document.getElementById('apiRestSnippet');
+    copyText(text ? text.textContent : '', t('settings:integrations.copied'));
+  });
+
+  const connTabs = document.querySelectorAll('[data-conn-tab]');
+  connTabs.forEach(function(tab) {
+    tab.addEventListener('click', function() {
+      const name = tab.dataset.connTab;
+      connTabs.forEach(function(item) {
+        const active = item === tab;
+        item.classList.toggle('is-active', active);
+        item.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('[data-conn-pane]').forEach(function(pane) {
+        if (pane.dataset.connPane === name) pane.removeAttribute('hidden');
+        else pane.setAttribute('hidden', '');
+      });
+    });
+  });
 }
 
 function copyText(text, successMessage) {
@@ -2113,14 +2432,10 @@ function copyText(text, successMessage) {
 let terminalSettingsCache = null;
 
 function renderScriptsSettings() {
-  let html = '';
-  html += '<div class="settings-block">';
-  html += '<div class="settings-block-label">' + escapeHTML(t('settings:shell.title')) + '</div>';
-  html += '<p class="settings-block-hint">' + escapeHTML(t('settings:shell.hint')) + '</p>';
-  html += '<div id="scriptShellBox"><span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span></div>';
-  html += '</div>';
-
-  return html;
+  return setGroup(
+    escapeHTML(t('settings:groups.shell')),
+    '<div id="scriptShellBox"><div class="set-row"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></div></div>'
+  );
 }
 
 async function loadTerminalSettings(force) {
@@ -2131,7 +2446,7 @@ async function loadTerminalSettings(force) {
     const btn = document.getElementById('btnRefreshShells');
     if (btn) btn.disabled = true;
   } else if (!terminalSettingsCache) {
-    box.innerHTML = '<span class="settings-block-hint">' + escapeHTML(t('common:loading')) + '</span>';
+    box.innerHTML = '<div class="set-row"><span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span></div>';
   }
 
   try {
@@ -2141,7 +2456,7 @@ async function loadTerminalSettings(force) {
   } catch (err) {
     const current = document.getElementById('scriptShellBox');
     if (!current) return;
-    current.innerHTML = '<p class="settings-block-hint" style="color:var(--red)">' + escapeHTML(getErrorMessage(err, t, t('settings:shell.loadFailed'))) + '</p>';
+    current.innerHTML = '<div class="set-row"><span class="set-row-desc set-warning">' + escapeHTML(getErrorMessage(err, t, t('settings:shell.loadFailed'))) + '</span></div>';
   }
 }
 
@@ -2171,25 +2486,32 @@ function paintTerminalSettings(data) {
 
   let rows = '';
   shells.forEach(function(shell) {
-    rows += '<div class="script-shell-item' + (shell.available ? '' : ' missing') + '">';
-    rows += '<span class="script-shell-name">' + escapeHTML(shell.label) +
-      (shell.available ? '' : ' <span class="script-shell-badge">' + escapeHTML(t('settings:shell.notFoundBadge')) + '</span>') + '</span>';
-    rows += '<span class="script-shell-path" title="' + escapeHTML(shell.path || '') + '">' +
+    rows += '<div class="set-shell-item' + (shell.available ? '' : ' missing') + '">';
+    rows += '<span class="set-shell-name">' + escapeHTML(shell.label) +
+      (shell.available ? '' : ' <span class="set-shell-badge">' + escapeHTML(t('settings:shell.notFoundBadge')) + '</span>') + '</span>';
+    rows += '<span class="set-shell-path" title="' + escapeAttr(shell.path || '') + '">' +
       escapeHTML(shell.path || t('settings:shell.notFoundPath')) + '</span>';
     rows += '</div>';
   });
 
   box.innerHTML = '' +
-    '<div class="form-group">' +
-      '<label class="form-label" for="settingsScriptShell">' + escapeHTML(t('settings:shell.label')) + '</label>' +
-      '<select class="form-select" id="settingsScriptShell">' + options + '</select>' +
-      '<p class="form-hint">' + escapeHTML(t('settings:shell.selectHint')) + '</p>' +
-    '</div>' +
-    (data.missing ? '<p class="form-hint" style="color:var(--red)">' + escapeHTML(t('settings:shell.missing')) + '</p>' : '') +
-    '<div class="script-shell-list">' + rows + '</div>' +
-    '<div style="margin-top:12px">' +
-      '<button class="btn btn-secondary btn-sm" id="btnRefreshShells">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:shell.refresh')) + '</button>' +
-    '</div>';
+    setRow(
+      escapeHTML(t('settings:shell.title')),
+      escapeHTML(t('settings:shell.selectHint')),
+      setSelect('settingsScriptShell', options)
+    ) +
+    (data.missing ? '<div class="set-row set-row-tight"><span class="set-row-desc set-warning">' + escapeHTML(t('settings:shell.missing')) + '</span></div>' : '') +
+    '<div class="set-row set-row-tight"><div class="set-card set-inner-card" style="width:100%"><details class="set-disclosure">' +
+      '<summary class="set-row set-disclosure-head">' +
+        '<span class="set-row-main"><span class="set-row-title">' + escapeHTML(t('settings:groups.foundShells')) + ' <span class="set-count">' + shells.length + '</span></span></span>' +
+        '<span class="set-disclosure-chevron">' + svgIcon('chevron-down', 'sm') + '</span>' +
+      '</summary>' +
+      '<div class="set-disclosure-body"><div class="set-shell-list">' + rows + '</div>' +
+        '<div class="set-disclosure-actions"><button class="btn btn-secondary btn-sm" id="btnRefreshShells" type="button">' + svgIcon('refresh', 'sm') + ' ' + escapeHTML(t('settings:shell.refresh')) + '</button></div>' +
+      '</div>' +
+    '</details></div></div>';
+
+  fitSettingsSelects(box);
 
   const select = document.getElementById('settingsScriptShell');
   if (select) {
@@ -2204,6 +2526,7 @@ function paintTerminalSettings(data) {
       } catch (err) {
         select.disabled = false;
         select.value = current;
+        fitSelectWidth(select);
         showToast(getErrorMessage(err, t, t('settings:shell.saveFailed')), true);
       }
     });
@@ -2229,32 +2552,464 @@ function renderDevPlaceholder() {
 
 /* ============================= События ============================= */
 
+function normalizeSettingsSearch(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\u0451/g, String.fromCharCode(0x435))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Настройки, которые дорисовываются после загрузки данных: в статическом
+// шаблоне раздела их ещё нет, поэтому описываем их отдельно.
+const DYNAMIC_SEARCH_ENTRIES = {
+  environment: [
+    { titleKey: 'settings:browser.targetLabel', descKey: 'settings:browser.targetHint', selector: '#settingsBrowserTarget' },
+    { titleKey: 'settings:shell.title', descKey: 'settings:shell.selectHint', selector: '#settingsScriptShell' }
+  ],
+  integrations: [
+    { titleKey: 'settings:integrations.mcpTitle', descKey: 'settings:integrations.mcpHint', selector: '.set-code-card' },
+    { titleKey: 'settings:integrations.restTitle', descKey: 'settings:integrations.restHint', selector: '.set-code-card' }
+  ],
+  about: [
+    { titleKey: 'settings:about.infoTitle', descKey: '', selector: '.set-group-meta' }
+  ]
+};
+
+function searchTextOf(el) {
+  return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+}
+
+function rowSearchExtras(row) {
+  const parts = [];
+  if (!row) return '';
+  row.querySelectorAll('option').forEach(function(opt) {
+    const text = searchTextOf(opt);
+    if (text) parts.push(text);
+  });
+  row.querySelectorAll('.set-theme-option, .set-tab, .set-select-trigger, .accent-swatch, .set-group-label').forEach(function(el) {
+    const text = searchTextOf(el);
+    if (text) parts.push(text);
+    const title = el.getAttribute('title');
+    if (title) parts.push(title);
+    const aria = el.getAttribute('aria-label');
+    if (aria) parts.push(aria);
+  });
+  row.querySelectorAll('input[placeholder], textarea[placeholder]').forEach(function(el) {
+    const placeholder = el.getAttribute('placeholder');
+    if (placeholder) parts.push(placeholder);
+  });
+  row.querySelectorAll('button[title], button[aria-label]').forEach(function(el) {
+    const title = el.getAttribute('title');
+    if (title) parts.push(title);
+    const aria = el.getAttribute('aria-label');
+    if (aria) parts.push(aria);
+  });
+  return parts.join(' ');
+}
+
+function pushSearchEntry(entries, seen, entry) {
+  const key = [entry.sectionId, entry.kind, normalizeSettingsSearch(entry.title), normalizeSettingsSearch(entry.desc)].join('|');
+  if (seen[key]) return;
+  seen[key] = true;
+  entry.order = entries.length;
+  entries.push(entry);
+}
+
+function buildSettingsSearchIndex() {
+  const entries = [];
+  const seen = Object.create(null);
+
+  SECTIONS.forEach(function(section) {
+    const label = sectionLabel(section);
+    const desc = sectionDesc(section);
+    pushSearchEntry(entries, seen, {
+      sectionId: section.id,
+      sectionLabel: label,
+      sectionDesc: desc,
+      icon: section.icon,
+      title: label,
+      desc: desc,
+      group: '',
+      keywords: t('settings:search.keywords.' + section.id),
+      kind: 'section'
+    });
+
+    const tpl = document.createElement('template');
+    // renderAccount сбрасывает кэш списка аккаунтов; при построении индекса
+    // это не должно затрагивать уже загруженный открытый раздел.
+    const savedAccounts = accountsCache;
+    tpl.innerHTML = renderSection(section.id);
+    accountsCache = savedAccounts;
+
+    tpl.content.querySelectorAll('.set-group').forEach(function(groupEl) {
+      const groupLabel = searchTextOf(groupEl.querySelector('.set-group-label'));
+      groupEl.querySelectorAll('.set-row-title, .hotkey-label, .about-meta-key').forEach(function(titleEl) {
+        if (titleEl.classList.contains('set-profile-name')) return;
+        const title = searchTextOf(titleEl);
+        if (!title) return;
+        const row = titleEl.closest('.set-row, .hotkey-row, .about-meta-cell');
+        const descEl = row ? row.querySelector('.set-row-desc, .hotkey-desc, .about-meta-value') : null;
+        const descText = searchTextOf(descEl);
+        pushSearchEntry(entries, seen, {
+          sectionId: section.id,
+          sectionLabel: label,
+          sectionDesc: desc,
+          icon: section.icon,
+          title: title,
+          desc: descText,
+          group: groupLabel,
+          keywords: rowSearchExtras(row),
+          kind: 'row'
+        });
+      });
+    });
+
+    (DYNAMIC_SEARCH_ENTRIES[section.id] || []).forEach(function(item) {
+      pushSearchEntry(entries, seen, {
+        sectionId: section.id,
+        sectionLabel: label,
+        sectionDesc: desc,
+        icon: section.icon,
+        title: t(item.titleKey),
+        desc: item.descKey ? t(item.descKey) : '',
+        group: '',
+        keywords: '',
+        selector: item.selector,
+        kind: 'row'
+      });
+    });
+  });
+
+  return entries;
+}
+
+function settingsHighlightTokens(query) {
+  const list = [];
+  const seen = Object.create(null);
+  String(query || '').trim().split(/\s+/).forEach(function(token) {
+    if (!token) return;
+    if (!seen[token]) { seen[token] = true; list.push(token); }
+    const normalized = normalizeSettingsSearch(token);
+    if (normalized && !seen[normalized]) { seen[normalized] = true; list.push(normalized); }
+  });
+  return list.sort(function(a, b) { return b.length - a.length; });
+}
+
+function settingsEntryHaystack(entry) {
+  return normalizeSettingsSearch([
+    entry.title,
+    entry.desc,
+    entry.group,
+    entry.sectionLabel,
+    entry.sectionDesc,
+    entry.keywords
+  ].filter(Boolean).join(' '));
+}
+
+function scoreSettingsEntry(entry, tokens, query) {
+  const title = normalizeSettingsSearch(entry.title);
+  const desc = normalizeSettingsSearch(entry.desc);
+  const group = normalizeSettingsSearch(entry.group);
+  const extras = normalizeSettingsSearch(entry.keywords);
+  let score = entry.kind === 'row' ? 2 : 0;
+
+  if (title === query) score += 140;
+  else if (title.indexOf(query) === 0) score += 90;
+  else if (title.indexOf(query) !== -1) score += 65;
+
+  tokens.forEach(function(token) {
+    if (title === token) score += 32;
+    else if (title.indexOf(' ' + token) !== -1 || title.indexOf(token + ' ') !== -1) score += 24;
+    else if (title.indexOf(token) !== -1) score += 14;
+
+    if (group && group.indexOf(token) !== -1) score += 7;
+    if (extras && extras.indexOf(token) !== -1) score += 5;
+    if (desc && desc.indexOf(token) !== -1) score += 4;
+  });
+
+  return score;
+}
+
+function findSettingsMatches(query) {
+  const normalized = normalizeSettingsSearch(query);
+  if (!normalized) return [];
+  const tokens = normalized.split(' ').filter(Boolean);
+  if (!settingsSearchCache) settingsSearchCache = buildSettingsSearchIndex();
+  const scored = [];
+  settingsSearchCache.forEach(function(entry) {
+    const haystack = settingsEntryHaystack(entry);
+    const matched = tokens.every(function(token) { return haystack.indexOf(token) !== -1; });
+    if (!matched) return;
+    scored.push({
+      entry: entry,
+      score: scoreSettingsEntry(entry, tokens, normalized),
+      index: entry.order
+    });
+  });
+  scored.sort(function(a, b) {
+    return b.score - a.score || a.index - b.index;
+  });
+  return scored.map(function(item) { return item.entry; });
+}
+
+function highlightSettingsMatch(text, tokens) {
+  if (!text) return '';
+  if (!tokens || !tokens.length) return escapeHTML(text);
+  const pattern = tokens.slice().sort(function(a, b) { return b.length - a.length; }).map(function(token) {
+    return String(token).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }).filter(Boolean).join('|');
+  if (!pattern) return escapeHTML(text);
+  const re = new RegExp(pattern, 'gi');
+  let out = '';
+  let last = 0;
+  let match;
+  while ((match = re.exec(text)) !== null) {
+    if (!match[0]) { re.lastIndex += 1; continue; }
+    out += escapeHTML(text.slice(last, match.index));
+    out += '<mark>' + escapeHTML(match[0]) + '</mark>';
+    last = match.index + match[0].length;
+  }
+  out += escapeHTML(text.slice(last));
+  return out;
+}
+
+function renderSettingsSearchState() {
+  const input = document.getElementById('settingsSearchInput');
+  const nav = document.querySelector('.settings-nav');
+  const results = document.getElementById('settingsSearchResults');
+  const clearBtn = document.getElementById('settingsSearchClear');
+  if (!input || !nav || !results) return;
+
+  const query = input.value;
+  if (clearBtn) clearBtn.hidden = !query;
+  activeSearchIndex = 0;
+  if (!normalizeSettingsSearch(query)) {
+    nav.hidden = false;
+    results.hidden = true;
+    results.innerHTML = '';
+    activeSearchMatches = [];
+    return;
+  }
+
+  const matches = findSettingsMatches(query);
+  activeSearchMatches = matches;
+  nav.hidden = true;
+  results.hidden = false;
+  if (!matches.length) {
+    results.innerHTML = '<div class="settings-search-empty">' + escapeHTML(t('settings:search.noResults')) + '</div>';
+    return;
+  }
+
+  const tokens = settingsHighlightTokens(query);
+  let html = '';
+  matches.slice(0, 80).forEach(function(item, index) {
+    html += '<button type="button" class="settings-search-result' + (index === 0 ? ' is-active' : '') + '" data-index="' + index + '">';
+    html += '<span class="settings-search-result-icon">' + svgIcon(item.icon, 'sm') + '</span>';
+    html += '<span class="settings-search-result-main">';
+    html += '<span class="settings-search-result-title">' + highlightSettingsMatch(item.title, tokens) + '</span>';
+    if (item.kind === 'row') {
+      const sub = item.desc
+        ? escapeHTML(item.sectionLabel) + ' · ' + highlightSettingsMatch(item.desc, tokens)
+        : escapeHTML(item.sectionLabel);
+      html += '<span class="settings-search-result-sub">' + sub + '</span>';
+    } else {
+      html += '<span class="settings-search-result-sub">' + highlightSettingsMatch(item.desc, tokens) + '</span>';
+    }
+    html += '</span></button>';
+  });
+  results.innerHTML = html;
+  results.scrollTop = 0;
+}
+
+function setActiveSearchResult(index) {
+  const results = document.getElementById('settingsSearchResults');
+  if (!results || results.hidden) return;
+  const total = Math.min(activeSearchMatches.length, 80);
+  if (!total) return;
+  activeSearchIndex = ((index % total) + total) % total;
+  const items = results.querySelectorAll('.settings-search-result');
+  items.forEach(function(el, i) {
+    const active = i === activeSearchIndex;
+    el.classList.toggle('is-active', active);
+    if (active && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function clearSettingsSearch(focusInput) {
+  const input = document.getElementById('settingsSearchInput');
+  if (!input) return;
+  input.value = '';
+  activeSearchIndex = 0;
+  searchRevealToken += 1;
+  renderSettingsSearchState();
+  if (focusInput) input.focus();
+}
+
+function prefersReducedMotion() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function findSettingRowByTitle(content, title) {
+  const wanted = normalizeSettingsSearch(title);
+  if (!wanted) return null;
+  const rows = content.querySelectorAll('.set-row, .hotkey-row, .about-meta-cell');
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const titleEl = row.querySelector('.set-row-title, .hotkey-label, .about-meta-key');
+    if (titleEl && normalizeSettingsSearch(titleEl.textContent) === wanted) return row;
+  }
+  return null;
+}
+
+function highlightSearchTarget(target) {
+  if (!target) return;
+  target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+  target.classList.add('settings-search-hit');
+  setTimeout(function() { target.classList.remove('settings-search-hit'); }, 1800);
+}
+
+// Часть настроек дорисовывается после асинхронной загрузки (браузер, оболочка),
+// поэтому ждём появления нужной строки, а не ищем её один раз сразу.
+function revealSettingEntry(entry, token, attempt) {
+  if (token !== searchRevealToken) return;
+  const content = document.querySelector('.settings-content');
+  if (!content) return;
+
+  let target = null;
+  if (entry.selector) {
+    const found = content.querySelector(entry.selector);
+    if (found) {
+      target = found.closest ? (found.closest('.set-row, .hotkey-row') || found) : found;
+    }
+  }
+  if (!target) target = findSettingRowByTitle(content, entry.title);
+  if (!target) {
+    if ((attempt || 0) < 80) {
+      setTimeout(function() {
+        revealSettingEntry(entry, token, (attempt || 0) + 1);
+      }, 50);
+    }
+    return;
+  }
+  highlightSearchTarget(target);
+}
+
+function openSettingsSearchEntry(entry) {
+  clearSettingsSearch(false);
+  const token = ++searchRevealToken;
+  activateSettingsTab(entry.sectionId);
+  if (entry.kind === 'row') {
+    setTimeout(function() { revealSettingEntry(entry, token, 0); }, 0);
+  } else {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+}
+
+function activateSettingsTab(tab) {
+  const next = normalizeSettingsTabId(tab);
+  if (!next || next === normalizeSettingsTabId(store.currentSettingsTab)) return;
+  stopHotkeyRecording();
+  store.currentSettingsTab = next;
+
+  document.querySelectorAll('.settings-nav-item').forEach(function(el) {
+    el.classList.toggle('active', el.dataset.tab === next);
+  });
+
+  const sec = SECTIONS.find(function(s) { return s.id === next; });
+  if (sec) {
+    const titleEl = document.querySelector('.settings-head .page-title');
+    const subEl = document.querySelector('.settings-head .settings-sub');
+    if (titleEl) titleEl.textContent = sectionLabel(sec);
+    if (subEl) subEl.textContent = sectionDesc(sec);
+  }
+  const resetBtn = document.getElementById('btnResetAppearance');
+  if (resetBtn) resetBtn.hidden = next !== 'appearance';
+
+  const content = document.querySelector('.settings-content');
+  if (content) content.innerHTML = renderSection(next);
+
+  bindSectionEvents(next);
+}
+
+function bindSettingsSearch() {
+  const input = document.getElementById('settingsSearchInput');
+  const results = document.getElementById('settingsSearchResults');
+  const clearBtn = document.getElementById('settingsSearchClear');
+  if (!input) return;
+
+  input.addEventListener('input', renderSettingsSearchState);
+  input.addEventListener('keydown', function(ev) {
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      clearSettingsSearch(true);
+      return;
+    }
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      if (!results || results.hidden || !activeSearchMatches.length) return;
+      ev.preventDefault();
+      setActiveSearchResult(activeSearchIndex + (ev.key === 'ArrowDown' ? 1 : -1));
+      return;
+    }
+    if (ev.key === 'Enter') {
+      const active = results && !results.hidden
+        ? (results.querySelector('.settings-search-result.is-active') || results.querySelector('.settings-search-result'))
+        : null;
+      if (!active) return;
+      ev.preventDefault();
+      active.click();
+    }
+  });
+  if (clearBtn) clearBtn.addEventListener('click', function() { clearSettingsSearch(true); });
+  if (results) {
+    results.addEventListener('click', function(ev) {
+      const btn = ev.target.closest ? ev.target.closest('.settings-search-result') : null;
+      if (!btn) return;
+      const entry = activeSearchMatches[Number(btn.dataset.index)];
+      if (!entry) return;
+      openSettingsSearchEntry(entry);
+    });
+  }
+}
+
 function bindSettingsEvents() {
+  fitSettingsSelects();
+
+  const btnBack = document.getElementById('btnSettingsBack');
+  if (btnBack) {
+    btnBack.addEventListener('click', async function() {
+      stopHotkeyRecording();
+      store.currentView = 'list';
+      store.currentProjectId = null;
+      const { render } = await import('../app.js');
+      render();
+    });
+  }
+
+  const resetAppearanceBtn = document.getElementById('btnResetAppearance');
+  if (resetAppearanceBtn) resetAppearanceBtn.addEventListener('click', function() {
+    resetAppearance();
+    rerenderAppearance();
+    showToast(t('settings:appearance.resetDone'));
+  });
+
   const navItems = document.querySelectorAll('.settings-nav-item');
   for (let i = 0; i < navItems.length; i++) {
     (function(item) {
       item.addEventListener('click', function() {
-        const tab = item.dataset.tab;
-        if (tab === store.currentSettingsTab) return;
-        stopHotkeyRecording();
-        store.currentSettingsTab = tab;
-
-        document.querySelectorAll('.settings-nav-item').forEach(function(el) {
-          el.classList.toggle('active', el.dataset.tab === tab);
-        });
-
-        const content = document.querySelector('.settings-content');
-        if (content) content.innerHTML = renderSection(tab);
-
-        bindSectionEvents(tab);
+        activateSettingsTab(item.dataset.tab);
       });
     })(navItems[i]);
   }
 
+  bindSettingsSearch();
   bindSectionEvents(store.currentSettingsTab || 'profile');
 }
 
 function bindSectionEvents(tab) {
+  tab = normalizeSettingsTabId(tab);
+  fitSettingsSelects();
   if (tab === 'profile') {
     bindProfileEvents();
   } else if (tab === 'account') {
@@ -2268,16 +3023,13 @@ function bindSectionEvents(tab) {
     loadNotificationSettings();
   } else if (tab === 'appearance') {
     bindAppearanceEvents();
-  } else if (tab === 'language') {
-    bindLanguageEvents();
   } else if (tab === 'hotkeys') {
     bindHotkeyEvents();
-  } else if (tab === 'browser') {
+  } else if (tab === 'environment') {
     loadBrowserSettings(false);
+    loadTerminalSettings(false);
   } else if (tab === 'integrations') {
     loadIntegrations();
-  } else if (tab === 'scripts') {
-    loadTerminalSettings(false);
   } else if (tab === 'data') {
     bindDataEvents();
     loadDataDir();
@@ -2289,14 +3041,242 @@ function bindSectionEvents(tab) {
 function rerenderAppearance() {
   const content = document.querySelector('.settings-content');
   if (content) content.innerHTML = renderSection('appearance');
+  fitSettingsSelects();
   bindAppearanceEvents();
 }
 
+function hexToHsv(hex) {
+  const c = normalizeHex(hex) || '#a45f2c';
+  const r = parseInt(c.slice(1, 3), 16) / 255;
+  const g = parseInt(c.slice(3, 5), 16) / 255;
+  const b = parseInt(c.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h: h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+function hsvToHex(h, s, v) {
+  const c = v * s;
+  const hh = ((h % 360) + 360) % 360;
+  const x = c * (1 - Math.abs((hh / 60) % 2 - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (hh < 60) { r = c; g = x; }
+  else if (hh < 120) { r = x; g = c; }
+  else if (hh < 180) { g = c; b = x; }
+  else if (hh < 240) { g = x; b = c; }
+  else if (hh < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  return '#' + [r, g, b].map(function(n) {
+    return Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  }).join('');
+}
+
+function openCustomAccentMenu(anchor) {
+  const start = getCustomAccentColor() || '#a45f2c';
+  const initial = hexToHsv(start);
+  let hue = initial.h;
+  let sat = initial.s;
+  let val = initial.v;
+  let currentHex = start;
+
+  const menu = document.createElement('div');
+  menu.className = 'context-menu set-color-menu';
+  menu.setAttribute('role', 'dialog');
+  menu.setAttribute('aria-label', t('settings:appearance.accent.customTitle'));
+  menu.innerHTML =
+    '<div class="set-color-menu-head">' +
+      '<span class="set-color-menu-title">' + escapeHTML(t('settings:appearance.accent.customTitle')) + '</span>' +
+      '<button type="button" class="set-color-menu-close" id="accentPickClose" aria-label="' + escapeAttr(t('common:actions.close')) + '">' + svgIcon('x', 'sm') + '</button>' +
+    '</div>' +
+    '<div class="color-picker" id="accentPicker">' +
+      '<div class="color-picker-area" id="accentPickArea"><span class="color-picker-thumb" id="accentPickThumb"></span></div>' +
+      '<div class="color-picker-hue" id="accentPickHue"><span class="color-picker-hue-thumb" id="accentPickHueThumb"></span></div>' +
+      '<div class="color-picker-row">' +
+        '<span class="color-picker-preview" id="accentPickPreview"></span>' +
+        '<input class="form-input color-picker-hex" id="accentPickHex" maxlength="7" spellcheck="false" autocomplete="off" placeholder="#a45f2c" aria-label="#RRGGBB">' +
+      '</div>' +
+    '</div>' +
+    '<div class="set-color-menu-actions">' +
+      '<button type="button" class="btn btn-secondary" id="accentPickCancel">' + escapeHTML(t('common:actions.cancel')) + '</button>' +
+      '<button type="button" class="btn btn-primary" id="accentPickSave">' + escapeHTML(t('settings:account.save')) + '</button>' +
+    '</div>';
+
+  openSettingsMenu(anchor, menu);
+
+  const area = menu.querySelector('#accentPickArea');
+  const thumb = menu.querySelector('#accentPickThumb');
+  const hueEl = menu.querySelector('#accentPickHue');
+  const hueThumb = menu.querySelector('#accentPickHueThumb');
+  const preview = menu.querySelector('#accentPickPreview');
+  const hexInput = menu.querySelector('#accentPickHex');
+  const closeBtn = menu.querySelector('#accentPickClose');
+  const cancelBtn = menu.querySelector('#accentPickCancel');
+  const saveBtn = menu.querySelector('#accentPickSave');
+
+  function paint(updateInput) {
+    area.style.backgroundColor = hsvToHex(hue, 1, 1);
+    thumb.style.left = (sat * 100) + '%';
+    thumb.style.top = ((1 - val) * 100) + '%';
+    hueThumb.style.left = (hue / 360 * 100) + '%';
+    currentHex = hsvToHex(hue, sat, val);
+    preview.style.backgroundColor = currentHex;
+    if (updateInput !== false) hexInput.value = currentHex;
+  }
+
+  function bindDrag(el, onMove) {
+    const move = function(e) {
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+      onMove(x, y);
+    };
+    el.addEventListener('pointerdown', function(e) {
+      e.preventDefault();
+      if (el.setPointerCapture) el.setPointerCapture(e.pointerId);
+      move(e);
+    });
+    el.addEventListener('pointermove', function(e) {
+      if (!el.hasPointerCapture || el.hasPointerCapture(e.pointerId)) move(e);
+    });
+  }
+
+  function closeAndFocus() {
+    closeSettingsMenu();
+    if (anchor && anchor.focus && anchor.isConnected) anchor.focus();
+  }
+
+  function save() {
+    const normalized = normalizeHex(hexInput.value);
+    if (!normalized) {
+      showToast(t('settings:appearance.accent.invalid'), true);
+      return;
+    }
+    closeSettingsMenu();
+    setCustomAccent(normalized);
+    rerenderAppearance();
+  }
+
+  bindDrag(area, function(x, y) { sat = x; val = 1 - y; paint(); });
+  bindDrag(hueEl, function(x) { hue = x * 360; paint(); });
+
+  hexInput.addEventListener('input', function() {
+    const normalized = normalizeHex(hexInput.value);
+    if (!normalized) return;
+    const next = hexToHsv(normalized);
+    hue = next.h;
+    sat = next.s;
+    val = next.v;
+    paint(false);
+  });
+  hexInput.addEventListener('blur', function() {
+    const normalized = normalizeHex(hexInput.value);
+    if (!normalized) hexInput.value = currentHex;
+    else { hexInput.value = normalized; paint(); }
+  });
+  hexInput.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    save();
+  });
+
+  closeBtn.addEventListener('click', closeAndFocus);
+  cancelBtn.addEventListener('click', closeAndFocus);
+  saveBtn.addEventListener('click', save);
+
+  paint();
+}
+
+function openProjectTabsMenu(anchor) {
+  const visible = getVisibleProjectTabs();
+  const menu = document.createElement('div');
+  menu.className = 'context-menu set-tabs-menu';
+  menu.setAttribute('role', 'menu');
+
+  function checkedItems() {
+    return menu.querySelectorAll('.context-menu-item[role="menuitemcheckbox"][aria-checked="true"]');
+  }
+
+  PROJECT_TABS.forEach(function(tab) {
+    const on = visible.indexOf(tab.id) !== -1;
+    const item = document.createElement('div');
+    item.className = 'context-menu-item';
+    item.dataset.tab = tab.id;
+    item.setAttribute('role', 'menuitemcheckbox');
+    item.setAttribute('aria-checked', String(on));
+    item.innerHTML =
+      '<span class="context-menu-icon">' + svgIcon(tab.icon, 'sm') + '</span>' +
+      '<span class="context-menu-label">' + escapeHTML(labelFromMap(PROJECT_TAB_LABEL_KEYS, tab.id, tab.label)) + '</span>' +
+      '<span class="context-menu-check"' + (on ? '' : ' hidden') + '>✓</span>';
+
+    item.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      const nextActive = item.getAttribute('aria-checked') !== 'true';
+      if (!nextActive && checkedItems().length <= 1) {
+        showToast(t('settings:appearance.tabsMinOne'), true);
+        return;
+      }
+      item.setAttribute('aria-checked', String(nextActive));
+      const check = item.querySelector('.context-menu-check');
+      if (check) check.hidden = !nextActive;
+      const ids = Array.prototype.map.call(checkedItems(), function(el) { return el.dataset.tab; });
+      setVisibleProjectTabs(ids);
+      updateTabsCount();
+    });
+
+    menu.appendChild(item);
+  });
+
+  const sep = document.createElement('div');
+  sep.className = 'context-menu-separator';
+  menu.appendChild(sep);
+
+  const showAll = document.createElement('div');
+  showAll.className = 'context-menu-item';
+  showAll.setAttribute('role', 'menuitem');
+  showAll.innerHTML =
+    '<span class="context-menu-icon">' + svgIcon('check', 'sm') + '</span>' +
+    '<span class="context-menu-label">' + escapeHTML(t('settings:appearance.tabsShowAll')) + '</span>';
+  showAll.addEventListener('click', function(ev) {
+    ev.stopPropagation();
+    setVisibleProjectTabs(PROJECT_TABS.map(function(tab) { return tab.id; }));
+    menu.querySelectorAll('.context-menu-item[role="menuitemcheckbox"]').forEach(function(el) {
+      el.setAttribute('aria-checked', 'true');
+      const check = el.querySelector('.context-menu-check');
+      if (check) check.hidden = false;
+    });
+    updateTabsCount();
+  });
+  menu.appendChild(showAll);
+
+  openSettingsMenu(anchor, menu);
+}
+
+function updateTabsCount() {
+  const el = document.getElementById('tabsCount');
+  if (!el) return;
+  const visible = getVisibleProjectTabs().length;
+  el.textContent = t('settings:appearance.tabsCount', {
+    visible: format.formatNumber(visible),
+    total: format.formatNumber(PROJECT_TABS.length)
+  });
+}
+
 function bindAppearanceEvents() {
-  document.querySelectorAll('.theme-option').forEach(function(opt) {
-    opt.addEventListener('click', function() {
-      const mode = opt.dataset.theme;
-      if (mode === store.themeMode) return;
+  document.querySelectorAll('.set-theme-option[data-theme]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const mode = btn.dataset.theme;
+      if (!mode || mode === store.themeMode) return;
       setThemeMode(mode);
       rerenderAppearance();
     });
@@ -2311,75 +3291,55 @@ function bindAppearanceEvents() {
   });
 
   const customSwatch = document.querySelector('.accent-swatch-custom');
-  const accentColorInput = document.getElementById('accentColorInput');
-  if (customSwatch && accentColorInput) {
+  if (customSwatch) {
     customSwatch.addEventListener('click', function() {
-      accentColorInput.click();
-    });
-    accentColorInput.addEventListener('input', function() {
-      const color = accentColorInput.value;
-      setCustomAccent(color);
-      customSwatch.style.background = color;
-      customSwatch.dataset.filled = '1';
-      customSwatch.dataset.ink = customSwatchInk(color) || 'light';
-      customSwatch.classList.add('active');
-      document.querySelectorAll('.accent-swatch[data-accent]').forEach(function(el) {
-        el.classList.remove('active');
-      });
-    });
-    accentColorInput.addEventListener('change', function() {
-      setCustomAccent(accentColorInput.value);
-      rerenderAppearance();
-    });
-  }
-
-  document.querySelectorAll('.opt-chip').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-      const group = chip.dataset.group;
-      const value = chip.dataset.value;
-      if (group === 'corners') { if (value === store.corners) return; setCorners(value); }
-      else if (group === 'density') { if (value === store.density) return; setDensity(value); }
-      else if (group === 'scale') { if (Number(value) === store.uiScale) return; setScale(Number(value)); }
-      else if (group === 'font') { if (value === store.fontFamily) return; setFont(value); }
-      rerenderAppearance();
-    });
-  });
-
-  document.querySelectorAll('.tab-visibility-item').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      const isActive = btn.classList.contains('active');
-      if (isActive) {
-        const visible = PROJECT_TABS.filter(function(item) {
-          const el = document.querySelector('.tab-visibility-item[data-tab="' + item.id + '"]');
-          return el && el.classList.contains('active');
-        });
-        if (visible.length <= 1) {
-          showToast(t('settings:appearance.tabsMinOne'), true);
-          return;
-        }
+      if (activeSettingsMenu && activeSettingsMenu.anchor === customSwatch) {
+        closeSettingsMenu();
+        return;
       }
-      const nextActive = !isActive;
-      btn.classList.toggle('active', nextActive);
-      btn.setAttribute('aria-pressed', String(nextActive));
-      btn.title = nextActive ? t('settings:appearance.tabsHide') : t('settings:appearance.tabsShow');
-
-      const visible = PROJECT_TABS
-        .filter(function(item) {
-          const el = document.querySelector('.tab-visibility-item[data-tab="' + item.id + '"]');
-          return el && el.classList.contains('active');
-        })
-        .map(function(item) { return item.id; });
-      setVisibleProjectTabs(visible);
-    });
-  });
-
-  const showAllTabs = document.getElementById('btnShowAllTabs');
-  if (showAllTabs) {
-    showAllTabs.addEventListener('click', function() {
-      resetVisibleProjectTabs();
-      rerenderAppearance();
+      openCustomAccentMenu(customSwatch);
     });
   }
+
+  const cornersSelect = document.getElementById('cornersSelect');
+  if (cornersSelect) cornersSelect.addEventListener('change', function() {
+    if (cornersSelect.value === store.corners) return;
+    setCorners(cornersSelect.value);
+    rerenderAppearance();
+  });
+
+  const densitySelect = document.getElementById('densitySelect');
+  if (densitySelect) densitySelect.addEventListener('change', function() {
+    if (densitySelect.value === store.density) return;
+    setDensity(densitySelect.value);
+    rerenderAppearance();
+  });
+
+  const scaleSelect = document.getElementById('scaleSelect');
+  if (scaleSelect) scaleSelect.addEventListener('change', function() {
+    const value = Number(scaleSelect.value);
+    if (value === Number(store.uiScale)) return;
+    setScale(value);
+    rerenderAppearance();
+  });
+
+  const fontSelect = document.getElementById('fontSelect');
+  if (fontSelect) fontSelect.addEventListener('change', function() {
+    if (fontSelect.value === store.fontFamily) return;
+    setFont(fontSelect.value);
+    rerenderAppearance();
+  });
+
+  const openTabsBtn = document.getElementById('btnOpenTabs');
+  if (openTabsBtn) openTabsBtn.addEventListener('click', function() {
+    if (activeSettingsMenu && activeSettingsMenu.anchor === openTabsBtn) {
+      closeSettingsMenu();
+      return;
+    }
+    openProjectTabsMenu(openTabsBtn);
+  });
+
+  bindLanguageEvents();
 }
 
 export { SECTIONS };

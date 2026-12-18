@@ -294,7 +294,7 @@ function focusActiveSearch() {
 }
 
 function hotkeyGoBack() {
-  const selectors = ['#btnGoBack', '#calBackToList', '#btnBackToList', '#btnExitTrash', '#btnExitArchive'];
+  const selectors = ['#btnGoBack', '#btnSettingsBack', '#calBackToList', '#btnBackToList', '#btnExitTrash', '#btnExitArchive'];
   for (let i = 0; i < selectors.length; i++) {
     const el = document.querySelector(selectors[i]);
     if (el) { el.click(); return; }
