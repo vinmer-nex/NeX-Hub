@@ -26,6 +26,9 @@
   "field.env": {
     "message": "Environment variables"
   },
+  "field.email": {
+    "message": "Email"
+  },
   "field.estimatedHours": {
     "message": "Estimate, h"
   },

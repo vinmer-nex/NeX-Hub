@@ -26,6 +26,9 @@
   "field.env": {
     "message": "Переменные окружения"
   },
+  "field.email": {
+    "message": "Email"
+  },
   "field.estimatedHours": {
     "message": "Оценка, ч"
   },

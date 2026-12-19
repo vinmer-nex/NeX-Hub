@@ -6906,6 +6906,81 @@ body.density-spacious .kanban-cards { gap: 12px; }
   color: var(--text-tertiary);
   font-size: 11px;
 }
+.git-commit-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.git-author-label { flex: none; color: var(--text-tertiary); }
+.git-author-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+  color: var(--text);
+}
+.git-commit-author.is-missing .git-author-value { color: var(--red); font-weight: 500; }
+.git-author-source {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.git-commit-author.is-app .git-author-source { background: var(--accent-light); color: var(--accent); }
+.git-author-edit {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+.git-author-edit .icon-svg { width: 13px; height: 13px; }
+.git-author-edit:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--accent);
+}
+.git-commit-author.is-missing .git-author-edit { color: var(--accent); }
+.git-author-fallback {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.form-input.git-author-input.is-error {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--red-light);
+}
 
 .git-clean {
   display: flex;
@@ -7969,6 +8044,83 @@ body.density-spacious .kanban-cards { gap: 12px; }
 }
 .set-row-stack .api-presence { margin-top: 2px; }
 .set-row-stack .api-presence-head { margin-top: 2px; }
+
+/* --- Git --- */
+.set-git-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+.set-git-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.set-git-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.set-git-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.set-git-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.set-git-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.set-git-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.set-git-effective {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.set-git-effective-label {
+  font-size: 12.5px;
+  font-weight: 550;
+  word-break: break-word;
+}
+.set-git-effective-line.is-app .set-git-effective-label { color: var(--accent); }
+.set-git-effective-line.is-git .set-git-effective-label { color: var(--green); }
+.set-git-effective-line.is-none .set-git-effective-label { color: var(--red); }
+.set-git-gitconfig {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+}
+.set-git-gitconfig-label {
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+.set-git-gitconfig-value {
+  min-width: 0;
+  word-break: break-word;
+}
+@media (max-width: 700px) {
+  .set-git-fields { grid-template-columns: 1fr; }
+}
 
 /* --- профиль --- */
 .set-profile-row { align-items: center; padding: 20px; gap: 16px; }

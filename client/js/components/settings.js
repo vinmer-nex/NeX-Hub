@@ -44,6 +44,7 @@ const SECTIONS = [
   { id: 'hotkeys', group: 'interface', labelKey: 'settings:sections.hotkeys.label', descKey: 'settings:sections.hotkeys.desc', icon: 'keyboard' },
   { id: 'environment', group: 'tools', labelKey: 'settings:sections.environment.label', descKey: 'settings:sections.environment.desc', icon: 'terminal' },
   { id: 'integrations', group: 'tools', labelKey: 'settings:sections.integrations.label', descKey: 'settings:sections.integrations.desc', icon: 'code' },
+  { id: 'git', group: 'tools', labelKey: 'settings:sections.git.label', descKey: 'settings:sections.git.desc', icon: 'git-commit' },
   { id: 'data', group: 'system', labelKey: 'settings:sections.data.label', descKey: 'settings:sections.data.desc', icon: 'database' },
   { id: 'about', group: 'system', labelKey: 'settings:sections.about.label', descKey: 'settings:sections.about.desc', icon: 'info' }
 ];
@@ -472,6 +473,7 @@ function renderSection(id) {
   else if (id === 'hotkeys') body = renderHotkeys();
   else if (id === 'environment') body = renderEnvironment();
   else if (id === 'integrations') body = renderIntegrations();
+  else if (id === 'git') body = renderGitSettings();
   else if (id === 'data') body = renderData();
   else if (id === 'about') body = renderAbout();
   else body = renderDevPlaceholder();
@@ -2698,6 +2700,146 @@ function paintTerminalSettings(data) {
   }
 }
 
+/* ============================= Git ============================= */
+
+function renderGitSettings() {
+  const fields =
+    '<div class="set-git-fields">' +
+      '<div class="set-git-field">' +
+        '<label class="set-git-label" for="settingsGitAuthorName">' + escapeHTML(t('settings:git.nameLabel')) + '</label>' +
+        '<input class="form-input set-input set-git-input" id="settingsGitAuthorName" maxlength="100" autocomplete="off" spellcheck="false" placeholder="' + escapeAttr(t('settings:git.namePlaceholder')) + '">' +
+      '</div>' +
+      '<div class="set-git-field">' +
+        '<label class="set-git-label" for="settingsGitAuthorEmail">' + escapeHTML(t('settings:git.emailLabel')) + '</label>' +
+        '<input class="form-input set-input set-git-input" id="settingsGitAuthorEmail" type="email" maxlength="254" autocomplete="off" spellcheck="false" placeholder="' + escapeAttr(t('settings:git.emailPlaceholder')) + '">' +
+      '</div>' +
+    '</div>' +
+    '<div class="set-git-actions">' +
+      '<button class="btn btn-primary btn-sm" id="btnSaveGitAuthor" type="button">' + escapeHTML(t('settings:git.save')) + '</button>' +
+      '<button class="btn btn-secondary btn-sm" id="btnClearGitAuthor" type="button">' + escapeHTML(t('settings:git.clear')) + '</button>' +
+    '</div>';
+
+  const row =
+    '<div class="set-row set-row-stack set-git-row">' +
+      '<div class="set-row-main">' +
+        '<span class="set-row-title">' + escapeHTML(t('settings:git.title')) + '</span>' +
+        '<span class="set-row-desc">' + escapeHTML(t('settings:git.hint')) + '</span>' +
+      '</div>' +
+      '<div class="set-git-form">' + fields + '</div>' +
+      '<div class="set-git-effective" id="settingsGitAuthorStatus">' +
+        '<span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span>' +
+      '</div>' +
+    '</div>';
+
+  return setGroup(escapeHTML(t('settings:groups.git')), row);
+}
+
+async function loadGitAuthorSettings() {
+  const box = document.getElementById('settingsGitAuthorStatus');
+  if (box) {
+    box.innerHTML = '<span class="set-row-desc">' + escapeHTML(t('common:loading')) + '</span>';
+  }
+  try {
+    const data = await api.getGitAuthor();
+    paintGitAuthorSettings(data);
+  } catch (err) {
+    const current = document.getElementById('settingsGitAuthorStatus');
+    if (current) {
+      current.innerHTML = '<span class="set-status-error">' +
+        escapeHTML(getErrorMessage(err, t, t('settings:git.loadFailed'))) + '</span>';
+    }
+  }
+}
+
+function paintGitAuthorSettings(data) {
+  const info = data || {};
+  const author = info.author || {};
+  const gitConfig = info.gitConfig || {};
+  const effective = info.effective || {};
+
+  const nameInput = document.getElementById('settingsGitAuthorName');
+  const emailInput = document.getElementById('settingsGitAuthorEmail');
+  if (nameInput) nameInput.value = author.name || '';
+  if (emailInput) emailInput.value = author.email || '';
+
+  const box = document.getElementById('settingsGitAuthorStatus');
+  if (!box) return;
+
+  let html = '';
+  const source = effective.source || 'none';
+  if (source !== 'none' && effective.name && effective.email) {
+    const sourceLabel = source === 'app'
+      ? t('settings:git.effectiveApp')
+      : t('settings:git.effectiveGit');
+    const value = effective.name + ' <' + effective.email + '> · ' + sourceLabel;
+    html += '<div class="set-git-effective-line is-' + escapeAttr(source) + '">' +
+      '<span class="set-git-effective-label">' + escapeHTML(t('settings:git.effectivePrefix', { value })) + '</span>' +
+    '</div>';
+  } else {
+    html += '<div class="set-git-effective-line is-none">' +
+      '<span class="set-git-effective-label">' +
+        escapeHTML(t('settings:git.effectivePrefix', { value: t('settings:git.effectiveNone') })) +
+      '</span>' +
+    '</div>';
+  }
+
+  const fallback = (gitConfig.name && gitConfig.email)
+    ? t('settings:git.gitFallback', { name: gitConfig.name, email: gitConfig.email })
+    : t('settings:git.gitFallbackEmpty');
+  html += '<div class="set-git-gitconfig">' +
+    '<span class="set-git-gitconfig-label">' + escapeHTML(t('settings:git.gitConfigLabel')) + '</span>' +
+    '<span class="set-git-gitconfig-value">' + escapeHTML(fallback) + '</span>' +
+  '</div>';
+
+  box.innerHTML = html;
+}
+
+function bindGitSettingsEvents() {
+  const saveBtn = document.getElementById('btnSaveGitAuthor');
+  const clearBtn = document.getElementById('btnClearGitAuthor');
+  const nameInput = document.getElementById('settingsGitAuthorName');
+  const emailInput = document.getElementById('settingsGitAuthorEmail');
+  if (!saveBtn && !clearBtn) return;
+
+  async function submitAuthor(payload, cleared) {
+    if (saveBtn) saveBtn.disabled = true;
+    if (clearBtn) clearBtn.disabled = true;
+    try {
+      const data = await api.updateGitAuthor(payload);
+      paintGitAuthorSettings(data);
+      showToast(t(cleared ? 'settings:git.cleared' : 'settings:git.saved'));
+    } catch (err) {
+      showToast(getErrorMessage(err, t, t('settings:git.saveFailed')), true);
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
+      if (clearBtn) clearBtn.disabled = false;
+    }
+  }
+
+  function saveFromInputs() {
+    const name = (nameInput && nameInput.value || '').trim();
+    const email = (emailInput && emailInput.value || '').trim();
+    submitAuthor({ name, email }, !name && !email);
+  }
+
+  if (saveBtn) saveBtn.addEventListener('click', saveFromInputs);
+
+  if (clearBtn) clearBtn.addEventListener('click', function() {
+    if (nameInput) nameInput.value = '';
+    if (emailInput) emailInput.value = '';
+    submitAuthor({ name: '', email: '' }, true);
+  });
+
+  [nameInput, emailInput].forEach(function(input) {
+    if (!input) return;
+    input.addEventListener('keydown', function(event) {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (saveBtn) saveBtn.click();
+    });
+  });
+}
+
 function renderDevPlaceholder() {
   let html = '';
   html += '<div class="dev-placeholder">';
@@ -3190,6 +3332,9 @@ function bindSectionEvents(tab) {
     loadTerminalSettings(false);
   } else if (tab === 'integrations') {
     loadIntegrations();
+  } else if (tab === 'git') {
+    bindGitSettingsEvents();
+    loadGitAuthorSettings();
   } else if (tab === 'data') {
     bindDataEvents();
     loadDataDir();

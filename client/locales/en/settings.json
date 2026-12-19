@@ -60,6 +60,7 @@
   "notifications.historyEmpty": { "message": "No notifications yet" },
   "groups.account": { "message": "Account" },
   "groups.tools": { "message": "Tools" },
+  "groups.git": { "message": "Commits" },
   "groups.system": { "message": "System" },
   "search.placeholder": { "message": "Search settings" },
   "search.clear": { "message": "Clear search" },
@@ -73,6 +74,7 @@
   "search.keywords.hotkeys": { "message": "hotkeys shortcuts keyboard keys" },
   "search.keywords.environment": { "message": "browser links scripts shell terminal" },
   "search.keywords.integrations": { "message": "integrations api mcp token port" },
+  "search.keywords.git": { "message": "git commit author name email" },
   "search.keywords.data": { "message": "data export import storage folder backup" },
   "search.keywords.about": { "message": "about version update releases" },
   "sections.profile.label": {
@@ -128,6 +130,12 @@
   },
   "sections.integrations.desc": {
     "message": "Local API and AI integration"
+  },
+  "sections.git.label": {
+    "message": "Git"
+  },
+  "sections.git.desc": {
+    "message": "Commit author for Git"
   },
   "sections.data.label": {
     "message": "Data"
@@ -1188,6 +1196,63 @@
   },
   "shell.saveFailed": {
     "message": "Couldn’t save shell"
+  },
+  "git.title": {
+    "message": "Commit author"
+  },
+  "git.nameLabel": {
+    "message": "Author name"
+  },
+  "git.emailLabel": {
+    "message": "Author email"
+  },
+  "git.namePlaceholder": {
+    "message": "Jane Doe"
+  },
+  "git.emailPlaceholder": {
+    "message": "you@example.com"
+  },
+  "git.hint": {
+    "message": "Used for all commits created by NeX Hub. If the fields are empty, user.name and user.email from git config are used."
+  },
+  "git.effectiveApp": {
+    "message": "NeX Hub"
+  },
+  "git.effectiveGit": {
+    "message": "git config"
+  },
+  "git.effectiveNone": {
+    "message": "not set"
+  },
+  "git.effectivePrefix": {
+    "message": "Currently using: {value}"
+  },
+  "git.gitFallback": {
+    "message": "In git config: {name} <{email}>"
+  },
+  "git.gitFallbackEmpty": {
+    "message": "user.name and user.email are not set in git config."
+  },
+  "git.save": {
+    "message": "Save"
+  },
+  "git.clear": {
+    "message": "Clear"
+  },
+  "git.saved": {
+    "message": "Commit author saved"
+  },
+  "git.cleared": {
+    "message": "Saved author cleared — using git config"
+  },
+  "git.saveFailed": {
+    "message": "Couldn’t save the commit author"
+  },
+  "git.loadFailed": {
+    "message": "Couldn’t load the commit author"
+  },
+  "git.gitConfigLabel": {
+    "message": "Git config"
   },
   "placeholder.title": {
     "message": "In development"

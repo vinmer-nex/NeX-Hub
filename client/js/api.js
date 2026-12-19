@@ -379,6 +379,16 @@ class API {
     return this.request('POST', `/projects/${enc(projectId)}/git/continue`, { operation });
   }
 
+  getGitAuthor(projectId) {
+    const qs = projectId ? '?projectId=' + enc(projectId) : '';
+    return this.request('GET', `/api/git-author${qs}`);
+  }
+
+  updateGitAuthor(data, projectId) {
+    const qs = projectId ? '?projectId=' + enc(projectId) : '';
+    return this.request('PUT', `/api/git-author${qs}`, data || {});
+  }
+
   openUploadInBrowser(url) {
     if (!window.nexhub || typeof window.nexhub.openUploadInBrowser !== 'function') {
       return Promise.resolve(false);

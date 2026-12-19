@@ -49,6 +49,9 @@ const S = {
   collapsed: new Set(),
   menu: '',
   message: '',
+  author: null,
+  authorError: '',
+  authorToken: 0,
   busy: '',
   pending: new Map(),
   stageSeq: new Map(),
@@ -165,6 +168,9 @@ function resetGitState() {
   S.collapsed = new Set();
   S.menu = '';
   S.message = '';
+  S.author = null;
+  S.authorError = '';
+  S.authorToken += 1;
   S.busy = '';
   S.pending.clear();
   S.stageSeq.clear();
@@ -221,12 +227,29 @@ function filesSignature(files) {
   return list.length + ':' + sum + ':' + xor;
 }
 
+function authorSignature() {
+  const data = S.author;
+  if (!data) return 'none:' + (S.authorError || '');
+  const author = data.author || {};
+  const gitConfig = data.gitConfig || {};
+  const effective = data.effective || {};
+  return [
+    author.name || '',
+    author.email || '',
+    gitConfig.name || '',
+    gitConfig.email || '',
+    effective.name || '',
+    effective.email || '',
+    effective.source || ''
+  ].join('\u0002');
+}
+
 // Отпечаток видимого состояния. Если фоновый статус его не меняет,
 // DOM не перерисовываем — иначе чекбоксы и строки «мерцают».
 function renderSignature() {
   const status = S.status;
   if (!status) {
-    return 'none\u0004' + S.view + '\u0004' + S.busy + '\u0004' + gitErrorText(S.statusError, '');
+    return 'none\u0004' + S.view + '\u0004' + S.busy + '\u0004' + gitErrorText(S.statusError, '') + '\u0004' + authorSignature();
   }
   const files = filesSignature(status.files);
   const counts = status.counts || {};
@@ -249,7 +272,8 @@ function renderSignature() {
     (status.conflicts || []).join('\u0002'),
     (status.branches || []).join('\u0002'),
     status.remote ? [status.remote.name, status.remote.url, status.remote.web].join('\u0002') : '',
-    files
+    files,
+    authorSignature()
   ].join('\u0004');
 }
 
@@ -345,6 +369,7 @@ export function bindGitTab(proj, options) {
 
   watchGroupSentinels();
   loadStatus({ silent: !!S.status });
+  loadAuthor();
 }
 
 // ==================== загрузка данных ====================
@@ -393,6 +418,23 @@ async function loadStatus(options) {
   if (S.status && S.status.state === 'ok' && S.view === 'history' && !S.logLoaded && !options.keepHistory) {
     loadLog(true);
   }
+}
+
+async function loadAuthor() {
+  const token = ++S.authorToken;
+  const gen = S.gen;
+  try {
+    const data = await api.getGitAuthor(S.projectId);
+    if (token !== S.authorToken || gen !== S.gen) return;
+    S.author = data || null;
+    S.authorError = '';
+  } catch (err) {
+    if (token !== S.authorToken || gen !== S.gen) return;
+    S.author = null;
+    S.authorError = getErrorMessage(err, t, t('git:author.loadFailed'));
+  }
+  const sig = renderSignature();
+  if (sig !== S.lastSig) render(sig);
 }
 
 async function loadLog(reset) {
@@ -1136,6 +1178,45 @@ function renderDiffLine(line) {
   '</div>';
 }
 
+function authorDisplay() {
+  const data = S.author;
+  const effective = data && data.effective ? data.effective : null;
+  if (effective && effective.source && effective.source !== 'none' && effective.name && effective.email) {
+    return {
+      text: effective.name + ' <' + effective.email + '>',
+      source: effective.source,
+      badge: effective.source === 'app' ? t('git:author.fromApp') : t('git:author.fromGit'),
+      missing: false
+    };
+  }
+  if (!data && S.authorError) {
+    return {
+      text: S.authorError,
+      source: 'error',
+      badge: '',
+      missing: true
+    };
+  }
+  return {
+    text: t('git:author.missing'),
+    source: 'none',
+    badge: '',
+    missing: true
+  };
+}
+
+function renderAuthorLine() {
+  const info = authorDisplay();
+  return '<div class="git-commit-author' + (info.missing ? ' is-missing' : '') + ' is-' + info.source + '">' +
+    '<span class="git-author-label">' + esc(t('git:author.label')) + ':</span>' +
+    '<span class="git-author-value" title="' + escAttr(info.text) + '">' + esc(info.text) + '</span>' +
+    (info.badge ? '<span class="git-author-source">' + esc(info.badge) + '</span>' : '') +
+    '<button class="git-author-edit" type="button" data-git-act="edit-author" title="' + escAttr(t('git:author.editTitle')) + '">' +
+      icon('pencil') + '<span>' + esc(info.missing ? t('git:author.set') : t('git:author.change')) + '</span>' +
+    '</button>' +
+  '</div>';
+}
+
 function renderCommitBar() {
   const staged = S.status.counts.staged;
   const busy = S.busy === 'commit';
@@ -1150,6 +1231,7 @@ function renderCommitBar() {
     '</button>' +
   '</div>' +
   (staged ? '<div class="git-commit-hint">' + esc(t('git:commit.stagedHint', { files: fileCount(staged) })) + '</div>' : '') +
+  renderAuthorLine() +
   '</div>';
 }
 
@@ -1760,7 +1842,9 @@ function confirmRevert(commit) {
         const result = await api.gitRevert(projectId, commit.hash);
         showToast((result && result.message) || t('git:toast.reverted'));
       } catch (err) {
-        showToast(getErrorMessage(err, t, t('git:error.revertFailed')), true);
+        S.busy = '';
+        showGitActionError(err, t('git:error.revertFailed'));
+        return false;
       } finally {
         if (gen === S.gen) {
           S.busy = '';
@@ -1984,6 +2068,7 @@ function handleAction(action, el) {
     case 'stage-all': toggleAll(); break;
     case 'discard-all': confirmDiscardAll(); break;
     case 'commit': doCommit(); break;
+    case 'edit-author': openAuthorModal(); break;
     case 'select-commit': selectCommit(el.dataset.hash); break;
     case 'load-more': loadLog(false); break;
     case 'copy': copyText(el.dataset.copy || ''); break;
@@ -2118,7 +2203,7 @@ async function doCommit() {
     if (S.view === 'history') await loadLog(true);
     showToast(t('git:toast.committed'));
   } catch (err) {
-    showToast(getErrorMessage(err, t, t('git:error.commitFailed')), true);
+    showGitActionError(err, t('git:error.commitFailed'));
   } finally {
     S.busy = '';
     render();
@@ -2269,6 +2354,71 @@ async function performSwitch(branch, stash) {
   } finally {
     S.busy = '';
     await loadStatus({ silent: true });
+  }
+}
+
+function showGitActionError(err, fallback) {
+  showToast(getErrorMessage(err, t, fallback), true);
+  if (err && err.code === 'GIT_AUTHOR_MISSING') openAuthorModal();
+}
+
+function openAuthorModal() {
+  S.menu = '';
+  const data = S.author || {};
+  const stored = data.author || {};
+  const gitConfig = data.gitConfig || {};
+  const fallbackText = (gitConfig.name && gitConfig.email)
+    ? t('git:author.gitFallback', { name: gitConfig.name, email: gitConfig.email })
+    : t('git:author.gitFallbackEmpty');
+
+  const overlay = openModal(
+    esc(t('git:author.modalTitle')),
+    '<p>' + esc(t('git:author.hint')) + '</p>' +
+    '<div class="form-group"><label class="form-label" for="gitAuthorName">' + esc(t('git:author.nameLabel')) + '</label>' +
+      '<input class="form-input git-author-input" id="gitAuthorName" maxlength="100" autocomplete="off" spellcheck="false" placeholder="' + escAttr(t('git:author.namePlaceholder')) + '" value="' + escAttr(stored.name || '') + '"></div>' +
+    '<div class="form-group"><label class="form-label" for="gitAuthorEmail">' + esc(t('git:author.emailLabel')) + '</label>' +
+      '<input class="form-input git-author-input" id="gitAuthorEmail" type="email" maxlength="254" autocomplete="off" spellcheck="false" placeholder="' + escAttr(t('git:author.emailPlaceholder')) + '" value="' + escAttr(stored.email || '') + '"></div>' +
+    '<div class="git-author-fallback">' + esc(fallbackText) + '</div>',
+    async function() {
+      const nameInput = overlay.querySelector('#gitAuthorName');
+      const emailInput = overlay.querySelector('#gitAuthorEmail');
+      if (nameInput) nameInput.classList.remove('is-error');
+      if (emailInput) emailInput.classList.remove('is-error');
+
+      const name = (nameInput && nameInput.value || '').trim();
+      const email = (emailInput && emailInput.value || '').trim();
+      try {
+        const updated = await api.updateGitAuthor({ name, email }, S.projectId);
+        S.author = updated || null;
+        S.authorError = '';
+        showToast(t('git:author.saved'));
+        render();
+        return true;
+      } catch (err) {
+        const fields = err && Array.isArray(err.fieldErrors) ? err.fieldErrors : [];
+        fields.forEach(function(item) {
+          if (!item || !item.field) return;
+          const input = item.field === 'name'
+            ? nameInput
+            : (item.field === 'email' ? emailInput : null);
+          if (input) input.classList.add('is-error');
+        });
+        const firstInvalid = overlay.querySelector('.git-author-input.is-error');
+        if (firstInvalid) firstInvalid.focus();
+        showToast(getErrorMessage(err, t, t('git:author.saveFailed')), true);
+        return false;
+      }
+    },
+    {
+      footer: '<button class="btn btn-secondary modal-close-x" type="button">' + esc(t('common:actions.cancel')) + '</button>' +
+        '<button class="btn btn-primary" id="modalSaveBtn" type="button">' + esc(t('settings:git.save')) + '</button>'
+    }
+  );
+
+  const input = overlay.querySelector('#gitAuthorName');
+  if (input) {
+    input.focus();
+    input.select();
   }
 }
 
@@ -2530,7 +2680,10 @@ async function chooseFolder() {
       resetGitState();
       showToast(t('git:toast.folderUpdated'));
       if (S.ctxRefresh) await S.ctxRefresh();
-      else await loadStatus({ silent: true });
+      else {
+        await loadStatus({ silent: true });
+        loadAuthor();
+      }
     } catch (err) {
       showToast(getErrorMessage(err, t, t('git:error.folderSaveFailed')), true);
     }
@@ -2541,7 +2694,10 @@ async function chooseFolder() {
   openFolderPicker(S.projectId, S.folderPath || '', async function() {
     resetGitState();
     if (S.ctxRefresh) await S.ctxRefresh();
-    else await loadStatus({ silent: true });
+    else {
+      await loadStatus({ silent: true });
+      loadAuthor();
+    }
   });
 }
 
@@ -2557,6 +2713,7 @@ function confirmInit() {
       const result = await api.gitInit(S.projectId);
       showToast((result && result.message) || t('git:toast.initialized'));
       await loadStatus({ silent: true });
+      loadAuthor();
     }
   });
 }
@@ -2607,7 +2764,7 @@ async function continueOperation() {
     const result = await api.gitContinue(S.projectId, S.status.operation);
     showToast((result && result.message) || t('git:toast.operationFinished'));
   } catch (err) {
-    showToast(getErrorMessage(err, t, t('git:error.continueFailed')), true);
+    showGitActionError(err, t('git:error.continueFailed'));
   } finally {
     S.busy = '';
     await loadStatus({ silent: true });

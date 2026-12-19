@@ -2,6 +2,7 @@ const { createRouter } = require('../router');
 const apiServer = require('../api-server');
 const tray = require('../tray');
 const backend = require('../lib/backend-i18n');
+const gitController = require('../controllers/gitController');
 
 const router = createRouter();
 
@@ -45,5 +46,8 @@ router.get('/desktop', handle(async function(req, res) {
 router.put('/desktop', handle(async function(req, res) {
   res.json(tray.applySettings(req.body || {}));
 }));
+
+router.get('/git-author', gitController.getAuthorSettings);
+router.put('/git-author', gitController.saveAuthorSettings);
 
 module.exports = router;

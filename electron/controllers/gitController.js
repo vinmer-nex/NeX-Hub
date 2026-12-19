@@ -1,7 +1,9 @@
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const db = require('../db');
+const appSettings = require('../app-settings');
 const backend = require('../lib/backend-i18n');
 
 // Git вызывается только из главного процесса, аргументы собираются здесь.
@@ -12,6 +14,12 @@ const MAX_BUFFER = 16 * 1024 * 1024;
 const MAX_LOG_LIMIT = 100;
 const DEFAULT_LOG_LIMIT = 30;
 const MAX_DIFF_BYTES = 1024 * 1024;
+const AUTHOR_NAME_KEY = 'git_author_name';
+const AUTHOR_EMAIL_KEY = 'git_author_email';
+const AUTHOR_NAME_MAX = 100;
+const AUTHOR_EMAIL_MAX = 254;
+const AUTHOR_CONTROL_RE = /[\u0000-\u001f\u007f]/;
+const AUTHOR_EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+$/;
 
 // Версия git не меняется за время жизни процесса — незачем запускать её на каждый статус.
 let cachedGitVersion = null;
@@ -82,7 +90,7 @@ function runGit(cwd, args, options) {
         GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C.UTF-8',
         LANG: 'C.UTF-8'
-      })
+      }, options.env || {})
     }, function(err, stdout, stderr) {
       if (!err) return resolve(String(stdout || ''));
       const failure = new Error(cleanGitMessage(err));
@@ -97,6 +105,132 @@ function runGit(cwd, args, options) {
 
 function git(cwd, args, options) {
   return runGit(cwd, args, options);
+}
+
+function normalizeAuthorInput(input) {
+  const source = input || {};
+  const name = String(source.name == null ? '' : source.name).trim();
+  const email = String(source.email == null ? '' : source.email).trim();
+  if (!name && !email) return { empty: true, name: '', email: '' };
+  if (!name) return { error: { field: 'name', code: 'GIT_AUTHOR_NAME_REQUIRED' } };
+  if (!email) return { error: { field: 'email', code: 'GIT_AUTHOR_EMAIL_REQUIRED' } };
+  if (name.length > AUTHOR_NAME_MAX || AUTHOR_CONTROL_RE.test(name) || /[<>]/.test(name)) {
+    return { error: { field: 'name', code: 'GIT_AUTHOR_NAME_INVALID' } };
+  }
+  if (email.length > AUTHOR_EMAIL_MAX || AUTHOR_CONTROL_RE.test(email) || !AUTHOR_EMAIL_RE.test(email)) {
+    return { error: { field: 'email', code: 'GIT_AUTHOR_EMAIL_INVALID' } };
+  }
+  return { name: name, email: email };
+}
+
+function getStoredAuthor() {
+  return {
+    name: String(appSettings.get(AUTHOR_NAME_KEY) || '').trim(),
+    email: String(appSettings.get(AUTHOR_EMAIL_KEY) || '').trim()
+  };
+}
+
+async function readGitConfigAuthor(root) {
+  const cwd = root || os.tmpdir();
+  const values = await Promise.all([
+    git(cwd, ['config', '--get', 'user.name'])
+      .then(function(out) { return String(out || '').trim(); })
+      .catch(function() { return ''; }),
+    git(cwd, ['config', '--get', 'user.email'])
+      .then(function(out) { return String(out || '').trim(); })
+      .catch(function() { return ''; })
+  ]);
+  return { name: values[0], email: values[1] };
+}
+
+function buildAuthorState(stored, gitConfig) {
+  const hasStored = !!(stored.name && stored.email);
+  const hasGit = !!(gitConfig.name && gitConfig.email);
+  let source = 'none';
+  let effectiveName = '';
+  let effectiveEmail = '';
+  if (hasStored) {
+    source = 'app';
+    effectiveName = stored.name;
+    effectiveEmail = stored.email;
+  } else if (hasGit) {
+    source = 'git';
+    effectiveName = gitConfig.name;
+    effectiveEmail = gitConfig.email;
+  }
+  return {
+    author: { name: stored.name, email: stored.email },
+    gitConfig: { name: gitConfig.name, email: gitConfig.email },
+    effective: { name: effectiveName, email: effectiveEmail, source: source }
+  };
+}
+
+async function resolveAuthorRoot(req) {
+  const projectId = req && req.query && req.query.projectId ? String(req.query.projectId) : '';
+  if (!projectId || !req.user || !req.user.id) return '';
+  try {
+    const project = db.prepare('SELECT id, name, folder_path FROM projects WHERE id = ? AND user_id = ?')
+      .get(projectId, req.user.id);
+    if (!project) return '';
+    const info = await repoInfo(project);
+    return info.root;
+  } catch (e) {
+    return '';
+  }
+}
+
+function getStoredAuthorEnv() {
+  const author = getStoredAuthor();
+  if (!author.name || !author.email) return null;
+  return {
+    GIT_AUTHOR_NAME: author.name,
+    GIT_AUTHOR_EMAIL: author.email,
+    GIT_COMMITTER_NAME: author.name,
+    GIT_COMMITTER_EMAIL: author.email
+  };
+}
+
+function gitOptionsWithAuthor(extra) {
+  const opts = Object.assign({}, extra || {});
+  const env = getStoredAuthorEnv();
+  if (env) opts.env = Object.assign({}, opts.env || {}, env);
+  return opts;
+}
+
+function isAuthorIdentityError(err) {
+  const raw = String((err && (err.stderr || err.message)) || '');
+  return /Author identity unknown|unable to auto-detect email|empty ident name|Please tell me who you are/i.test(raw);
+}
+
+async function getAuthorSettings(req, res) {
+  try {
+    const stored = getStoredAuthor();
+    const gitConfig = await readGitConfigAuthor(await resolveAuthorRoot(req));
+    res.json(buildAuthorState(stored, gitConfig));
+  } catch (err) {
+    backend.sendCaughtError(res, err, { logLabel: 'git author read error:' });
+  }
+}
+
+async function saveAuthorSettings(req, res) {
+  try {
+    const normalized = normalizeAuthorInput(req.body || {});
+    if (normalized.error) {
+      return backend.sendErrorCode(res, normalized.error.code, {}, { field: normalized.error.field });
+    }
+    if (normalized.empty) {
+      appSettings.set(AUTHOR_NAME_KEY, null);
+      appSettings.set(AUTHOR_EMAIL_KEY, null);
+    } else {
+      appSettings.set(AUTHOR_NAME_KEY, normalized.name);
+      appSettings.set(AUTHOR_EMAIL_KEY, normalized.email);
+    }
+    const stored = getStoredAuthor();
+    const gitConfig = await readGitConfigAuthor(await resolveAuthorRoot(req));
+    res.json(buildAuthorState(stored, gitConfig));
+  } catch (err) {
+    backend.sendCaughtError(res, err, { logLabel: 'git author save error:' });
+  }
 }
 
 function toPosix(value) {
@@ -1010,10 +1144,9 @@ const commit = action(async function(req, res, project, info) {
   if (!message) return backend.sendErrorCode(res, 'GIT_COMMIT_MESSAGE_REQUIRED', {}, { field: 'message' });
 
   try {
-    await git(info.root, ['commit', '-m', message]);
+    await git(info.root, ['commit', '-m', message], gitOptionsWithAuthor());
   } catch (err) {
-    const raw = String(err.stderr || err.message || '');
-    if (/Author identity unknown|unable to auto-detect email/i.test(raw)) {
+    if (isAuthorIdentityError(err)) {
       return backend.sendErrorCode(res, 'GIT_AUTHOR_MISSING');
     }
     throw err;
@@ -1086,7 +1219,13 @@ const revertCommit = action(async function(req, res, project, info) {
   if (!/^[0-9a-f]{4,40}$/i.test(hash)) return backend.sendErrorCode(res, 'GIT_INVALID_HASH', {}, { field: 'hash' });
   if (!(await hasHead(info.root))) return backend.sendErrorCode(res, 'GIT_NO_COMMITS');
 
-  await git(info.root, ['revert', '--no-edit', hash]);
+  const revertOpts = gitOptionsWithAuthor();
+  try {
+    await git(info.root, ['revert', '--no-edit', hash], revertOpts);
+  } catch (err) {
+    if (isAuthorIdentityError(err)) return backend.sendErrorCode(res, 'GIT_AUTHOR_MISSING');
+    throw err;
+  }
   res.json({ message: backend.t('events-git:action.reverted') });
 });
 
@@ -1231,7 +1370,12 @@ const continueOperation = action(async function(req, res, project, info) {
     return backend.sendErrorCode(res, 'GIT_CONFLICTS_UNRESOLVED');
   }
 
-  await git(info.root, ['-c', 'core.editor=true', op, '--continue'], { timeout: NETWORK_TIMEOUT });
+  try {
+    await git(info.root, ['-c', 'core.editor=true', op, '--continue'], gitOptionsWithAuthor({ timeout: NETWORK_TIMEOUT }));
+  } catch (err) {
+    if (isAuthorIdentityError(err)) return backend.sendErrorCode(res, 'GIT_AUTHOR_MISSING');
+    throw err;
+  }
   res.json({ message: backend.t('events-git:action.operationCompleted') });
 });
 
@@ -1301,6 +1445,8 @@ async function trustDirectory(req, res) {
 }
 
 module.exports = {
+  getAuthorSettings,
+  saveAuthorSettings,
   getStatus,
   getLog,
   getCommit,

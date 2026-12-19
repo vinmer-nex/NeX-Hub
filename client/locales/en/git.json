@@ -56,6 +56,24 @@
   "action.undoCommit": {
     "message": "Undo commit (return changes)"
   },
+  "author.change": { "message": "Change" },
+  "author.editTitle": { "message": "Edit commit author" },
+  "author.emailLabel": { "message": "Email" },
+  "author.emailPlaceholder": { "message": "you@example.com" },
+  "author.fromApp": { "message": "NeX Hub" },
+  "author.fromGit": { "message": "git config" },
+  "author.gitFallback": { "message": "In git config: {name} <{email}>" },
+  "author.gitFallbackEmpty": { "message": "user.name and user.email are not set in git config." },
+  "author.hint": { "message": "Leave both fields empty to use user.name and user.email from git config." },
+  "author.label": { "message": "Author" },
+  "author.loadFailed": { "message": "Couldn’t determine the commit author" },
+  "author.missing": { "message": "not set" },
+  "author.modalTitle": { "message": "Commit author" },
+  "author.nameLabel": { "message": "Name" },
+  "author.namePlaceholder": { "message": "Jane Doe" },
+  "author.saveFailed": { "message": "Couldn’t save the commit author" },
+  "author.saved": { "message": "Commit author saved" },
+  "author.set": { "message": "Set" },
   "branch.createBody": {
     "message": "The branch is created locally and becomes active immediately. Push can be done later."
   },

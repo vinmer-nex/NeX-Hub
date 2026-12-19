@@ -56,6 +56,24 @@
   "action.undoCommit": {
     "message": "Отменить коммит (вернуть изменения)"
   },
+  "author.change": { "message": "Изменить" },
+  "author.editTitle": { "message": "Изменить автора коммитов" },
+  "author.emailLabel": { "message": "Email" },
+  "author.emailPlaceholder": { "message": "you@example.com" },
+  "author.fromApp": { "message": "NeX Hub" },
+  "author.fromGit": { "message": "git config" },
+  "author.gitFallback": { "message": "В git config: {name} <{email}>" },
+  "author.gitFallbackEmpty": { "message": "В git config не заданы user.name и user.email." },
+  "author.hint": { "message": "Оставьте оба поля пустыми, чтобы использовать user.name и user.email из git config." },
+  "author.label": { "message": "Автор" },
+  "author.loadFailed": { "message": "Не удалось определить автора коммитов" },
+  "author.missing": { "message": "не указан" },
+  "author.modalTitle": { "message": "Автор коммитов" },
+  "author.nameLabel": { "message": "Имя" },
+  "author.namePlaceholder": { "message": "Иван Иванов" },
+  "author.saveFailed": { "message": "Не удалось сохранить автора коммитов" },
+  "author.saved": { "message": "Автор коммитов сохранён" },
+  "author.set": { "message": "Указать" },
   "branch.createBody": {
     "message": "Ветка создаётся локально и сразу становится активной. Push можно сделать позже."
   },

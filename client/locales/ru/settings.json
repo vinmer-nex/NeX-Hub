@@ -63,6 +63,7 @@
   "notifications.historyEmpty": { "message": "Пока нет уведомлений" },
   "groups.account": { "message": "Аккаунт" },
   "groups.tools": { "message": "Инструменты" },
+  "groups.git": { "message": "Коммиты" },
   "groups.system": { "message": "Система" },
   "search.placeholder": { "message": "Поиск по настройкам" },
   "search.clear": { "message": "Очистить поиск" },
@@ -76,6 +77,7 @@
   "search.keywords.hotkeys": { "message": "горячие клавиши hotkeys сочетания shortcuts клавиатура keyboard" },
   "search.keywords.environment": { "message": "браузер browser ссылки links скрипты scripts оболочка shell терминал terminal" },
   "search.keywords.integrations": { "message": "интеграции integrations api mcp токен token порт port" },
+  "search.keywords.git": { "message": "git коммит commit автор author имя name email почта" },
   "search.keywords.data": { "message": "данные data экспорт export импорт import хранилище storage папка folder" },
   "search.keywords.about": { "message": "о нас about версия version обновление update" },
   "sections.profile.label": {
@@ -149,6 +151,14 @@
   "sections.integrations.desc": {
     "message": "Локальный API и интеграция с ИИ",
     "description": "Краткое описание раздела «MCP и API»."
+  },
+  "sections.git.label": {
+    "message": "Git",
+    "description": "Пункт бокового меню настроек: автор коммитов Git."
+  },
+  "sections.git.desc": {
+    "message": "Автор коммитов для Git",
+    "description": "Краткое описание раздела «Git»."
   },
   "sections.data.label": {
     "message": "Данные",
@@ -1577,6 +1587,83 @@
   "shell.saveFailed": {
     "message": "Не удалось сохранить оболочку",
     "description": "Уведомление об ошибке сохранения оболочки, если сервер не вернул сообщение."
+  },
+
+  "git.title": {
+    "message": "Автор коммитов",
+    "description": "Заголовок настройки автора коммитов в разделе Git."
+  },
+  "git.nameLabel": {
+    "message": "Имя автора",
+    "description": "Подпись поля имени автора коммитов в настройках Git."
+  },
+  "git.emailLabel": {
+    "message": "Email автора",
+    "description": "Подпись поля email автора коммитов в настройках Git."
+  },
+  "git.namePlaceholder": {
+    "message": "Иван Иванов",
+    "description": "Пример имени автора коммитов в настройках Git."
+  },
+  "git.emailPlaceholder": {
+    "message": "you@example.com",
+    "description": "Пример email автора коммитов в настройках Git."
+  },
+  "git.hint": {
+    "message": "Используется для всех коммитов, которые создаёт NeX Hub. Если поля пусты, берутся user.name и user.email из git config.",
+    "description": "Подсказка о том, где используется автор коммитов и как работает запасной вариант из git config."
+  },
+  "git.effectiveApp": {
+    "message": "NeX Hub",
+    "description": "Источник автора коммитов: сохранённый в NeX Hub."
+  },
+  "git.effectiveGit": {
+    "message": "git config",
+    "description": "Источник автора коммитов: из git config."
+  },
+  "git.effectiveNone": {
+    "message": "не указан",
+    "description": "Автор коммитов не задан ни в NeX Hub, ни в git config."
+  },
+  "git.effectivePrefix": {
+    "message": "Сейчас используется: {value}",
+    "description": "Строка с текущим действующим автором коммитов. {value} — имя, email и источник."
+  },
+  "git.gitFallback": {
+    "message": "В git config: {name} <{email}>",
+    "description": "Значения user.name и user.email из git config. {name} — имя, {email} — email."
+  },
+  "git.gitFallbackEmpty": {
+    "message": "В git config не заданы user.name и user.email.",
+    "description": "Подсказка, что в git config нет имени и email пользователя."
+  },
+  "git.save": {
+    "message": "Сохранить",
+    "description": "Кнопка сохранения автора коммитов в настройках Git."
+  },
+  "git.clear": {
+    "message": "Очистить",
+    "description": "Кнопка очистки сохранённого автора коммитов в настройках Git."
+  },
+  "git.saved": {
+    "message": "Автор коммитов сохранён",
+    "description": "Уведомление после сохранения автора коммитов."
+  },
+  "git.cleared": {
+    "message": "Сохранённый автор очищен — используется git config",
+    "description": "Уведомление после очистки сохранённого автора коммитов."
+  },
+  "git.saveFailed": {
+    "message": "Не удалось сохранить автора коммитов",
+    "description": "Уведомление об ошибке сохранения автора коммитов."
+  },
+  "git.loadFailed": {
+    "message": "Не удалось загрузить автора коммитов",
+    "description": "Уведомление об ошибке загрузки автора коммитов."
+  },
+  "git.gitConfigLabel": {
+    "message": "Git config",
+    "description": "Заголовок блока со значениями из git config в настройках Git."
   },
 
   "placeholder.title": {
