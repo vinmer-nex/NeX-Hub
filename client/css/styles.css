@@ -3397,10 +3397,12 @@ h2.page-title {
 .dark-theme .mindmap-node.mm-search-current {
   box-shadow: 0 0 0 3px var(--accent-light), 0 8px 24px rgba(0, 0, 0, .45);
 }
-.mindmap-node.mm-search-dim {
+/* Приглушение несовпавших карточек одним классом контейнера:
+   не требует записи класса в каждую карточку при каждом вводе. */
+.mm-searching .mindmap-node:not(.mm-search-match) {
   opacity: .22;
 }
-.mindmap-node.mm-search-dim:hover { opacity: .5; }
+.mm-searching .mindmap-node:not(.mm-search-match):hover { opacity: .5; }
 .mindmap-node .search-highlight {
   background: var(--yellow-light);
   color: inherit;
@@ -3486,10 +3488,19 @@ h2.page-title {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--surface) 70%, transparent);
 }
 .mm-minimap-dot.root { width: 8px; height: 8px; }
+.mm-minimap-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
 .mm-minimap-viewport {
   position: absolute;
   left: 0;
   top: 0;
+  z-index: 2;
   box-sizing: border-box;
   border: 1.5px solid var(--accent);
   border-radius: 5px;
@@ -3627,26 +3638,34 @@ body:has(.mindmap-section.mm-fullscreen) { overflow: hidden; }
 
 /* Режим массового выделения блоков */
 .mm-selecting .mindmap-node { cursor: pointer; }
+/* Canvas-сцена связей и рамок групп: лежит под DOM-слоем карточек. */
+.mindmap-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+.mm-marquee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 18;
+  display: none;
+  pointer-events: none;
+  will-change: transform;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-light);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent) inset;
+}
 .mindmap-node.mm-selected {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   box-shadow: 0 0 0 3px var(--accent-light);
 }
-.mm-node-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-  border-radius: 5px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--surface);
-  color: #fff;
-  transition: background var(--transition), border-color var(--transition);
-}
-.mm-node-check .icon-svg { width: 11px; height: 11px; }
-.mindmap-node.mm-selected .mm-node-check { background: var(--accent); border-color: var(--accent); }
 
 .mm-selection-bar {
   position: absolute;

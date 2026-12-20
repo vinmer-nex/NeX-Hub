@@ -8,6 +8,7 @@ import { fileIconName } from './attachments.js';
 import { refsPreviewHTML } from './entity-refs.js';
 import { showMenu } from './context-menu.js';
 import { snapGuideSegment, nodeBox, measureGroupBox, bestSnapX, bestSnapY } from '../utils/mindmap-geometry.js';
+import { createSpatialGrid, screenToWorld, zoomCameraAt, boxesIntersect } from '../utils/mindmap-spatial.js';
 
 var currentCleanup = null;
 var mindmapInitToken = 0;
@@ -42,45 +43,255 @@ function setMindMapInteracting(data, on, compositing) {
   container.classList.remove('mm-compositing');
 }
 
+// Курсор фона карты: #mindmapCanvas имеет собственный inline-курсор,
+// поэтому менять только внешний контейнер недостаточно.
+function setMindMapCursor(data, cursor) {
+  if (!data || !data.containerId) return;
+  var host = document.getElementById(data.containerId);
+  if (host && host.style) host.style.cursor = cursor;
+  var surface = host && host.querySelector ? host.querySelector('#mindmapCanvas') : null;
+  if (surface && surface.style) surface.style.cursor = cursor;
+}
+
 function requestMindMapFrame() {
   if (mmFrameId) return;
+  var current = window._mindmapData;
+  if (current && current.inFrame) return;
   mmFrameId = requestAnimationFrame(function() {
     mmFrameId = 0;
     if (window._mindmapData) flushMindMapFrame(window._mindmapData);
   });
 }
 
+// Реальное полотно карты внутри контейнера проекта. У #mindmapCanvas есть
+// собственная рамка 1px, поэтому размеры и точка отсчёта событий считаются
+// по его padding-box, иначе сцена, карточки и курсор расходятся на пиксель.
+function mindMapViewportEl(data) {
+  if (!data) return null;
+  var host = document.getElementById(data.containerId);
+  if (!host) return null;
+  var canvas = host.querySelector ? host.querySelector('#mindmapCanvas') : null;
+  return canvas && canvas !== host ? canvas : host;
+}
+
 // Помечает блоки, которые сдвинулись: связи, рамки групп и миникарта
-// пересчитаются один раз в следующем кадре.
+// пересчитаются один раз в следующем кадре. Пространственные индексы,
+// если они уже построены, обновляются точечно по сдвинутым блокам.
 function markNodesDirty(data, ids) {
   if (!data || !ids) return;
   var map = data.dirtyNodeIds || (data.dirtyNodeIds = {});
   for (var i = 0; i < ids.length; i++) map[ids[i]] = true;
+  syncMovedIndexes(data, ids);
   requestMindMapFrame();
+}
+
+// Индексы hit-test и выделения прогреваются в простое: к первому жесту
+// они уже готовы, а открытие карты и кадры перетаскивания не удлиняются.
+function scheduleIdleIndexWarmup(data) {
+  if (!data || typeof window.requestIdleCallback !== 'function') return;
+  if (data.idleIndexHandle) return;
+  data.idleIndexHandle = window.requestIdleCallback(function() {
+    data.idleIndexHandle = 0;
+    if (data !== window._mindmapData || !data.mounted) return;
+    ensureSpatialIndex(data);
+    ensureEdgeHitIndex(data);
+  }, { timeout: 1500 });
+}
+
+// Точечная синхронизация индексов при перетаскивании: если индекс уже
+// построен, меняются только записи сдвинутых блоков и их связей — полной
+// пересборки O(N) на каждом кадре нет.
+function syncMovedIndexes(data, ids) {
+  if (!data || !ids) return;
+  var i;
+  if (data.spatialIndex && data.spatialDirty === false) {
+    var grid = data.spatialIndex;
+    for (i = 0; i < ids.length; i++) {
+      var sid = ids[i];
+      var sn = getMmNode(data, sid);
+      if (!sn || sn.hidden || sn.isRoot || isHeading(sn)) {
+        grid.remove(sid);
+      } else {
+        var ss = nodeSize(data, sn);
+        grid.update(sid, {
+          l: sn.x - ss.w / 2, t: sn.y - ss.h / 2,
+          r: sn.x + ss.w / 2, b: sn.y + ss.h / 2
+        });
+      }
+    }
+  } else {
+    data.spatialDirty = true;
+  }
+  if (data.edgeHitIndex && data.edgeHitDirty === false && data.edgeAdj) {
+    var seen = {};
+    for (i = 0; i < ids.length; i++) {
+      var list = data.edgeAdj[ids[i]];
+      if (!list) continue;
+      for (var j = 0; j < list.length; j++) {
+        var idx = list[j];
+        if (seen[idx]) continue;
+        seen[idx] = true;
+        updateEdgeHitEntry(data, idx);
+      }
+    }
+  } else {
+    data.edgeHitDirty = true;
+  }
 }
 
 function flushMindMapFrame(data) {
   if (!data || data !== window._mindmapData) return;
+  data.inFrame = true;
+  try {
+    if (data.marquee) flushMarqueeFrame(data);
 
-  if (data.viewDirty) {
-    data.viewDirty = false;
-    updateTransform(document.getElementById('mindmapSvg'), document.getElementById('mindmapNodesLayer'), data);
+    if (data.viewDirty) {
+      data.viewDirty = false;
+      updateTransform(document.getElementById('mindmapSvg'), document.getElementById('mindmapNodesLayer'), data);
+      // Сцена рисуется в экранных координатах, поэтому при движении камеры
+      // её нужно перерисовать в этом же кадре.
+      data.sceneDirty = true;
+    }
+
+    if (data.dirtyEdgeIndex != null) {
+      var movedEdge = data.dirtyEdgeIndex;
+      data.dirtyEdgeIndex = null;
+      updateEdgeHitEntry(data, movedEdge);
+      data.sceneDirty = true;
+    }
+
+    var ids = data.dirtyNodeIds;
+    if (ids) {
+      data.dirtyNodeIds = null;
+      data.sceneDirty = true;
+      refreshVisibleNodes(data);
+      updateMinimapItems(data, ids);
+    }
+
+    if (data.sceneDirty) drawScene(data);
+    if (data.minimapDirty) {
+      data.minimapDirty = false;
+      drawMinimapScene(data);
+    }
+  } finally {
+    data.inFrame = false;
+  }
+}
+
+var MM_DEFAULT_NODE_SIZE = { w: 128, h: 44 };
+
+// Пространственный индекс видимых блоков, пригодных для выделения рамкой
+// и быстрых запросов по области. Пересобирается лениво.
+function ensureSpatialIndex(data) {
+  if (!data) return null;
+  if (!data.spatialIndex) {
+    data.spatialIndex = createSpatialGrid(320);
+    data.spatialDirty = true;
+  }
+  if (data.spatialDirty === false) return data.spatialIndex;
+  var grid = data.spatialIndex;
+  grid.clear();
+  var nodes = data.nodes || [];
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (!n || n.hidden || n.isRoot || isHeading(n)) continue;
+    var s = nodeSize(data, n);
+    var hw = s.w / 2, hh = s.h / 2;
+    grid.insert(n.id, { l: n.x - hw, t: n.y - hh, r: n.x + hw, b: n.y + hh });
+  }
+  data.spatialDirty = false;
+  return grid;
+}
+
+function markSpatialDirty(data) {
+  if (data) data.spatialDirty = true;
+}
+
+// Разница двух наборов выделения: по этим id обновляются только
+// изменившиеся карточки, а не все блоки карты.
+function selectionDiff(prev, next) {
+  var out = [];
+  var k;
+  if (prev) {
+    for (k in prev) {
+      if (prev[k] && !(next && next[k])) out.push(k);
+    }
+  }
+  if (next) {
+    for (k in next) {
+      if (next[k] && !(prev && prev[k])) out.push(k);
+    }
+  }
+  return out;
+}
+
+// Выделение рамкой обрабатывается один раз за кадр: обработчик mousemove
+// только запоминает координаты курсора, а здесь обновляются рамка, выборка
+// по пространственному индексу и классы только изменившихся карточек.
+function flushMarqueeFrame(data) {
+  var m = data.marquee;
+  if (!m || !m.active) return;
+  var hostRect = m.hostRect;
+  if (!hostRect) return;
+  var dx = m.lastX - m.startX;
+  var dy = m.lastY - m.startY;
+
+  var el = data.marqueeEl;
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'mm-marquee';
+    m.host.appendChild(el);
+    data.marqueeEl = el;
+  }
+  var box = m.lastBox;
+  var left = Math.min(m.startX, m.lastX) - hostRect.left;
+  var top = Math.min(m.startY, m.lastY) - hostRect.top;
+  var width = Math.abs(dx);
+  var height = Math.abs(dy);
+  if (!box) {
+    el.style.left = '0px';
+    el.style.top = '0px';
+    el.style.transform = 'translate3d(' + left + 'px, ' + top + 'px, 0)';
+    el.style.width = width + 'px';
+    el.style.height = height + 'px';
+    el.style.display = 'block';
+    m.lastBox = { l: left, t: top, w: width, h: height };
+  } else {
+    if (box.l !== left || box.t !== top) {
+      el.style.transform = 'translate3d(' + left + 'px, ' + top + 'px, 0)';
+      box.l = left;
+      box.t = top;
+    }
+    if (box.w !== width) { el.style.width = width + 'px'; box.w = width; }
+    if (box.h !== height) { el.style.height = height + 'px'; box.h = height; }
   }
 
-  if (data.dirtyEdgeIndex != null) {
-    var edgeIndex = data.dirtyEdgeIndex;
-    data.dirtyEdgeIndex = null;
-    updateCustomEdge(data, edgeIndex);
-  }
+  var scale = data.scale || 1;
+  // Координаты рамки переводим в мировые от того же хоста, внутри которого
+  // она нарисована; это исключает расхождение на толщину рамки контейнера.
+  var x1 = (m.startX - hostRect.left - data.offsetX) / scale;
+  var y1 = (m.startY - hostRect.top - data.offsetY) / scale;
+  var x2 = (m.lastX - hostRect.left - data.offsetX) / scale;
+  var y2 = (m.lastY - hostRect.top - data.offsetY) / scale;
+  var l = Math.min(x1, x2), r = Math.max(x1, x2);
+  var t = Math.min(y1, y2), b = Math.max(y1, y2);
 
-  var ids = data.dirtyNodeIds;
-  if (ids) {
-    data.dirtyNodeIds = null;
-    var uniform = data.dragUniform || null;
-    updateEdgesForNodes(data, ids, uniform);
-    updateGroupFrames(data, ids, uniform);
-    updateMinimapItems(data, ids);
+  var next = {};
+  var k;
+  if (m.additive) {
+    for (k in m.base) if (m.base[k]) next[k] = true;
   }
+  var grid = ensureSpatialIndex(data);
+  if (grid) {
+    var hitBuf = data.marqueeQueryBuf || (data.marqueeQueryBuf = []);
+    var hit = grid.queryRect(l, t, r, b, hitBuf);
+    for (var i = 0; i < hit.length; i++) next[hit[i]] = true;
+  }
+  if (sameSelection(data.selected, next)) return;
+  var changed = selectionDiff(data.selected, next);
+  data.selected = next;
+  if (changed.length) applySelectionMarks(data, changed);
+  renderMmSelectionBar(data);
 }
 
 // Стабильные значения → ключи каталога `mindmap`. Подписи не берутся из
@@ -212,7 +423,7 @@ function saveMindMapViewport(data) {
   var w = data.viewW;
   var h = data.viewH;
   if (!w || !h) {
-    var container = document.getElementById(data.containerId);
+    var container = mindMapViewportEl(data);
     if (!container) return;
     w = container.clientWidth;
     h = container.clientHeight;
@@ -368,6 +579,338 @@ function hexToRgba(hex, alpha) {
   return 'rgba(' + ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255) + ', ' + alpha + ')';
 }
 
+// ===================== Canvas-сцена: связи и рамки групп =====================
+// Геометрия карты рисуется на одном экранном canvas. Это убирает тысячи
+// SVG-элементов, пересоздание innerHTML и запись left/top/width/height
+// рамок групп на каждом кадре. Карточки остаются обычным DOM поверх canvas.
+
+function ensureSceneCanvas(data) {
+  var canvas = document.getElementById('mindmapScene');
+  if (!canvas || !data) return null;
+  // Сцена всегда лежит внутри #mindmapCanvas и растянута на его padding-box.
+  var host = canvas.parentNode;
+  if (!host) return null;
+  var w = data.viewW || host.clientWidth;
+  var h = data.viewH || host.clientHeight;
+  if (!w || !h) return null;
+  var dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  var scene = data.scene;
+  if (!scene || scene.canvas !== canvas) {
+    var ctx = canvas.getContext('2d', { alpha: true, desynchronized: false });
+    if (!ctx) return null;
+    scene = data.scene = { canvas: canvas, ctx: ctx, w: 0, h: 0, dpr: 0 };
+  }
+  var pw = Math.round(w * dpr);
+  var ph = Math.round(h * dpr);
+  if (scene.w !== w || scene.h !== h || scene.dpr !== dpr || canvas.width !== pw || canvas.height !== ph) {
+    scene.w = w;
+    scene.h = h;
+    scene.dpr = dpr;
+    // Установка размеров буфера очищает canvas — отмечаем сцену грязной.
+    data.sceneDirty = true;
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  return scene;
+}
+
+function sceneAccent() {
+  try {
+    var cs = getComputedStyle(document.documentElement);
+    return cs.getPropertyValue('--accent').trim() || '#0071e3';
+  } catch (e) {
+    return '#0071e3';
+  }
+}
+
+function sceneRoundRect(ctx, x, y, w, h, r) {
+  var rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (ctx.roundRect) {
+    ctx.roundRect(x, y, w, h, rr);
+    return;
+  }
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+// Наконечники стрелок копятся в одном буфере: одна заливка на кадр
+// вместо отдельного fill() и смены fillStyle для каждой связи.
+function pushSceneArrow(buf, tip, from) {
+  var dx = tip.x - from.x;
+  var dy = tip.y - from.y;
+  var len = Math.sqrt(dx * dx + dy * dy);
+  if (len <= EDGE_EPS) return;
+  var ux = dx / len;
+  var uy = dy / len;
+  var bx = tip.x - ux * 10;
+  var by = tip.y - uy * 10;
+  var px = -uy * 5;
+  var py = ux * 5;
+  buf.push(tip.x, tip.y, bx + px, by + py, bx - px, by - py);
+}
+
+function sceneNodeBox(data, n) {
+  var s = nodeSize(data, n);
+  return { l: n.x - s.w / 2, t: n.y - s.h / 2, r: n.x + s.w / 2, b: n.y + s.h / 2 };
+}
+
+function sceneEdgeBox(data, a, b, ed) {
+  var ab = sceneNodeBox(data, a);
+  var bb = sceneNodeBox(data, b);
+  var l = Math.min(ab.l, bb.l), t = Math.min(ab.t, bb.t);
+  var r = Math.max(ab.r, bb.r), bt = Math.max(ab.b, bb.b);
+  if (hasEdgeBend(ed)) {
+    var h = edgeWaypoint(data, a, b, ed);
+    l = Math.min(l, h.x); t = Math.min(t, h.y);
+    r = Math.max(r, h.x); bt = Math.max(bt, h.y);
+  }
+  return { l: l - 16, t: t - 16, r: r + 16, b: bt + 16 };
+}
+
+// Полная перерисовка сцены в screen-space canvas. В видимую область
+// попадает только то, что реально видно; при тысячах блоков это сотни
+// линий, а не все связи карты. Горячий цикл обходится без лишних
+// объектов на блок/связь и без разбора SVG-строк в Path2D.
+function drawScene(data) {
+  if (!data || !data.mounted) return;
+  var scene = ensureSceneCanvas(data);
+  if (!scene) return;
+  data.sceneDirty = false;
+  var ctx = scene.ctx;
+  var dpr = scene.dpr;
+  var scale = data.scale || 1;
+  var ox = data.offsetX || 0;
+  var oy = data.offsetY || 0;
+  // Цвет акцента читается из стилей один раз, а не на каждом кадре.
+  var accent = data.sceneAccent || (data.sceneAccent = sceneAccent());
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, scene.w, scene.h);
+  // Дальше рисуем в мировых координатах: canvas сам масштабирует линии.
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+  ctx.lineJoin = 'round';
+
+  var margin = 48 / scale;
+  var viewL = -ox / scale - margin;
+  var viewT = -oy / scale - margin;
+  var viewR = (scene.w - ox) / scale + margin;
+  var viewB = (scene.h - oy) / scale + margin;
+
+  // 1. Рамки групп — под связями и карточками.
+  var headings = data.headings || [];
+  for (var g = 0; g < headings.length; g++) {
+    var hd = headings[g];
+    if (hd.collapsed) continue;
+    var hnode = getMmNode(data, hd.id);
+    if (!hnode || hnode.hidden) continue;
+    var childIds = hd.children || [];
+    if (!childIds.length) continue;
+    var kids = [];
+    for (var ci = 0; ci < childIds.length; ci++) {
+      var kn = getMmNode(data, childIds[ci]);
+      if (kn && !kn.hidden) kids.push(kn);
+    }
+    if (!kids.length) continue;
+    var box = measureGroupBox(hnode, kids, data.nodeSizes, MM_GROUP_PADS);
+    if (!box) continue;
+    var boxR = box.left + box.width;
+    var boxB = box.top + box.height;
+    if (box.left > viewR || boxR < viewL || box.top > viewB || boxB < viewT) continue;
+    var gc = groupColor(hd.id);
+    var gcKey = '_gc_' + gc;
+    var fill = data[gcKey] || (data[gcKey] = hexToRgba(gc, 0.08));
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = gc;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    sceneRoundRect(ctx, box.left, box.top, box.width, box.height, 16);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. Связи «корень → блок».
+  var root = getMmNode(data, 'root');
+  var nodes = data.nodes || [];
+  if (root && showRootLinks && !root.hidden) {
+    var rootSize = nodeSize(data, root);
+    var rootL = root.x - rootSize.w / 2;
+    var rootT = root.y - rootSize.h / 2;
+    var rootR = root.x + rootSize.w / 2;
+    var rootB = root.y + rootSize.h / 2;
+    ctx.lineCap = 'butt';
+    // Линии «корень → блок» группируются по цвету/прозрачности/пунктиру:
+    // вместо сотен stroke() с save/restore — несколько пакетных stroke().
+    var rootBuckets = data.sceneRootBuckets;
+    if (!rootBuckets) rootBuckets = data.sceneRootBuckets = { count: 0, map: null, items: [] };
+    rootBuckets.count = 0;
+    if (!rootBuckets.map) rootBuckets.map = new Map();
+    else rootBuckets.map.clear();
+    for (var ri = 0; ri < nodes.length; ri++) {
+      var rn = nodes[ri];
+      if (rn.hidden || rn.isRoot || rn.heading) continue;
+      var rns = nodeSize(data, rn);
+      var nl = rn.x - rns.w / 2;
+      var nt = rn.y - rns.h / 2;
+      var nr = rn.x + rns.w / 2;
+      var nb = rn.y + rns.h / 2;
+      if (nr < rootL ? nr < viewL : rootL > viewR) continue;
+      if (nl > rootR ? nl > viewR : rootR < viewL) continue;
+      if (nb < rootT ? nb < viewT : rootT > viewB) continue;
+      if (nt > rootB ? nt > viewB : rootB < viewT) continue;
+      var rcolor = rn.color || '#858177';
+      var ralpha = rn.type === 'file' ? 0.4 : 0.6;
+      var rdash = rcolor === '#aeaeb2';
+      var rkey = rcolor + '|' + ralpha + (rdash ? '|d' : '');
+      var rb = rootBuckets.map.get(rkey);
+      if (!rb) {
+        rb = rootBuckets.items[rootBuckets.count];
+        if (!rb) rb = rootBuckets.items[rootBuckets.count] = { color: '', alpha: 0, dash: false, pts: [] };
+        rootBuckets.count++;
+        rb.color = rcolor;
+        rb.alpha = ralpha;
+        rb.dash = rdash;
+        rb.pts.length = 0;
+        rootBuckets.map.set(rkey, rb);
+      }
+      pushCenterLine(rb.pts, root, rn, rootSize, rns);
+    }
+    for (var rbi = 0; rbi < rootBuckets.count; rbi++) {
+      var bucket = rootBuckets.items[rbi];
+      var rpts = bucket.pts;
+      if (!rpts.length) continue;
+      ctx.save();
+      ctx.globalAlpha = bucket.alpha;
+      ctx.strokeStyle = bucket.color;
+      ctx.lineWidth = 2;
+      if (bucket.dash) ctx.setLineDash([6, 3]);
+      ctx.beginPath();
+      for (var rpi = 0; rpi < rpts.length; rpi += 4) {
+        ctx.moveTo(rpts[rpi], rpts[rpi + 1]);
+        ctx.lineTo(rpts[rpi + 2], rpts[rpi + 3]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 3. Произвольные связи. Геометрия одна и та же, что у экспорта и
+  // hit-test: прямые ставятся линией, изогнутые — теми же кубическими
+  // участками через ручку. Наконечники рисуются одной заливкой в конце.
+  var edges = data.edges || [];
+  var bentHandles = data.sceneBentHandles || (data.sceneBentHandles = []);
+  bentHandles.length = 0;
+  var arrowBuf = data.arrowBuf || (data.arrowBuf = []);
+  arrowBuf.length = 0;
+  var edgeCandidates = null;
+  if (data.edgeHitIndex && data.edgeHitDirty === false) {
+    var edgeBuf = data.edgeRenderQueryBuf || (data.edgeRenderQueryBuf = []);
+    edgeCandidates = data.edgeHitIndex.queryRect(viewL, viewT, viewR, viewB, edgeBuf);
+  }
+  var edgeCount = edgeCandidates ? edgeCandidates.length : edges.length;
+  ctx.lineCap = 'butt';
+  for (var eci = 0; eci < edgeCount; eci++) {
+    var ei = edgeCandidates ? parseInt(edgeCandidates[eci], 10) : eci;
+    if (!isFinite(ei)) continue;
+    var ed = edges[ei];
+    if (!ed) continue;
+    var ea = getMmNode(data, ed.from);
+    var eb = getMmNode(data, ed.to);
+    if (!ea || !eb || ea.hidden || eb.hidden) continue;
+    var sa = nodeSize(data, ea);
+    var sb = nodeSize(data, eb);
+    var left = ea.x - sa.w / 2;
+    if (eb.x - sb.w / 2 < left) left = eb.x - sb.w / 2;
+    var top = ea.y - sa.h / 2;
+    if (eb.y - sb.h / 2 < top) top = eb.y - sb.h / 2;
+    var right = ea.x + sa.w / 2;
+    if (eb.x + sb.w / 2 > right) right = eb.x + sb.w / 2;
+    var bottom = ea.y + sa.h / 2;
+    if (eb.y + sb.h / 2 > bottom) bottom = eb.y + sb.h / 2;
+    var bent = hasEdgeBend(ed);
+    var wp = null;
+    if (bent) {
+      wp = edgeWaypoint(data, ea, eb, ed);
+      if (wp.x < left) left = wp.x;
+      else if (wp.x > right) right = wp.x;
+      if (wp.y < top) top = wp.y;
+      else if (wp.y > bottom) bottom = wp.y;
+    }
+    if (right + 16 < viewL || left - 16 > viewR || bottom + 16 < viewT || top - 16 > viewB) continue;
+    var anchors = bent
+      ? edgeAnchorsAt(data, ea, eb, wp, sa, sb)
+      : centerLineAnchors(data, ea, eb, sa, sb);
+    var hovered = data.edgeHover === ei;
+    ctx.save();
+    ctx.globalAlpha = hovered ? 1 : 0.9;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = hovered ? 2.6 : 2;
+    ctx.beginPath();
+    ctx.moveTo(anchors.s.x, anchors.s.y);
+    if (bent) traceBendPath(ctx, anchors.s, wp, anchors.t);
+    else ctx.lineTo(anchors.t.x, anchors.t.y);
+    ctx.stroke();
+    ctx.restore();
+    pushSceneArrow(arrowBuf, anchors.t, bent ? wp : anchors.s);
+    if (bent) bentHandles.push({ x: wp.x, y: wp.y, hovered: hovered });
+  }
+
+  // Все наконечники — одним путём и одной заливкой.
+  if (arrowBuf.length) {
+    ctx.beginPath();
+    for (var ai = 0; ai < arrowBuf.length; ai += 6) {
+      ctx.moveTo(arrowBuf[ai], arrowBuf[ai + 1]);
+      ctx.lineTo(arrowBuf[ai + 2], arrowBuf[ai + 3]);
+      ctx.lineTo(arrowBuf[ai + 4], arrowBuf[ai + 5]);
+      ctx.closePath();
+    }
+    ctx.fillStyle = accent;
+    ctx.fill();
+  }
+
+  // 4. Ручки изгиба поверх линий.
+  for (var hi = 0; hi < bentHandles.length; hi++) {
+    var bh = bentHandles[hi];
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(bh.x, bh.y, bh.hovered ? 7 : 6, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+    if (bh.hovered) {
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = accent;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function markSceneDirty(data) {
+  if (!data) return;
+  data.sceneDirty = true;
+  requestMindMapFrame();
+}
+
+function invalidateScene(data) {
+  if (!data) return;
+  // Геометрия связей могла измениться — индекс попадания пересоберётся
+  // при следующем наведении или в простое, а не на каждом кадре.
+  data.edgeHitDirty = true;
+  markSceneDirty(data);
+  scheduleIdleIndexWarmup(data);
+}
+
 // ===================== Мини-карта и масштаб =====================
 
 // Габариты группы для миникарты (те же грубые отступы, что и раньше).
@@ -390,6 +933,174 @@ function minimapGroupBounds(data, h) {
   return { l: l, t: t, r: r, b: b };
 }
 
+function ensureMinimapParts(data, inner) {
+  var els = data.minimapEls;
+  if (els && els.canvas && els.viewport && inner.contains(els.viewport)) return els;
+  inner.textContent = '';
+  var canvas = document.createElement('canvas');
+  canvas.className = 'mm-minimap-canvas';
+  inner.appendChild(canvas);
+  var vp = document.createElement('div');
+  vp.className = 'mm-minimap-viewport';
+  vp.id = 'mmMinimapViewport';
+  inner.appendChild(vp);
+  data.minimapViewportState = null;
+  var ctx = canvas.getContext('2d');
+  els = data.minimapEls = { canvas: canvas, ctx: ctx, viewport: vp, w: 0, h: 0, dpr: 0 };
+  return els;
+}
+
+function drawMinimapGroups(ctx, data, scale, ox, oy) {
+  var headings = data.headings || [];
+  for (var g = 0; g < headings.length; g++) {
+    var hd = headings[g];
+    var box = minimapGroupBounds(data, hd);
+    if (!box) continue;
+    var gc = groupColor(hd.id);
+    var x = box.l * scale + ox;
+    var y = box.t * scale + oy;
+    var gw = (box.r - box.l) * scale;
+    var gh = (box.b - box.t) * scale;
+    ctx.save();
+    ctx.globalAlpha = 0.8;
+    ctx.fillStyle = hexToRgba(gc, 0.14);
+    ctx.strokeStyle = gc;
+    ctx.lineWidth = 1;
+    sceneRoundRect(ctx, x, y, gw, gh, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Точки блоков копятся в группы по цвету/типу: вместо тысяч отдельных
+// fill()+stroke() на каждый узел — по одному fill/stroke на цвет.
+function resetMinimapBuckets(buckets) {
+  buckets.count = 0;
+  if (!buckets.map) buckets.map = new Map();
+  else buckets.map.clear();
+  return buckets;
+}
+
+function addMinimapPoint(data, buckets, n, x, y) {
+  var root = !!n.isRoot;
+  var color = n.color || (root ? '#a45f2c' : '#858177');
+  var key = (root ? 'r:' : 'n:') + color;
+  var b = buckets.map.get(key);
+  if (!b) {
+    var idx = buckets.count++;
+    b = buckets.items[idx];
+    if (!b) b = buckets.items[idx] = { color: '', root: false, pts: [] };
+    b.color = color;
+    b.root = root;
+    b.pts.length = 0;
+    buckets.map.set(key, b);
+  }
+  b.pts.push(x, y);
+}
+
+function drawMinimapBuckets(ctx, buckets) {
+  for (var i = 0; i < buckets.count; i++) {
+    var b = buckets.items[i];
+    var pts = b.pts;
+    if (!pts.length) continue;
+    var r = b.root ? 4 : 2.5;
+    ctx.beginPath();
+    for (var j = 0; j < pts.length; j += 2) {
+      var x = pts[j], y = pts[j + 1];
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = b.color;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = b.root ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.55)';
+    ctx.stroke();
+  }
+}
+
+// Статичный слой миникарты (рамки групп и все блоки) кэшируется на
+// отдельном canvas и обновляется только при смене состава/размеров.
+// Во время перетаскивания поверх него дорисовываются только сдвинутые
+// блоки, поэтому стоимость кадра не зависит от общего числа блоков.
+function ensureMinimapBase(data, w, h, dpr, exclude) {
+  var base = data.minimapBase;
+  if (!base) {
+    base = data.minimapBase = {
+      canvas: document.createElement('canvas'),
+      ctx: null, w: 0, h: 0, dpr: 0, exclude: undefined
+    };
+  }
+  var pw = Math.round(w * dpr);
+  var ph = Math.round(h * dpr);
+  var dirty = data.minimapBaseDirty || !base.ctx ||
+    base.w !== w || base.h !== h || base.dpr !== dpr ||
+    base.canvas.width !== pw || base.canvas.height !== ph ||
+    base.exclude !== exclude;
+  if (!base.ctx) base.ctx = base.canvas.getContext('2d');
+  if (!dirty) return base;
+  base.w = w; base.h = h; base.dpr = dpr;
+  base.exclude = exclude;
+  base.canvas.width = pw;
+  base.canvas.height = ph;
+  var ctx = base.ctx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  var mm = data.minimap;
+  var scale = mm.scale, ox = mm.ox, oy = mm.oy;
+  drawMinimapGroups(ctx, data, scale, ox, oy);
+
+  var buckets = resetMinimapBuckets(data.minimapBaseBuckets || (data.minimapBaseBuckets = { count: 0, items: [] }));
+  var nodes = data.nodes || [];
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (!n || n.hidden) continue;
+    if (exclude && exclude[n.id]) continue;
+    addMinimapPoint(data, buckets, n, n.x * scale + ox, n.y * scale + oy);
+  }
+  drawMinimapBuckets(ctx, buckets);
+  data.minimapBaseDirty = false;
+  return base;
+}
+
+// Рисует содержимое миникарты на canvas: без тысяч DOM-точек и без
+// пересборки внутренностей после каждого перетаскивания.
+function drawMinimapScene(data) {
+  var mm = data.minimap;
+  var els = data.minimapEls;
+  if (!mm || !els || !els.ctx) return;
+  data.minimapDirty = false;
+  var w = mm.w;
+  var h = mm.h;
+  var dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  var canvas = els.canvas;
+  var pw = Math.round(w * dpr);
+  var ph = Math.round(h * dpr);
+  if (els.w !== w || els.h !== h || els.dpr !== dpr || canvas.width !== pw || canvas.height !== ph) {
+    els.w = w; els.h = h; els.dpr = dpr;
+    canvas.width = pw; canvas.height = ph;
+  }
+  var overlay = (data.dragNode && data.dragIds) ? data.dragIds : null;
+  var base = ensureMinimapBase(data, w, h, dpr, overlay);
+  var ctx = els.ctx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(base.canvas, 0, 0, w, h);
+
+  if (overlay) {
+    var buckets = resetMinimapBuckets(data.minimapOverlayBuckets || (data.minimapOverlayBuckets = { count: 0, items: [] }));
+    var scale = mm.scale, ox = mm.ox, oy = mm.oy;
+    for (var id in overlay) {
+      if (!overlay[id]) continue;
+      var n = getMmNode(data, id);
+      if (!n || n.hidden) continue;
+      addMinimapPoint(data, buckets, n, n.x * scale + ox, n.y * scale + oy);
+    }
+    drawMinimapBuckets(ctx, buckets);
+  }
+}
+
 function buildMinimap(data) {
   data = data || window._mindmapData;
   var inner = document.getElementById('mmMinimapInner');
@@ -399,25 +1110,25 @@ function buildMinimap(data) {
   var h = inner.clientHeight;
   if (!w || !h) return;
 
-  var visible = [];
-  for (var vi = 0; vi < data.nodes.length; vi++) {
-    if (!data.nodes[vi].hidden) visible.push(data.nodes[vi]);
+  var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  var any = false;
+  for (var i = 0; i < data.nodes.length; i++) {
+    var n = data.nodes[i];
+    if (!n || n.hidden) continue;
+    any = true;
+    if (n.x - 60 < minX) minX = n.x - 60;
+    if (n.x + 60 > maxX) maxX = n.x + 60;
+    if (n.y - 30 < minY) minY = n.y - 30;
+    if (n.y + 30 > maxY) maxY = n.y + 30;
   }
-  if (!visible.length) {
+  if (!any) {
     inner.textContent = '';
     data.minimap = null;
     data.minimapEls = null;
     data.minimapViewportState = null;
+    data.minimapBase = null;
+    data.minimapBaseDirty = true;
     return;
-  }
-
-  var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (var i = 0; i < visible.length; i++) {
-    var n = visible[i];
-    minX = Math.min(minX, n.x - 60);
-    maxX = Math.max(maxX, n.x + 60);
-    minY = Math.min(minY, n.y - 30);
-    maxY = Math.max(maxY, n.y + 30);
   }
 
   var bw = Math.max(1, maxX - minX);
@@ -427,126 +1138,20 @@ function buildMinimap(data) {
   if (!isFinite(scale) || scale <= 0) scale = 1;
   var ox = (w - bw * scale) / 2 - minX * scale;
   var oy = (h - bh * scale) / 2 - minY * scale;
-  data.minimap = { scale: scale, ox: ox, oy: oy };
-
-  function mx(x) { return x * scale + ox; }
-  function my(y) { return y * scale + oy; }
-
-  // Переиспользуем DOM миникарты между пересборками: меньше парсинга и мусора.
-  var els = data.minimapEls;
-  if (!els || !els.viewport || !inner.contains(els.viewport)) {
-    inner.textContent = '';
-    var vp = document.createElement('div');
-    vp.className = 'mm-minimap-viewport';
-    vp.id = 'mmMinimapViewport';
-    inner.appendChild(vp);
-    els = data.minimapEls = { groups: {}, dots: {}, dotBase: {}, groupBoxes: {}, viewport: vp };
-    data.minimapViewportState = null;
-  }
-
-  var activeGroups = {};
-  // Рамки групп — как на самом полотне
-  for (var g = 0; g < (data.headings || []).length; g++) {
-    var hd = data.headings[g];
-    var box = minimapGroupBounds(data, hd);
-    if (!box) continue;
-    activeGroups[hd.id] = true;
-    var groupEl = els.groups[hd.id];
-    if (!groupEl) {
-      groupEl = document.createElement('div');
-      groupEl.className = 'mm-minimap-group';
-      var gc = groupColor(hd.id);
-      groupEl.style.borderColor = gc;
-      groupEl.style.background = hexToRgba(gc, 0.14);
-      // Рамки всегда под точками, даже если добавлены позже.
-      var firstDot = inner.querySelector('.mm-minimap-dot');
-      inner.insertBefore(groupEl, firstDot || els.viewport);
-      els.groups[hd.id] = groupEl;
-    }
-    groupEl.style.display = '';
-    groupEl.style.left = mx(box.l) + 'px';
-    groupEl.style.top = my(box.t) + 'px';
-    groupEl.style.width = ((box.r - box.l) * scale) + 'px';
-    groupEl.style.height = ((box.b - box.t) * scale) + 'px';
-    els.groupBoxes[hd.id] = { l: box.l, t: box.t, r: box.r, b: box.b };
-  }
-  for (var staleG in els.groups) {
-    if (!activeGroups[staleG]) {
-      els.groups[staleG].remove();
-      delete els.groups[staleG];
-      delete els.groupBoxes[staleG];
-    }
-  }
-
-  var activeDots = {};
-  // Точки блоков
-  for (var d = 0; d < visible.length; d++) {
-    var nd = visible[d];
-    activeDots[nd.id] = true;
-    var dot = els.dots[nd.id];
-    if (!dot) {
-      dot = document.createElement('div');
-      dot.className = 'mm-minimap-dot' + (nd.isRoot ? ' root' : '');
-      dot.style.background = nd.isRoot ? (nd.color || '#a45f2c') : nd.color;
-      inner.insertBefore(dot, els.viewport);
-      els.dots[nd.id] = dot;
-    }
-    dot.style.left = mx(nd.x) + 'px';
-    dot.style.top = my(nd.y) + 'px';
-    dot.style.translate = '';
-    els.dotBase[nd.id] = { x: nd.x, y: nd.y };
-  }
-  for (var staleD in els.dots) {
-    if (!activeDots[staleD]) {
-      els.dots[staleD].remove();
-      delete els.dots[staleD];
-      delete els.dotBase[staleD];
-    }
-  }
-
+  data.minimap = { scale: scale, ox: ox, oy: oy, w: w, h: h };
+  data.minimapBaseDirty = true;
+  ensureMinimapParts(data, inner);
+  drawMinimapScene(data);
   updateMinimapViewport(data);
 }
 
-// Точечное обновление миникарты во время перетаскивания.
-// Точки двигаются через translate (композитор), без записи left/top.
-function updateMinimapItems(data, ids) {
-  var mm = data.minimap;
-  var els = data.minimapEls;
-  if (!mm || !els) return;
-
-  var headingSet = {};
-  for (var id in ids) {
-    var n = getMmNode(data, id);
-    if (!n) continue;
-    var dot = els.dots[id];
-    var base = els.dotBase[id];
-    if (dot && base && !n.hidden) {
-      dot.style.translate = ((n.x - base.x) * mm.scale) + 'px ' + ((n.y - base.y) * mm.scale) + 'px';
-    }
-    if (isHeading(n)) headingSet[n.id] = true;
-    else if (n.parent) headingSet[n.parent] = true;
-  }
-
-  for (var hid in headingSet) {
-    var groupEl = els.groups[hid];
-    var heading = data.headingById && data.headingById[hid];
-    if (!groupEl || !heading) continue;
-    var box = minimapGroupBounds(data, heading);
-    if (!box) {
-      if (groupEl.style.display !== 'none') groupEl.style.display = 'none';
-      continue;
-    }
-    var prev = els.groupBoxes[hid];
-    if (prev && prev.l === box.l && prev.t === box.t && prev.r === box.r && prev.b === box.b && groupEl.style.display !== 'none') {
-      continue;
-    }
-    els.groupBoxes[hid] = { l: box.l, t: box.t, r: box.r, b: box.b };
-    if (groupEl.style.display === 'none') groupEl.style.display = '';
-    groupEl.style.left = (box.l * mm.scale + mm.ox) + 'px';
-    groupEl.style.top = (box.t * mm.scale + mm.oy) + 'px';
-    groupEl.style.width = ((box.r - box.l) * mm.scale) + 'px';
-    groupEl.style.height = ((box.b - box.t) * mm.scale) + 'px';
-  }
+// Во время перетаскивания миникарта перерисовывается из модели
+// (один canvas, без обхода DOM), без пересборки элементов.
+function updateMinimapItems(data) {
+  if (!data || !data.minimap) return;
+  // Вне drag состав точек изменился — статичный слой надо пересобрать.
+  if (!data.dragNode || !data.dragIds) data.minimapBaseDirty = true;
+  data.minimapDirty = true;
 }
 
 function updateMinimapViewport(data) {
@@ -557,7 +1162,7 @@ function updateMinimapViewport(data) {
   var w = data.viewW;
   var h = data.viewH;
   if (!w || !h) {
-    var container = document.getElementById(data.containerId);
+    var container = mindMapViewportEl(data);
     if (!container) return;
     w = container.clientWidth;
     h = container.clientHeight;
@@ -618,7 +1223,7 @@ function setMinimapVisible(on) {
 
 function zoomMindMapBy(factor) {
   var data = window._mindmapData;
-  var containerEl = data ? document.getElementById(data.containerId) : null;
+  var containerEl = data ? mindMapViewportEl(data) : null;
   if (!data || !containerEl) return;
   var svgEl = document.getElementById('mindmapSvg');
   var nodesLayer = document.getElementById('mindmapNodesLayer');
@@ -649,20 +1254,17 @@ function setMindMapFullscreen(on) {
     btn.classList.toggle('active', !!on);
   }
 
-  var target = data;
-  setTimeout(function() {
-    if (!target || target !== window._mindmapData || !target.mounted) return;
-    var s = document.getElementById('mindmapSection');
-    var stillOn = !!(s && s.classList.contains('mm-fullscreen'));
-    if (s && stillOn !== !!on) return;
-    // Размер контейнера изменился — сохраняем ту же область карты в центре,
-    // не сбрасывая масштаб и не «телепортируя» камеру.
-    reconcileMindMapViewport(target);
-    if (on) buildMinimap(target);
-    else {
-      try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+  // После смены класса размер контейнера меняет ResizeObserver; один
+  // кадровый reconcile нужен для синхронного первого отклика, без
+  // цепочки таймеров 0/60/180/400/800/1400 мс.
+  requestAnimationFrame(function() {
+    if (!data || data !== window._mindmapData || !data.mounted) return;
+    reconcileMindMapViewport(data);
+    if (data.minimap) {
+      data.minimapBaseDirty = true;
+      data.minimapDirty = true;
     }
-  }, 80);
+  });
 }
 
 // Пересчитывает видимость детей свёрнутых групп.
@@ -688,12 +1290,11 @@ function applyHiddenStates(data) {
       if (!shown) shown = {};
       shown[n.id] = true;
     }
-    var el = (data.nodeEls && data.nodeEls[n.id]) || document.getElementById('mm_' + n.id);
-    if (el) {
-      var disp = nowHidden ? 'none' : '';
-      if (el.style.display !== disp) el.style.display = disp;
-    }
   }
+  // Карточки скрытых блоков убираются из DOM, показавшиеся — создаются
+  // и измеряются сразу, чтобы связи и группы строились по реальным размерам.
+  refreshVisibleNodes(data);
+  markSpatialDirty(data);
   return shown;
 }
 
@@ -713,122 +1314,15 @@ function affectedGroupIds(data, ids) {
 
 var MM_GROUP_PADS = { padX: 22, padTop: 14, padBottom: 18 };
 
-function ensureGroupFrame(data, layer, headingId) {
-  var frames = data.groupFrames;
-  if (!frames) {
-    frames = data.groupFrames = {};
-    var existing = layer.querySelectorAll('.mm-group-frame');
-    for (var e = 0; e < existing.length; e++) frames[existing[e].dataset.headingId] = existing[e];
-  }
-  var f = frames[headingId];
-  if (f) return f;
-  f = document.createElement('div');
-  f.className = 'mm-group-frame';
-  f.dataset.headingId = headingId;
-  var gc = groupColor(headingId);
-  f.style.borderColor = gc;
-  f.style.background = hexToRgba(gc, 0.08);
-  f.style.display = 'none';
-  layer.insertBefore(f, layer.firstChild);
-  frames[headingId] = f;
-  return f;
-}
-
-function setGroupFrameHidden(f, st) {
-  if (st.display !== 'none') {
-    f.style.display = 'none';
-    st.display = 'none';
-  }
-}
-
-// Рамки групп: огибают заголовок и видимых детей.
-// changedIds (необязательный набор id) ограничивает пересчёт затронутыми группами.
-// uniform ({dx, dy, ids}) — группа целиком сдвигается при drag: рамка едет
-// композитором через transform, без записи left/top/width/height каждый кадр.
-function updateGroupFrames(data, changedIds, uniform) {
-  if (!data || !data.headings) return;
-  var layer = document.getElementById('mindmapNodesLayer');
-  if (!layer) return;
-  // Во время активного перетаскивания полный пересчёт не должен терять
-  // композитный сдвиг уже сдвинутой группы.
-  if (!uniform && data.dragNode && data.dragUniform) uniform = data.dragUniform;
-
-  var frames = data.groupFrames;
-  if (!frames) {
-    frames = data.groupFrames = {};
-    var existing = layer.querySelectorAll('.mm-group-frame');
-    for (var e = 0; e < existing.length; e++) frames[existing[e].dataset.headingId] = existing[e];
-  }
-  var states = data.groupFrameState || (data.groupFrameState = {});
-  var only = affectedGroupIds(data, changedIds);
-
-  for (var i = 0; i < data.headings.length; i++) {
-    var h = data.headings[i];
-    if (only && !only[h.id]) continue;
-    var hnode = getMmNode(data, h.id);
-    if (!hnode) continue;
-
-    var childIds = h.children || [];
-    var childNodes = [];
-    nodeSize(data, hnode);
-    for (var ci = 0; ci < childIds.length; ci++) {
-      var cn = getMmNode(data, childIds[ci]);
-      if (cn && !cn.hidden) {
-        nodeSize(data, cn);
-        childNodes.push(cn);
-      }
-    }
-
-    if (h.collapsed || !childNodes.length) {
-      var hiddenFrame = frames[h.id];
-      if (hiddenFrame) {
-        var hiddenState = states[h.id] || (states[h.id] = {});
-        setGroupFrameHidden(hiddenFrame, hiddenState);
-      }
-      continue;
-    }
-
-    var f = ensureGroupFrame(data, layer, h.id);
-    var st = states[h.id] || (states[h.id] = {});
-    if (st.display !== '') {
-      f.style.display = '';
-      st.display = '';
-    }
-
-    // Группа целиком едет с одинаковым смещением: геометрия рамки не меняется.
-    if (uniform && uniform.ids && uniform.ids[h.id]) {
-      var allMoved = true;
-      for (var mi = 0; mi < childNodes.length; mi++) {
-        if (!uniform.ids[childNodes[mi].id]) { allMoved = false; break; }
-      }
-      if (allMoved) {
-        if (st.tx !== uniform.dx || st.ty !== uniform.dy || !st.transformed) {
-          f.style.transform = 'translate3d(' + uniform.dx + 'px, ' + uniform.dy + 'px, 0)';
-          st.tx = uniform.dx;
-          st.ty = uniform.dy;
-          st.transformed = true;
-        }
-        continue;
-      }
-    }
-
-    if (st.tx || st.ty) {
-      f.style.transform = '';
-      st.tx = 0;
-      st.ty = 0;
-      st.transformed = false;
-    } else if (st.transformed) {
-      f.style.transform = '';
-      st.transformed = false;
-    }
-
-    var box = measureGroupBox(hnode, childNodes, data.nodeSizes, MM_GROUP_PADS);
-    if (!box) continue;
-
-    if (st.left !== box.left) { st.left = box.left; f.style.left = box.left + 'px'; }
-    if (st.top !== box.top) { st.top = box.top; f.style.top = box.top + 'px'; }
-    if (st.width !== box.width) { st.width = box.width; f.style.width = box.width + 'px'; }
-    if (st.height !== box.height) { st.height = box.height; f.style.height = box.height + 'px'; }
+// Рамки групп теперь рисуются на canvas-сцене. Здесь остаётся только
+// инвалидация: никаких DOM-элементов, left/top/width/height и layout.
+function updateGroupFrames(data) {
+  if (!data) return;
+  markSpatialDirty(data);
+  invalidateScene(data);
+  if (data.minimap) {
+    data.minimapBaseDirty = true;
+    data.minimapDirty = true;
   }
 }
 
@@ -910,6 +1404,20 @@ function selectedIds(data) {
   return out;
 }
 
+// Сравнивает два набора выделенных id (порядок не важен).
+function sameSelection(a, b) {
+  var countA = 0, countB = 0;
+  for (var k in a) {
+    if (!a[k]) continue;
+    countA++;
+    if (!b[k]) return false;
+  }
+  for (var j in b) {
+    if (b[j]) countB++;
+  }
+  return countA === countB;
+}
+
 function enterSelectMode(nodeId) {
   var data = window._mindmapData;
   if (!data) return;
@@ -941,78 +1449,121 @@ function toggleNodeSelected(nodeId) {
   applySelectionUI(data);
 }
 
-// Отрисовка чекбоксов и панели действий
+// Отрисовка выделения на карточках (без панели действий).
+// Отдельно от applySelectionUI, чтобы выделение рамкой не пересобирало
+// панель на каждом кадре перетаскивания.
+function applySelectionMarks(data, ids) {
+  var nodeEls = data.nodeEls;
+  if (!nodeEls) {
+    var container = document.getElementById(data.containerId);
+    if (!container) return;
+    nodeEls = data.nodeEls = {};
+    var allEls = container.querySelectorAll('.mindmap-node');
+    for (var a = 0; a < allEls.length; a++) nodeEls[allEls[a].dataset.nodeId] = allEls[a];
+  }
+  var state = data.selectionMarks || (data.selectionMarks = {});
+  var list = ids;
+  if (!list) {
+    list = [];
+    for (var key in nodeEls) list.push(key);
+  }
+  for (var i = 0; i < list.length; i++) {
+    var nid = list[i];
+    var el = nodeEls[nid] || document.getElementById('mm_' + nid);
+    if (!el) continue;
+    var node = getMmNode(data, nid);
+    var selectable = !!data.selectMode && !!node && !node.isRoot && !isHeading(node);
+    var want = !!(selectable && data.selected && data.selected[nid]);
+    if (!!state[nid] !== want) {
+      el.classList.toggle('mm-selected', want);
+      state[nid] = want;
+    }
+  }
+}
+
+// Отрисовка выделения и панели действий
 function applySelectionUI(data) {
   var container = document.getElementById(data.containerId);
   if (!container) return;
   container.classList.toggle('mm-selecting', !!data.selectMode);
-
-  var nodeEls = container.querySelectorAll('.mindmap-node');
-  for (var i = 0; i < nodeEls.length; i++) {
-    var el = nodeEls[i];
-    var nid = el.dataset.nodeId;
-    var node = getMmNode(data, nid);
-    var selectable = data.selectMode && node && !node.isRoot && !isHeading(node);
-    var check = el.querySelector('.mm-node-check');
-    if (selectable) {
-      if (!check) {
-        check = document.createElement('span');
-        check.className = 'mm-node-check';
-        el.insertBefore(check, el.firstChild);
-      }
-      check.innerHTML = data.selected[nid] ? svgIcon('check', 'sm') : '';
-      el.classList.toggle('mm-selected', !!data.selected[nid]);
-    } else {
-      if (check) check.remove();
-      el.classList.remove('mm-selected');
-    }
-  }
+  setMindMapCursor(data, data.selectMode ? 'crosshair' : 'grab');
+  applySelectionMarks(data);
   renderMmSelectionBar(data);
-  // Чекбоксы меняют ширину карточек — размеры и рамки групп пересчитываем.
-  scheduleNodeMeasure(data);
+  // Выделение больше не добавляет чекбоксы в карточки и не меняет их
+  // ширину, поэтому перемер карточек здесь не нужен.
 }
 
+// Панель выделения создаётся один раз на сеанс и дальше только обновляет
+// число, доступность и видимость кнопок — без innerHTML и новых слушателей.
 function renderMmSelectionBar(data) {
   var container = document.getElementById(data.containerId);
   if (!container) return;
-  var bar = container.querySelector('.mm-selection-bar');
-  if (!data.selectMode) { if (bar) bar.remove(); return; }
-  if (!bar) {
+  var bar = data.selectionBarEl;
+  if (!data.selectMode) {
+    if (bar && bar.parentNode) bar.remove();
+    data.selectionBarEl = null;
+    return;
+  }
+  if (!bar || !bar.parentNode) {
     bar = document.createElement('div');
     bar.className = 'mm-selection-bar';
-    container.appendChild(bar);
+    bar.innerHTML =
+      '<div class="selection-info"><span class="selection-badge"></span> <span>' + escapeHTML(t('mindmap:selection.label')) + '</span></div>' +
+      '<div class="selection-actions">' +
+      '<button class="btn btn-sm btn-secondary" id="mmSelGroup">' + svgIcon('layers', 'sm') + ' <span>' + escapeHTML(t('mindmap:selection.addToGroup')) + '</span></button>' +
+      '<button class="btn btn-sm btn-secondary" id="mmSelUngroup">' + svgIcon('x', 'sm') + ' <span>' + escapeHTML(t('mindmap:selection.removeFromGroup')) + '</span></button>' +
+      '<button class="btn btn-sm btn-secondary" id="mmSelLink">' + svgIcon('git-branch', 'sm') + ' <span>' + escapeHTML(t('mindmap:selection.link')) + '</span></button>' +
+      '<button class="btn btn-sm btn-danger" id="mmSelDelete">' + svgIcon('trash', 'sm') + ' <span>' + escapeHTML(t('mindmap:selection.delete')) + '</span></button>' +
+      '<button class="btn btn-sm btn-tertiary" id="mmSelCancel">' + escapeHTML(t('mindmap:selection.cancel')) + '</button>' +
+      '</div>';
+    (mindMapViewportEl(data) || container).appendChild(bar);
+    var groupBtn = bar.querySelector('#mmSelGroup');
+    var unBtn = bar.querySelector('#mmSelUngroup');
+    var linkBtn = bar.querySelector('#mmSelLink');
+    var delBtn = bar.querySelector('#mmSelDelete');
+    var cancelBtn = bar.querySelector('#mmSelCancel');
+    groupBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      if ((data.headings || []).length) openMmGroupMenu(groupBtn, data);
+    });
+    unBtn.addEventListener('click', function() { ungroupSelected(data); });
+    linkBtn.addEventListener('click', function() {
+      var ids = selectedIds(data);
+      if (ids.length !== 1) return;
+      var id = ids[0];
+      exitSelectMode();
+      enterLinkMode(id);
+    });
+    delBtn.addEventListener('click', function() { deleteSelectedNodes(); });
+    cancelBtn.addEventListener('click', function() { exitSelectMode(); });
+    bar._mm = {
+      count: bar.querySelector('.selection-badge'),
+      group: groupBtn,
+      ungroup: unBtn,
+      link: linkBtn
+    };
+    data.selectionBarEl = bar;
   }
 
-  var ids = selectedIds(data);
-  var count = ids.length;
+  var count = 0;
+  var canUngroup = false;
+  for (var id in data.selected) {
+    if (!data.selected[id]) continue;
+    count++;
+    if (!canUngroup) {
+      var n = getMmNode(data, id);
+      if (n && n.parent) canUngroup = true;
+    }
+  }
   var hasGroups = (data.headings || []).length > 0;
-  var canUngroup = ids.some(function(id) { var n = getMmNode(data, id); return n && n.parent; });
-
-  var html = '';
-  html += '<div class="selection-info"><span class="selection-badge">' + escapeHTML(format.formatNumber(count)) + '</span> <span>' + escapeHTML(t('mindmap:selection.label')) + '</span></div>';
-  html += '<div class="selection-actions">';
-  html += '<button class="btn btn-sm btn-secondary" id="mmSelGroup"' + (hasGroups ? '' : ' disabled') + '>' + svgIcon('layers', 'sm') + ' ' + escapeHTML(t('mindmap:selection.addToGroup')) + '</button>';
-  if (canUngroup) {
-    html += '<button class="btn btn-sm btn-secondary" id="mmSelUngroup">' + svgIcon('x', 'sm') + ' ' + escapeHTML(t('mindmap:selection.removeFromGroup')) + '</button>';
-  }
-  if (count === 1) {
-    html += '<button class="btn btn-sm btn-secondary" id="mmSelLink">' + svgIcon('git-branch', 'sm') + ' ' + escapeHTML(t('mindmap:selection.link')) + '</button>';
-  }
-  html += '<button class="btn btn-sm btn-danger" id="mmSelDelete">' + svgIcon('trash', 'sm') + ' ' + escapeHTML(t('mindmap:selection.delete')) + '</button>';
-  html += '<button class="btn btn-sm btn-tertiary" id="mmSelCancel">' + escapeHTML(t('mindmap:selection.cancel')) + '</button>';
-  html += '</div>';
-  bar.innerHTML = html;
-
-  var groupBtn = bar.querySelector('#mmSelGroup');
-  if (groupBtn && hasGroups) groupBtn.addEventListener('click', function(e) { e.stopPropagation(); openMmGroupMenu(groupBtn, data); });
-  var unBtn = bar.querySelector('#mmSelUngroup');
-  if (unBtn) unBtn.addEventListener('click', function() { ungroupSelected(data); });
-  var linkBtn = bar.querySelector('#mmSelLink');
-  if (linkBtn) linkBtn.addEventListener('click', function() { var id = selectedIds(data)[0]; exitSelectMode(); enterLinkMode(id); });
-  var delBtn = bar.querySelector('#mmSelDelete');
-  if (delBtn) delBtn.addEventListener('click', function() { deleteSelectedNodes(); });
-  var cancelBtn = bar.querySelector('#mmSelCancel');
-  if (cancelBtn) cancelBtn.addEventListener('click', function() { exitSelectMode(); });
+  var parts = bar._mm;
+  var countText = format.formatNumber(count);
+  if (parts.count.textContent !== countText) parts.count.textContent = countText;
+  if (parts.group.disabled !== !hasGroups) parts.group.disabled = !hasGroups;
+  var ungroupDisplay = canUngroup ? '' : 'none';
+  if (parts.ungroup.style.display !== ungroupDisplay) parts.ungroup.style.display = ungroupDisplay;
+  var linkDisplay = count === 1 ? '' : 'none';
+  if (parts.link.style.display !== linkDisplay) parts.link.style.display = linkDisplay;
 }
 
 function openMmGroupMenu(anchor, data) {
@@ -1128,6 +1679,7 @@ function refreshHeadingBadges(data) {
     hnode.sub = hnode.childrenCount
       ? t('mindmap:node.group.blocks', { count: hnode.childrenCount })
       : t('mindmap:node.group.empty');
+    hnode._mmSearchHay = undefined;
     var el = (data.nodeEls && data.nodeEls[h.id]) || document.getElementById('mm_' + h.id);
     if (!el) continue;
     var metaEl = el.querySelector('.mm-node-meta');
@@ -1169,9 +1721,18 @@ function scheduleNodePreview(nodeEl, data) {
 function showNodePreview(nodeEl, data) {
   if (!data || data.dragging || data.dragNode || data.linkMode) return;
   var nodeId = nodeEl.dataset.nodeId;
-  var node = findNode(data.nodes, nodeId);
+  var node = getMmNode(data, nodeId);
   if (!node) return;
-  var previewHTML = (node.heading && node.meta) ? headingPreview(data, node.meta) : node.preview;
+  var previewHTML;
+  if (node.heading && node.meta) {
+    previewHTML = headingPreview(data, node.meta);
+  } else if (typeof node.preview === 'function') {
+    // Тяжёлый markdown/вложения строятся только в момент наведения и кэшируются.
+    if (node.cachedPreview === undefined) node.cachedPreview = node.preview();
+    previewHTML = node.cachedPreview;
+  } else {
+    previewHTML = node.preview;
+  }
   if (!previewHTML) return;
   hideNodePreview();
 
@@ -1565,14 +2126,17 @@ function findNode(nodes, id) {
 function rebuildMindMapIndex(data) {
   if (!data || !data.nodes) return;
   var byId = {};
+  var prevEls = data.nodeEls || {};
   var els = {};
   var root = null;
   for (var i = 0; i < data.nodes.length; i++) {
     var n = data.nodes[i];
     byId[n.id] = n;
     if (n.isRoot) root = n;
-    var el = document.getElementById('mm_' + n.id);
-    if (el) els[n.id] = el;
+    // Карточки создаются по видимой области, поэтому просто сохраняем
+    // подключённые к документу элементы и не сканируем DOM заново.
+    var existing = prevEls[n.id];
+    if (existing && existing.parentNode) els[n.id] = existing;
   }
   data.nodeById = byId;
   data.nodeEls = els;
@@ -1600,19 +2164,19 @@ function getMmNode(data, id) {
 // Размеры карточек кэшируются: offsetWidth/offsetHeight нельзя читать
 // в цикле перетаскивания, иначе браузер делает layout на каждый кадр.
 function nodeSize(data, n) {
-  if (!data || !n) return { w: 128, h: 44 };
+  if (!data || !n) return MM_DEFAULT_NODE_SIZE;
   if (!data.nodeSizes) data.nodeSizes = {};
   var size = data.nodeSizes[n.id];
   if (size && size.w && size.h) return size;
 
   var el = data.nodeEls && data.nodeEls[n.id];
   if (!el) el = document.getElementById('mm_' + n.id);
-  if (!el) return { w: 128, h: 44 };
+  if (!el) return MM_DEFAULT_NODE_SIZE;
   var w = el.offsetWidth;
   var h = el.offsetHeight;
   // Скрытый блок (display:none) измерять нельзя — вернём заглушку,
   // но не кэшируем её, чтобы после раскрытия группы получить реальный размер.
-  if (!w || !h) return { w: 128, h: 44 };
+  if (!w || !h) return MM_DEFAULT_NODE_SIZE;
   size = { w: w, h: h };
   data.nodeSizes[n.id] = size;
   return size;
@@ -1632,10 +2196,253 @@ function measureNodeSizes(data, only) {
     var h = el.offsetHeight;
     if (w && h) sizes[n.id] = { w: w, h: h };
   }
+  markSpatialDirty(data);
 }
 
 function invalidateNodeSize(data, id) {
   if (data && data.nodeSizes) delete data.nodeSizes[id];
+}
+
+// ===================== Виртуализация карточек =====================
+// В DOM живут только карточки, попадающие в видимую область (с запасом
+// на экран). Остальные блоки существуют в данных и рисуются сценой/миникартой
+// по координатам, поэтому перетаскивание, панорамирование и зум не зависят
+// от общего числа блоков на карте.
+//
+// Для ещё не измеренных блоков берём размер по умолчанию с запасом:
+// карточка создаётся и измеряется один раз, после чего её реальный размер
+// кэшируется и используется при следующих проверках видимости.
+var MM_VIRTUAL_MARGIN_PX = 280;
+var MM_VIRTUAL_UNMEASURED_PAD_X = 200;
+
+function applyNodeElementState(data, n, el) {
+  if (!data || !n || !el) return false;
+  var selected = !!data.selectMode && !!data.selected && !!data.selected[n.id] &&
+    !n.isRoot && !isHeading(n);
+  el.classList.toggle('mm-selected', selected);
+  if (!data.selectionMarks) data.selectionMarks = {};
+  data.selectionMarks[n.id] = selected;
+  if (data.linkMode && data.linkMode === n.id) el.classList.add('linking');
+  else el.classList.remove('linking');
+  return styleSearchNodeEl(data, n.id, el);
+}
+
+// Восстанавливает подсветку поиска на только что созданной карточке:
+// кэши ссылок на элементы сбрасываются, классы и подсветка применяются
+// по текущему запросу, чтобы карточка не появлялась без состояния поиска.
+function styleSearchNodeEl(data, nid, el) {
+  var visual = data.searchVisual || (data.searchVisual = {});
+  var highlighted = data.searchHighlight || (data.searchHighlight = {});
+  var refs = data.searchEls || (data.searchEls = {});
+  visual[nid] = {};
+  delete highlighted[nid];
+  delete refs[nid];
+  var q = data.searchQuery || '';
+  if (!q || !el) return false;
+  var matchMap = data.searchMatchMap;
+  if (!matchMap) {
+    matchMap = {};
+    var ids = data.searchMatches || [];
+    for (var i = 0; i < ids.length; i++) matchMap[ids[i]] = true;
+  }
+  if (!matchMap[nid]) return false;
+  var matches = data.searchMatches || [];
+  var currentId = data.searchIndex >= 0 ? matches[data.searchIndex] : null;
+  var isCurrent = nid === currentId;
+  el.classList.add('mm-search-match');
+  if (isCurrent) el.classList.add('mm-search-current');
+  visual[nid] = { match: true, current: isCurrent };
+  var labelEl = el.querySelector('.mm-node-label');
+  var metaEl = el.querySelector('.mm-node-meta');
+  refs[nid] = { label: labelEl, meta: metaEl };
+  var node = getMmNode(data, nid);
+  if (node) {
+    if (labelEl) labelEl.innerHTML = highlightText(node.label || '', q);
+    if (metaEl) metaEl.innerHTML = highlightText(node.sub || '', q);
+  }
+  highlighted[nid] = q;
+  return true;
+}
+
+// Синхронизирует набор карточек в DOM с видимой областью мира.
+// Возвращает число созданных карточек. Опции: { margin } — запас в экранных
+// пикселях вокруг вьюпорта.
+function refreshVisibleNodes(data, opts) {
+  if (!data || !data.mounted || data.exportAllActive) return 0;
+  var layer = document.getElementById('mindmapNodesLayer');
+  if (!layer) return 0;
+  var vw = data.viewW;
+  var vh = data.viewH;
+  if (!vw || !vh) {
+    var vp = mindMapViewportEl(data);
+    if (vp) {
+      vw = data.viewW = vp.clientWidth;
+      vh = data.viewH = vp.clientHeight;
+    }
+    if (!vw || !vh) return 0;
+  }
+  var scale = data.scale || 1;
+  var marginWorld = (Number(opts && opts.margin) >= 0 ? Number(opts.margin) : MM_VIRTUAL_MARGIN_PX) / scale;
+  var rect = {
+    l: -data.offsetX / scale - marginWorld,
+    t: -data.offsetY / scale - marginWorld,
+    r: (vw - data.offsetX) / scale + marginWorld,
+    b: (vh - data.offsetY) / scale + marginWorld
+  };
+  var nodes = data.nodes || [];
+  if (!data.nodeSizes) data.nodeSizes = {};
+  var sizes = data.nodeSizes;
+  var els = data.nodeEls || (data.nodeEls = {});
+  // Перетаскиваемые блоки не убираем из DOM, даже если они временно
+  // вышли за видимую область: их двигает композиторный translate.
+  var pins = null;
+  if (data.dragNode) {
+    pins = {};
+    pins[data.dragNode] = true;
+    var pid;
+    if (data.dragIds) for (pid in data.dragIds) pins[pid] = true;
+    if (data.dragEls) for (var pe = 0; pe < data.dragEls.length; pe++) pins[data.dragEls[pe].id] = true;
+    if (data.groupOrig) for (var pg = 0; pg < data.groupOrig.length; pg++) pins[data.groupOrig[pg].id] = true;
+  }
+
+  var addedNodes = [];
+  var addedHtml = '';
+  var i, n, id, el, sz, hw, hh, visible;
+  var unmeasuredHw = MM_DEFAULT_NODE_SIZE.w / 2 + MM_VIRTUAL_UNMEASURED_PAD_X;
+  var unmeasuredHh = MM_DEFAULT_NODE_SIZE.h / 2 + 24;
+
+  for (i = 0; i < nodes.length; i++) {
+    n = nodes[i];
+    id = n.id;
+    el = els[id];
+    if (n.hidden) {
+      if (el) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        delete els[id];
+      }
+      continue;
+    }
+    if (pins && pins[id]) {
+      visible = true;
+    } else {
+      sz = sizes[id];
+      if (sz && sz.w) { hw = sz.w / 2; hh = sz.h / 2; }
+      else { hw = unmeasuredHw; hh = unmeasuredHh; }
+      visible = !(n.x + hw < rect.l || n.x - hw > rect.r || n.y + hh < rect.t || n.y - hh > rect.b);
+    }
+    if (visible) {
+      if (!el) {
+        addedHtml += buildNodeHTML(n);
+        addedNodes.push(n);
+      }
+    } else if (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      delete els[id];
+    }
+  }
+
+  var created = 0;
+  var sizeChanged = false;
+  if (addedHtml) {
+    layer.insertAdjacentHTML('beforeend', addedHtml);
+    // Все новые карточки уже в DOM — измеряем одним пакетом (одна раскладка).
+    for (i = 0; i < addedNodes.length; i++) {
+      n = addedNodes[i];
+      el = document.getElementById('mm_' + n.id);
+      if (!el) continue;
+      els[n.id] = el;
+      created++;
+      var searchHot = applyNodeElementState(data, n, el);
+      if (searchHot) {
+        // Подсветка поиска меняет разметку текста — размер пересчитается ниже.
+        if (!data.highlightMeasureIds) data.highlightMeasureIds = {};
+        data.highlightMeasureIds[n.id] = true;
+      }
+    }
+    for (i = 0; i < addedNodes.length; i++) {
+      n = addedNodes[i];
+      el = els[n.id];
+      if (!el) continue;
+      var w = el.offsetWidth;
+      var h = el.offsetHeight;
+      if (w && h) {
+        var prev = sizes[n.id];
+        if (!prev || prev.w !== w || prev.h !== h) {
+          sizes[n.id] = { w: w, h: h };
+          sizeChanged = true;
+        }
+      }
+    }
+  }
+
+  // Размеры могли измениться и у уже существующих карточек (после
+  // переименования/подсветки). Их измеряет scheduleNodeMeasure, здесь
+  // только проверяем, не вышли ли новые карточки за пределы области.
+  if (created) {
+    for (i = 0; i < addedNodes.length; i++) {
+      n = addedNodes[i];
+      if (pins && pins[n.id]) continue;
+      sz = sizes[n.id];
+      if (!sz || !sz.w) continue;
+      hw = sz.w / 2; hh = sz.h / 2;
+      if (n.x + hw < rect.l || n.x - hw > rect.r || n.y + hh < rect.t || n.y - hh > rect.b) {
+        el = els[n.id];
+        if (el) {
+          if (el.parentNode) el.parentNode.removeChild(el);
+          delete els[n.id];
+          var queue = data.highlightMeasureIds;
+          if (queue) delete queue[n.id];
+        }
+      }
+    }
+  }
+
+  if (sizeChanged) {
+    data.mmSizeEpoch = (data.mmSizeEpoch || 0) + 1;
+    data.spatialDirty = true;
+    data.edgeHitDirty = true;
+    data.sceneDirty = true;
+    if (data.minimap) {
+      data.minimapBaseDirty = true;
+      data.minimapDirty = true;
+    }
+  }
+  return created;
+}
+
+// Временно создаёт карточки всех видимых блоков (для экспорта, которому
+// нужны реальные computed-стили каждой карточки). Возвращает функцию
+// восстановления виртуального набора.
+function renderAllMindNodes(data) {
+  if (!data) return null;
+  var layer = document.getElementById('mindmapNodesLayer');
+  if (!layer) return null;
+  data.exportAllActive = true;
+  var els = data.nodeEls || (data.nodeEls = {});
+  var added = [];
+  var html = '';
+  var nodes = data.nodes || [];
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n.hidden || els[n.id]) continue;
+    html += buildNodeHTML(n);
+    added.push(n);
+  }
+  if (html) layer.insertAdjacentHTML('beforeend', html);
+  for (var j = 0; j < added.length; j++) {
+    var node = added[j];
+    var el = document.getElementById('mm_' + node.id);
+    if (!el) continue;
+    els[node.id] = el;
+    applyNodeElementState(data, node, el);
+  }
+  return function restoreVirtualNodes() {
+    if (data !== window._mindmapData && data.mounted) { data.exportAllActive = false; return; }
+    data.exportAllActive = false;
+    if (!data.mounted) return;
+    refreshVisibleNodes(data);
+    if (data.sceneDirty) requestMindMapFrame();
+  };
 }
 
 // ===================== Выравнивание блоков при перетаскивании =====================
@@ -1967,7 +2774,12 @@ function addHeadingNode(data, label, x, y) {
   if (layer) {
     layer.insertAdjacentHTML('beforeend', buildNodeHTML(node));
     var el = document.getElementById('mm_' + id);
-    if (el && data.bindNode) data.bindNode(el);
+    if (el) {
+      if (!data.nodeEls) data.nodeEls = {};
+      data.nodeEls[id] = el;
+      applyNodeElementState(data, node, el);
+      if (data.bindNode) data.bindNode(el);
+    }
   }
   rebuildMindMapIndex(data);
   invalidateNodeSize(data, id);
@@ -1975,6 +2787,7 @@ function addHeadingNode(data, label, x, y) {
   saveMindMapPositions();
   updateSvgLines(data);
   scheduleNodeMeasure(data);
+  refreshVisibleNodes(data);
   return id;
 }
 
@@ -2015,7 +2828,7 @@ function renameHeading(headingId) {
       if (!label) { showToast(t('mindmap:modal.nameRequired'), true); return false; }
       h.label = label;
       var hnode = getMmNode(data, headingId);
-      if (hnode) { hnode.label = label; hnode.searchText = label; }
+      if (hnode) { hnode.label = label; hnode.searchText = label; hnode._mmSearchHay = undefined; }
       var el = document.getElementById('mm_' + headingId);
       if (el) { var lab = el.querySelector('.mm-node-label'); if (lab) lab.textContent = label; }
       invalidateNodeSearchHighlight(data, headingId);
@@ -2085,8 +2898,7 @@ function enterLinkMode(fromId) {
   data.linkMode = fromId;
   var el = document.getElementById('mm_' + fromId);
   if (el) el.classList.add('linking');
-  var c = document.getElementById(data.containerId);
-  if (c) c.style.cursor = 'crosshair';
+  setMindMapCursor(data, 'crosshair');
 }
 
 function cancelLinkMode() {
@@ -2095,8 +2907,7 @@ function cancelLinkMode() {
   var el = document.getElementById('mm_' + data.linkMode);
   if (el) el.classList.remove('linking');
   data.linkMode = null;
-  var c = document.getElementById(data.containerId);
-  if (c) c.style.cursor = 'grab';
+  setMindMapCursor(data, 'grab');
 }
 
 function handleLinkClick(nodeId) {
@@ -2209,9 +3020,11 @@ export function renderMindMap(containerId, proj) {
     type: 'root',
     searchText: [proj.name, proj.description, statusLabel(proj.status)]
       .concat(proj.tags || []).filter(Boolean).join(' '),
-    preview: previewCard('layers', proj.name || t('mindmap:root.projectFallback'),
-      statusLabel(proj.status) + (proj.deadline ? ' • ' + formatDate(proj.deadline) : ''),
-      renderMarkdown(proj.description || t('mindmap:root.noDescription'))),
+    preview: function() {
+      return previewCard('layers', proj.name || t('mindmap:root.projectFallback'),
+        statusLabel(proj.status) + (proj.deadline ? ' • ' + formatDate(proj.deadline) : ''),
+        renderMarkdown(proj.description || t('mindmap:root.noDescription')));
+    },
     action: null
   });
 
@@ -2233,10 +3046,12 @@ export function renderMindMap(containerId, proj) {
         type: 'note',
         color: '#34c759',
         searchText: [note.title, note.text].concat(note.tags || []).filter(Boolean).join(' '),
-        preview: previewCard('note', note.title || t('mindmap:note.noTitle'),
-          formatDate(note.created_at),
-          renderMarkdown((note.text || '—').slice(0, 800)),
-          previewAttachments(note.attachments, proj) + refsPreviewHTML(note, proj, { showNotes: false })),
+        preview: function() {
+          return previewCard('note', note.title || t('mindmap:note.noTitle'),
+            formatDate(note.created_at),
+            renderMarkdown((note.text || '—').slice(0, 800)),
+            previewAttachments(note.attachments, proj) + refsPreviewHTML(note, proj, { showNotes: false }));
+        },
         action: function() { openMindMapEntity('note', note.id); }
       });
     })(notes[i]);
@@ -2247,9 +3062,6 @@ export function renderMindMap(containerId, proj) {
   for (var j = 0; j < checklist.length; j++) {
     (function(item) {
       var subs = item.subtasks || [];
-      var body = subs.length
-        ? subs.map(function(s) { return '<div class="mm-preview-sub">' + (s.done ? '✓' : '○') + ' ' + escapeHTML(s.text) + '</div>'; }).join('')
-        : (item.done ? t('mindmap:checklist.done') : t('mindmap:checklist.notDone'));
       var doneCount = subs.filter(function(s) { return s.done; }).length;
       var chkMeta = subs.length
         ? format.formatNumber(doneCount) + '/' + format.formatNumber(subs.length)
@@ -2267,7 +3079,12 @@ export function renderMindMap(containerId, proj) {
         type: 'checklist',
         color: item.done ? '#aeaeb2' : '#ff9500',
         searchText: [item.text].concat(subs.map(function(s) { return s.text; })).filter(Boolean).join(' '),
-        preview: previewCard('check', item.text, meta, body, previewAttachments(item.attachments, proj)),
+        preview: function() {
+          var body = subs.length
+            ? subs.map(function(s) { return '<div class="mm-preview-sub">' + (s.done ? '✓' : '○') + ' ' + escapeHTML(s.text) + '</div>'; }).join('')
+            : (item.done ? t('mindmap:checklist.done') : t('mindmap:checklist.notDone'));
+          return previewCard('check', item.text, meta, body, previewAttachments(item.attachments, proj));
+        },
         action: function() { openMindMapEntity('checklist', item.id); }
       });
     })(checklist[j]);
@@ -2285,7 +3102,9 @@ export function renderMindMap(containerId, proj) {
         type: 'milestone',
         color: '#af52de',
         searchText: [ms.title, ms.description].filter(Boolean).join(' '),
-        preview: previewCard('flag', ms.title, formatDate(ms.date), renderMarkdown(ms.description || '')),
+        preview: function() {
+          return previewCard('flag', ms.title, formatDate(ms.date), renderMarkdown(ms.description || ''));
+        },
         action: function() { openMindMapEntity('milestone', ms.id); }
       });
     })(milestones[k]);
@@ -2304,8 +3123,10 @@ export function renderMindMap(containerId, proj) {
         type: 'version',
         color: '#0071e3',
         searchText: ['v' + ver.number, ver.number, ver.description].filter(Boolean).join(' '),
-        preview: previewCard('git-branch', t('mindmap:version.label', { number: ver.number }), formatDate(ver.date), renderMarkdown(ver.description || ''),
-          previewAttachments(ver.attachments, proj) + refsPreviewHTML(ver, proj)),
+        preview: function() {
+          return previewCard('git-branch', t('mindmap:version.label', { number: ver.number }), formatDate(ver.date), renderMarkdown(ver.description || ''),
+            previewAttachments(ver.attachments, proj) + refsPreviewHTML(ver, proj));
+        },
         action: function() { openMindMapEntity('version', ver.id); }
       });
     })(vNodes[v]);
@@ -2330,8 +3151,10 @@ export function renderMindMap(containerId, proj) {
           type: 'file',
           color: '#ff9500',
           searchText: [file.original_name, file.type].filter(Boolean).join(' '),
-          preview: previewCard('file', file.original_name,
-            (file.type ? file.type + ' • ' : '') + formatFileSize(file.size), ''),
+          preview: function() {
+            return previewCard('file', file.original_name,
+              (file.type ? file.type + ' • ' : '') + formatFileSize(file.size), '');
+          },
           action: function() { openMindMapEntity('file', file.id); }
         });
       } else if (entry.kind === 'path') {
@@ -2345,7 +3168,9 @@ export function renderMindMap(containerId, proj) {
           type: 'fsfile',
           color: '#ff9f0a',
           searchText: [base, p].filter(Boolean).join(' '),
-          preview: previewCard('file', base, escapeHTML(p), ''),
+          preview: function() {
+            return previewCard('file', base, escapeHTML(p), '');
+          },
           action: function() { openMindMapEntity('fsfile', p); }
         });
       }
@@ -2449,8 +3274,6 @@ export function renderMindMap(containerId, proj) {
     return e && nodeById[e.from] && nodeById[e.to] && e.from !== e.to;
   });
 
-  var svgLines = renderEdges(null, nodes, edges);
-
   // Рассчитываем начальный трансформ (центрирование) сразу, без задержки
   var sumX = 0, sumY = 0;
   for (var i = 0; i < nodes.length; i++) {
@@ -2470,14 +3293,11 @@ export function renderMindMap(containerId, proj) {
 
   var html = '';
   html += '<div class="mindmap-container mm-mounting" id="mindmapCanvas" style="width:100%;height:100%;position:relative;cursor:grab;background:var(--mindmap-bg);border-radius:var(--radius);border:1px solid var(--border);overflow:hidden">';
-  html += '<svg id="mindmapSvg" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;overflow:visible;transform:' + initTransform + '">' + svgLines + '</svg>';
-  html += '<div id="mindmapNodesLayer" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;transform:' + initTransform + '">';
-
-  for (var i = 0; i < nodes.length; i++) {
-    html += buildNodeHTML(nodes[i]);
-  }
-
-  html += '</div>';
+  // Пустой SVG оставлен только как совместимый трансформируемый контейнер;
+  // вся живая геометрия рисуется на canvas-сцене.
+  html += '<svg id="mindmapSvg" aria-hidden="true" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;overflow:visible;transform:' + initTransform + '"></svg>';
+  html += '<canvas class="mindmap-scene" id="mindmapScene"></canvas>';
+  html += '<div id="mindmapNodesLayer" style="position:absolute;top:0;left:0;width:' + svgWidth + 'px;height:' + svgHeight + 'px;pointer-events:none;transform-origin:0 0;transform:' + initTransform + '"></div>';
 
   // Мини-карта и панель управления (правый нижний угол)
   html += '<div class="mm-hud' + (showMinimap ? '' : ' minimap-hidden') + '" id="mmHud">';
@@ -2529,10 +3349,22 @@ export function renderMindMap(containerId, proj) {
     edgeDragOffset: null, // Смещение курсора относительно ручки изгиба
     selectMode: false,  // Режим массового выделения блоков
     selected: {},       // Карта выделенных узлов: id -> true
+    marquee: null,      // Активное выделение рамкой
+    marqueeEl: null,    // DOM-элемент рамки выделения
     searchQuery: '',
     searchMatches: [],
     searchIndex: -1,
-    searchExpanded: {}  // Группы, временно раскрытые поиском
+    searchExpanded: {}, // Группы, временно раскрытые поиском
+    scene: null,        // Canvas-сцена: связи и рамки групп
+    sceneDirty: false,
+    minimapDirty: false,
+    minimapBaseDirty: true,
+    edgeHover: null,    // Индекс связи под курсором
+    spatial: null,      // Пространственный индекс блоков
+    spatialIndex: createSpatialGrid(320),
+    spatialDirty: true,
+    selectionBarEl: null,
+    selectionMarks: {}
   };
 
   return html;
@@ -2555,8 +3387,8 @@ export function mountMindMap(containerId, proj) {
   data.containerId = containerId;
   data.mounted = true;
 
+  data.nodeEls = data.nodeEls || {};
   rebuildMindMapIndex(data);
-  measureNodeSizes(data);
   cacheEdgeElements(data, svgEl);
   // Начальная разметка SVG строится до измерения карточек (по размерам
   // по умолчанию), поэтому сразу пересчитываем линии по реальным границам.
@@ -2600,15 +3432,15 @@ export function mountMindMap(containerId, proj) {
       var world = minimapPointToWorld(clientX, clientY);
       var w = data.viewW, h = data.viewH;
       if (!w || !h) {
-        var c = document.getElementById(data.containerId);
+        var c = mindMapViewportEl(data);
         if (!c) return;
         w = data.viewW = c.clientWidth;
         h = data.viewH = c.clientHeight;
       }
       data.offsetX = w / 2 - world.x * data.scale;
       data.offsetY = h / 2 - world.y * data.scale;
-      updateTransform(svgEl, nodesLayer, data);
-      scheduleMindMapViewportSave(data);
+      data.viewDirty = true;
+      requestMindMapFrame();
     }
 
     function onMinimapDown(e) {
@@ -2618,6 +3450,8 @@ export function mountMindMap(containerId, proj) {
       hideNodePreview();
       setMindMapInteracting(data, true, true);
       data.mmPanDrag = true;
+      data.mmPanX = e.clientX;
+      data.mmPanY = e.clientY;
       var inner = document.getElementById('mmMinimapInner');
       data.minimapRect = inner ? inner.getBoundingClientRect() : null;
       panToMinimapPoint(e.clientX, e.clientY);
@@ -2625,11 +3459,24 @@ export function mountMindMap(containerId, proj) {
 
     function onMinimapMove(e) {
       if (!data.mmPanDrag) return;
-      panToMinimapPoint(e.clientX, e.clientY);
+      // Сохраняем последнюю позицию курсора и обновляем камеру раз в кадр.
+      data.mmPanX = e.clientX;
+      data.mmPanY = e.clientY;
+      if (data.mmPanRaf) return;
+      data.mmPanRaf = requestAnimationFrame(function() {
+        data.mmPanRaf = 0;
+        if (!data.mmPanDrag) return;
+        panToMinimapPoint(data.mmPanX, data.mmPanY);
+      });
     }
 
     function onMinimapUp() {
       if (!data.mmPanDrag) return;
+      if (data.mmPanRaf) {
+        cancelAnimationFrame(data.mmPanRaf);
+        data.mmPanRaf = 0;
+        panToMinimapPoint(data.mmPanX, data.mmPanY);
+      }
       data.mmPanDrag = false;
       data.minimapRect = null;
       setMindMapInteracting(data, false);
@@ -2646,9 +3493,10 @@ export function mountMindMap(containerId, proj) {
       e.preventDefault();
       hideNodePreview();
 
-      var rect = containerEl.getBoundingClientRect();
-      var mouseX = e.clientX - rect.left;
-      var mouseY = e.clientY - rect.top;
+      var vp = mindMapViewportEl(data) || containerEl;
+      var rect = vp.getBoundingClientRect();
+      var mouseX = e.clientX - rect.left - (vp.clientLeft || 0);
+      var mouseY = e.clientY - rect.top - (vp.clientTop || 0);
 
       var delta = e.deltaY > 0 ? -0.1 : 0.1;
       var newScale = Math.max(0.3, Math.min(2, data.scale + delta));
@@ -2672,15 +3520,15 @@ export function mountMindMap(containerId, proj) {
 
     // Перевод координат экрана в координаты полотна
     function screenToCanvas(clientX, clientY) {
-      var rect = containerEl.getBoundingClientRect();
+      var vp = mindMapViewportEl(data) || containerEl;
+      var rect = vp.getBoundingClientRect();
       return {
-        x: (clientX - rect.left - data.offsetX) / data.scale,
-        y: (clientY - rect.top - data.offsetY) / data.scale
+        x: (clientX - rect.left - (vp.clientLeft || 0) - data.offsetX) / data.scale,
+        y: (clientY - rect.top - (vp.clientTop || 0) - data.offsetY) / data.scale
       };
     }
 
-    function startEdgeDrag(target, e) {
-      var idx = parseInt(target.getAttribute('data-edge-hit'));
+    function startEdgeDrag(idx, e) {
       var ed = data.edges[idx];
       if (!ed) return;
       var a = getMmNode(data, ed.from);
@@ -2703,23 +3551,103 @@ export function mountMindMap(containerId, proj) {
       hideNodePreview();
       setMindMapInteracting(data, true);
       data.edgeDrag = idx;
-      containerEl.style.cursor = 'grabbing';
+      setMindMapCursor(data, 'grabbing');
+    }
+
+    // ---- Выделение блоков рамкой (marquee) в режиме выделения ----
+    // Рамку кладём внутрь холста карты (position:relative), а не в
+    // внешний .mindmap-host, иначе absolute-координаты считаются от
+    // другого предка и рамка уезжает.
+    function marqueeHost() {
+      return document.getElementById('mindmapCanvas') || containerEl;
+    }
+
+    function startMarquee(e) {
+      var additive = !!(e.shiftKey || e.ctrlKey || e.metaKey);
+      var base = {};
+      if (additive) {
+        var cur = selectedIds(data);
+        for (var i = 0; i < cur.length; i++) base[cur[i]] = true;
+      }
+      var host = marqueeHost();
+      // Прямоугольник хоста и индекс блоков готовятся один раз на старте:
+      // во время движения рамки нет ни одного чтения layout. Учитываем
+      // рамку самого контейнера (clientLeft/clientTop): absolute-потомок
+      // отсчитывается от padding-box, а getBoundingClientRect — от border-box.
+      ensureSpatialIndex(data);
+      var hostRect = host.getBoundingClientRect();
+      data.marquee = {
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastY: e.clientY,
+        host: host,
+        hostRect: {
+          left: hostRect.left + (host.clientLeft || 0),
+          top: hostRect.top + (host.clientTop || 0),
+          width: hostRect.width,
+          height: hostRect.height
+        },
+        additive: additive,
+        base: base,
+        active: false,
+        lastBox: null
+      };
+      hideNodePreview();
+      setMindMapInteracting(data, true, true);
+      setMindMapCursor(data, 'crosshair');
+      e.preventDefault();
+    }
+
+    function onDocMouseMoveMarquee(e) {
+      var m = data.marquee;
+      if (!m) return;
+      m.lastX = e.clientX;
+      m.lastY = e.clientY;
+      if (!m.active) {
+        if (Math.abs(m.lastX - m.startX) < 3 && Math.abs(m.lastY - m.startY) < 3) return;
+        m.active = true;
+      }
+      requestMindMapFrame();
+    }
+
+    function onDocMouseUpMarquee() {
+      var m = data.marquee;
+      if (!m) return;
+      if (m.active) flushMarqueeFrame(data);
+      data.marquee = null;
+      if (data.marqueeEl) {
+        data.marqueeEl.remove();
+        data.marqueeEl = null;
+      }
+      setMindMapInteracting(data, false);
+      setMindMapCursor(data, data.selectMode ? 'crosshair' : 'grab');
+      // Клик по пустому месту (без сдвига) снимает выделение, если оно не аддитивное.
+      if (!m.active && !m.additive) {
+        if (selectedIds(data).length) {
+          data.selected = {};
+          applySelectionUI(data);
+        }
+      }
     }
 
     // Панорамирование фона
     function onContainerMouseDown(e) {
-      if (e.button !== 0) return;
       if (e.target.closest && e.target.closest('.mm-selection-bar')) return;
       if (e.target.closest && e.target.closest('.mm-hud')) return;
 
-      // Перетаскивание связи (сгибание стрелки)
-      var edgeHit = e.target.closest && e.target.closest('[data-edge-hit]');
-      if (edgeHit) {
+      // Средняя кнопка мыши — панорамирование в любом режиме
+      if (e.button === 1) {
+        hideNodePreview();
+        data.dragging = true;
+        data.startX = e.clientX - data.offsetX;
+        data.startY = e.clientY - data.offsetY;
+        setMindMapInteracting(data, true, true);
+        setMindMapCursor(data, 'grabbing');
         e.preventDefault();
-        e.stopPropagation();
-        startEdgeDrag(edgeHit, e);
         return;
       }
+      if (e.button !== 0) return;
 
       if (data.dragNode) return;
       if (e.target.closest && e.target.closest('.mindmap-node')) return;
@@ -2727,11 +3655,31 @@ export function mountMindMap(containerId, proj) {
       hideNodePreview();
       if (data.linkMode) { cancelLinkMode(); return; }
 
+      // Shift + протяжка по фону рисует рамку выделения в любом режиме:
+      // в обычном — включает режим выделения, в режиме выделения —
+      // добавляет блоки к уже выбранным. Без клавиши фон панорамируется.
+      if (e.shiftKey) {
+        if (!data.selectMode) enterSelectMode(null);
+        startMarquee(e);
+        return;
+      }
+
+      // Перетаскивание связи (сгибание стрелки). Живой SVG заменён
+      // canvas-сценой, поэтому попадание по связи считается геометрически.
+      var edgeIdx = edgeIndexAtEvent(e);
+      if (edgeIdx >= 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        startEdgeDrag(edgeIdx, e);
+        return;
+      }
+
       data.dragging = true;
+      data.panClick = data.selectMode ? { x: e.clientX, y: e.clientY } : null;
       data.startX = e.clientX - data.offsetX;
       data.startY = e.clientY - data.offsetY;
       setMindMapInteracting(data, true, true);
-      containerEl.style.cursor = 'grabbing';
+      setMindMapCursor(data, 'grabbing');
       e.preventDefault();
     }
 
@@ -2755,12 +3703,15 @@ export function mountMindMap(containerId, proj) {
       data.edgeDrag = null;
       data.edgeDragOffset = null;
       setMindMapInteracting(data, false);
-      if (containerEl) containerEl.style.cursor = 'grab';
+      setMindMapCursor(data, data.selectMode ? 'crosshair' : 'grab');
       saveMindMapGraph();
     }
 
     function onDocMouseMovePan(e) {
       if (!data.dragging || data.dragNode) return;
+      if (data.panClick && (Math.abs(e.clientX - data.panClick.x) > 3 || Math.abs(e.clientY - data.panClick.y) > 3)) {
+        data.panClick = null;
+      }
       data.offsetX = e.clientX - data.startX;
       data.offsetY = e.clientY - data.startY;
       data.viewDirty = true;
@@ -2770,17 +3721,21 @@ export function mountMindMap(containerId, proj) {
     function onDocMouseUpPan() {
       if (!data.dragging) return;
       data.dragging = false;
+      var wasClick = !!(data.panClick && data.selectMode);
+      data.panClick = null;
       setMindMapInteracting(data, false);
-      if (containerEl) containerEl.style.cursor = 'grab';
+      setMindMapCursor(data, data.selectMode ? 'crosshair' : 'grab');
+      // Клик по фону в режиме выделения снимает выделение и выходит из режима.
+      if (wasClick) { exitSelectMode(); return; }
       saveMindMapViewport(data);
     }
 
     // Двойной клик — выпрямление связи или центрирование
     function onDblClick(e) {
-      var edgeHit = e.target.closest && e.target.closest('[data-edge-hit]');
-      if (edgeHit) {
+      if (e.target.closest && e.target.closest('.mindmap-node')) return;
+      var idx = edgeIndexAtEvent(e);
+      if (idx >= 0) {
         e.preventDefault();
-        var idx = parseInt(edgeHit.getAttribute('data-edge-hit'));
         var ed = data.edges[idx];
         if (ed) {
           clearEdgeBend(ed);
@@ -2789,23 +3744,54 @@ export function mountMindMap(containerId, proj) {
         }
         return;
       }
-      if (e.target.closest && e.target.closest('.mindmap-node')) return;
       centerMindMap();
     }
 
     // ПКМ по фону — меню создания; ПКМ по связи — меню связи
     function onContextMenu(e) {
-      var edgeHit = e.target.closest && e.target.closest('[data-edge-hit]');
-      if (edgeHit) {
+      if (e.target.closest && e.target.closest('.mindmap-node')) return;
+      var idx = edgeIndexAtEvent(e);
+      if (idx >= 0) {
         if (data.selectMode) { e.preventDefault(); return; }
         e.preventDefault();
-        showEdgeMenu(e, parseInt(edgeHit.getAttribute('data-edge-hit')));
+        showEdgeMenu(e, idx);
         return;
       }
-      if (e.target.closest('.mindmap-node')) return;
       e.preventDefault();
       if (data.selectMode) return;
       showMindMapMenu(e, data.proj);
+    }
+
+    function edgeIndexAtEvent(e) {
+      if (!data.edges || !data.edges.length) return -1;
+      var p = screenToCanvas(e.clientX, e.clientY);
+      return hitTestEdge(data, p.x, p.y, 11 / (data.scale || 1));
+    }
+
+    // Подсветка связи под курсором: hit-test не чаще одного раза за кадр
+    // и только когда пользователь ничем не занят.
+    var hoverRaf = 0;
+    var hoverX = 0, hoverY = 0;
+    function onDocMouseMoveHover(e) {
+      if (data.selectMode || data.dragging || data.dragNode || data.marquee || data.edgeDrag != null) return;
+      if (e.target && e.target.closest && e.target.closest('.mindmap-node')) {
+        if (data.edgeHover != null) { data.edgeHover = null; markSceneDirty(data); }
+        return;
+      }
+      hoverX = e.clientX;
+      hoverY = e.clientY;
+      if (hoverRaf) return;
+      hoverRaf = requestAnimationFrame(function() {
+        hoverRaf = 0;
+        if (data !== window._mindmapData || !data.mounted) return;
+        if (data.selectMode || data.dragging || data.dragNode || data.marquee || data.edgeDrag != null) return;
+        var idx = edgeIndexAtEvent({ clientX: hoverX, clientY: hoverY });
+        if (idx < 0) idx = null;
+        if (data.edgeHover !== idx) {
+          data.edgeHover = idx;
+          markSceneDirty(data);
+        }
+      });
     }
 
     // Esc — отмена режима связывания / выделения
@@ -2816,76 +3802,102 @@ export function mountMindMap(containerId, proj) {
       if (data.linkMode) cancelLinkMode();
     }
 
-    // Привязка обработчиков к узлу (используется и для новых узлов)
-    function bindNode(nodeEl) {
-      if (!nodeEl || nodeEl.dataset.bound) return;
-      nodeEl.dataset.bound = '1';
+    // Делегирование событий карточек: один набор слушателей на слой вместо
+    // пяти слушателей на каждую из тысяч карточек.
+    function nodeFromEvent(e) {
+      return e.target && e.target.closest ? e.target.closest('.mindmap-node') : null;
+    }
+    function onNodesClick(e) {
+      var nodeEl = nodeFromEvent(e);
+      if (!nodeEl) return;
+      if (data.wasDragged) { data.wasDragged = false; e.stopPropagation(); return; }
+      e.stopPropagation();
       var nodeId = nodeEl.dataset.nodeId;
-
-      nodeEl.addEventListener('click', function(e) {
-        if (data.wasDragged) { data.wasDragged = false; e.stopPropagation(); return; }
-        e.stopPropagation();
-        if (data.selectMode) {
-          var sn = getMmNode(data, nodeId);
-          if (sn && !sn.isRoot && !isHeading(sn)) toggleNodeSelected(nodeId);
-          return;
-        }
-        if (data.linkMode) { handleLinkClick(nodeId); return; }
-        var node = getMmNode(data, nodeId);
-        if (node && node.action) { node.action(); return; }
-        if (node && isHeading(node) && (node.childrenCount || 0) > 0) {
-          toggleHeadingCollapse(nodeId);
-        }
-      });
-
-      nodeEl.addEventListener('contextmenu', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (data.selectMode) { clearNodeContextHighlight(); return; }
-        showNodeMenu(e, nodeId);
-        if (mindMapMenuEl) {
-          clearNodeContextHighlight();
-          nodeEl.classList.add('mm-node-context');
-        }
-      });
-
-      nodeEl.addEventListener('mouseenter', function() {
-        if (data.selectMode) return;
-        scheduleNodePreview(nodeEl, data);
-      });
-      nodeEl.addEventListener('mouseleave', function() {
-        hideNodePreview();
-      });
-
-      nodeEl.addEventListener('mousedown', function(e) {
-        if (e.button !== 0) return;
-        window._mindmapNodeDragStart(e, nodeId);
-      });
+      if (data.selectMode) {
+        var sn = getMmNode(data, nodeId);
+        if (sn && !sn.isRoot && !isHeading(sn)) toggleNodeSelected(nodeId);
+        return;
+      }
+      if (data.linkMode) { handleLinkClick(nodeId); return; }
+      var node = getMmNode(data, nodeId);
+      if (node && node.action) { node.action(); return; }
+      if (node && isHeading(node) && (node.childrenCount || 0) > 0) {
+        toggleHeadingCollapse(nodeId);
+      }
     }
+    function onNodesContextMenu(e) {
+      var nodeEl = nodeFromEvent(e);
+      if (!nodeEl) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var nodeId = nodeEl.dataset.nodeId;
+      if (data.selectMode) { clearNodeContextHighlight(); return; }
+      showNodeMenu(e, nodeId);
+      if (mindMapMenuEl) {
+        clearNodeContextHighlight();
+        nodeEl.classList.add('mm-node-context');
+      }
+    }
+    function onNodesMouseOver(e) {
+      if (data.selectMode) return;
+      var nodeEl = nodeFromEvent(e);
+      if (!nodeEl) return;
+      if (e.relatedTarget && nodeEl.contains(e.relatedTarget)) return;
+      scheduleNodePreview(nodeEl, data);
+    }
+    function onNodesMouseOut(e) {
+      var nodeEl = nodeFromEvent(e);
+      if (!nodeEl) return;
+      if (e.relatedTarget && nodeEl.contains(e.relatedTarget)) return;
+      hideNodePreview();
+    }
+    function onNodesMouseDown(e) {
+      if (e.button !== 0) return;
+      var nodeEl = nodeFromEvent(e);
+      if (!nodeEl) return;
+      window._mindmapNodeDragStart(e, nodeEl.dataset.nodeId);
+    }
+    nodesLayer.addEventListener('click', onNodesClick);
+    nodesLayer.addEventListener('contextmenu', onNodesContextMenu);
+    nodesLayer.addEventListener('mouseover', onNodesMouseOver);
+    nodesLayer.addEventListener('mouseout', onNodesMouseOut);
+    nodesLayer.addEventListener('mousedown', onNodesMouseDown);
 
-    data.bindNode = bindNode;
+    // Новые узлы (например, заголовок группы) обслуживаются теми же
+    // делегированными слушателями — отдельная привязка не нужна.
+    data.bindNode = function() {};
     data.screenToCanvas = screenToCanvas;
-    var nodeElements = containerEl.querySelectorAll('.mindmap-node');
-    for (var i = 0; i < nodeElements.length; i++) {
-      bindNode(nodeElements[i]);
-    }
     updateGroupFrames(data);
 
     // ---- Поиск по блокам ----
     var searchInput = document.getElementById('mmSearch');
+    var searchTimer = 0;
 
+    function flushSearchInput(focus) {
+      if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
+      applyMindMapSearch(data, { reset: true, focus: focus !== false });
+    }
     function onSearchInput() {
-      applyMindMapSearch(data, { reset: true, focus: true });
+      // Ввод не должен запускать перебор карты на каждый символ: применяем
+      // запрос после короткой паузы, а Enter/Escape срабатывают сразу.
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(function() {
+        searchTimer = 0;
+        if (data !== window._mindmapData) return;
+        applyMindMapSearch(data, { reset: true, focus: true });
+      }, 90);
     }
     function onSearchKeyDown(e) {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (searchTimer) flushSearchInput(false);
         moveMindMapSearch(data, e.shiftKey ? -1 : 1);
       } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         if (searchInput && searchInput.value) {
           searchInput.value = '';
+          if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
           applyMindMapSearch(data, { reset: true, focus: false });
         } else if (searchInput) {
           searchInput.blur();
@@ -3152,18 +4164,32 @@ export function mountMindMap(containerId, proj) {
     containerEl.addEventListener('contextmenu', onContextMenu);
     document.addEventListener('mousemove', onDocMouseMovePan);
     document.addEventListener('mouseup', onDocMouseUpPan);
+    document.addEventListener('mousemove', onDocMouseMoveMarquee);
+    document.addEventListener('mouseup', onDocMouseUpMarquee);
     document.addEventListener('mousemove', onDocMouseMoveNode);
     document.addEventListener('mouseup', onDocMouseUpNode);
     document.addEventListener('mousemove', onDocMouseMoveEdge);
     document.addEventListener('mouseup', onDocMouseUpEdge);
+    document.addEventListener('mousemove', onDocMouseMoveHover);
     document.addEventListener('keydown', onKeyDown);
+
+    // Индексы для hit-test и выделения строятся в простое после первой
+    // отрисовки, чтобы не удлинять открытие карты и не подвешивать первый
+    // жест пользователя.
+    scheduleIdleIndexWarmup(data);
 
     // Снимаем все слушатели при повторном рендере
     currentCleanup = function() {
+      if (data.idleIndexHandle && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(data.idleIndexHandle);
+        data.idleIndexHandle = 0;
+      }
       if (mmResizeObserver) { mmResizeObserver.disconnect(); mmResizeObserver = null; }
       if (data.interactTimer) { clearTimeout(data.interactTimer); data.interactTimer = null; }
       if (data.viewSaveTimer) { clearTimeout(data.viewSaveTimer); data.viewSaveTimer = null; }
       if (data.dragRaf) { cancelAnimationFrame(data.dragRaf); data.dragRaf = 0; }
+      if (data.mmPanRaf) { cancelAnimationFrame(data.mmPanRaf); data.mmPanRaf = 0; }
+      if (hoverRaf) { cancelAnimationFrame(hoverRaf); hoverRaf = 0; }
       hideSnapLines(data);
       setMindMapInteracting(data, false);
       if (hudEl) hudEl.removeEventListener('click', onHudClick);
@@ -3176,11 +4202,22 @@ export function mountMindMap(containerId, proj) {
       containerEl.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('mousemove', onDocMouseMovePan);
       document.removeEventListener('mouseup', onDocMouseUpPan);
+      document.removeEventListener('mousemove', onDocMouseMoveMarquee);
+      document.removeEventListener('mouseup', onDocMouseUpMarquee);
+      if (data.marqueeEl) { data.marqueeEl.remove(); data.marqueeEl = null; }
+      data.marquee = null;
       document.removeEventListener('mousemove', onDocMouseMoveNode);
       document.removeEventListener('mouseup', onDocMouseUpNode);
       document.removeEventListener('mousemove', onDocMouseMoveEdge);
       document.removeEventListener('mouseup', onDocMouseUpEdge);
+      document.removeEventListener('mousemove', onDocMouseMoveHover);
       document.removeEventListener('keydown', onKeyDown);
+      nodesLayer.removeEventListener('click', onNodesClick);
+      nodesLayer.removeEventListener('contextmenu', onNodesContextMenu);
+      nodesLayer.removeEventListener('mouseover', onNodesMouseOver);
+      nodesLayer.removeEventListener('mouseout', onNodesMouseOut);
+      nodesLayer.removeEventListener('mousedown', onNodesMouseDown);
+      if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
       if (searchInput) {
         searchInput.removeEventListener('input', onSearchInput);
         searchInput.removeEventListener('keydown', onSearchKeyDown);
@@ -3208,6 +4245,14 @@ function applyInitialMindMapViewport(data, w, h) {
     updateTransform(svgEl, nodesLayer, data);
   } else {
     fitMindMapView(data);
+    // Размеры карточек измеряются по мере появления в видимой области.
+    // Если из-за уточнённых размеров подгонка сдвинулась, повторяем её
+    // (обычно хватает одного-двух проходов), пока набор не стабилизируется.
+    for (var pass = 0; pass < 3; pass++) {
+      var epoch = data.mmSizeEpoch || 0;
+      fitMindMapView(data);
+      if ((data.mmSizeEpoch || 0) === epoch) break;
+    }
   }
 
   var canvasEl = document.getElementById('mindmapCanvas');
@@ -3218,7 +4263,7 @@ function applyInitialMindMapViewport(data, w, h) {
 // мировую точку в центре экрана и масштаб.
 function reconcileMindMapViewport(data) {
   if (!data || !data.mounted) return;
-  var containerEl = document.getElementById(data.containerId);
+  var containerEl = mindMapViewportEl(data);
   if (!containerEl) return;
 
   var w = containerEl.clientWidth;
@@ -3248,7 +4293,7 @@ function reconcileMindMapViewport(data) {
 // Подгоняет масштаб под содержимое карты (не увеличивает больше 100%)
 function fitMindMapView(data) {
   if (!data) return;
-  var containerEl = document.getElementById(data.containerId);
+  var containerEl = mindMapViewportEl(data);
   var svgEl = document.getElementById('mindmapSvg');
   var nodesLayer = document.getElementById('mindmapNodesLayer');
   if (!containerEl || !svgEl || !nodesLayer) return;
@@ -3289,7 +4334,7 @@ function centerMindMap(keepScale) {
   var data = window._mindmapData;
   if (!data) return;
   
-  var containerEl = document.getElementById(data.containerId);
+  var containerEl = mindMapViewportEl(data);
   var svgEl = document.getElementById('mindmapSvg');
   var nodesLayer = document.getElementById('mindmapNodesLayer');
   if (!containerEl || !svgEl || !nodesLayer) return;
@@ -3321,8 +4366,30 @@ function centerMindMap(keepScale) {
 function updateTransform(svgEl, nodesLayer, data) {
   if (!svgEl || !nodesLayer || !data) return;
   var transformCss = 'translate3d(' + data.offsetX + 'px, ' + data.offsetY + 'px, 0) scale(' + data.scale + ')';
-  svgEl.style.transform = transformCss;
-  nodesLayer.style.transform = transformCss;
+  if (data.lastTransformCss !== transformCss) {
+    data.lastTransformCss = transformCss;
+    svgEl.style.transform = transformCss;
+    nodesLayer.style.transform = transformCss;
+  }
+  // Карточки создаются только для видимой области: после смены камеры
+  // набор DOM-карточек синхронизируется до отрисовки сцены.
+  refreshVisibleNodes(data);
+  // Canvas-сцена живёт в экранных координатах и должна быть перерисована
+  // в том же кадре, что и сдвиг/масштаб DOM-слоя карточек. Внутри кадра
+  // это сделает flushMindMapFrame, вне кадра (кнопки зума, resize) —
+  // синхронно, чтобы линии и карточки не разъезжались на один кадр.
+  data.sceneDirty = true;
+  if (!data.inFrame) {
+    if (data.mounted) {
+      drawScene(data);
+      if (data.minimapDirty || data.dirtyNodeIds || data.dirtyEdgeIndex != null ||
+          data.viewDirty || (data.marquee && data.marquee.active)) {
+        requestMindMapFrame();
+      }
+    } else {
+      requestMindMapFrame();
+    }
+  }
   // textContent трогаем только когда процент реально изменился —
   // иначе каждый кадр впустую инвалидирует layout панели.
   var pct = Math.round(data.scale * 100);
@@ -3347,7 +4414,11 @@ function invalidateNodeSearchHighlight(data, id) {
 
 function mindMapNodeMatchesSearch(node, terms) {
   if (!node || !terms.length) return false;
-  var haystack = [node.label, node.sub, node.searchText].filter(Boolean).join('\n').toLowerCase();
+  var haystack = node._mmSearchHay;
+  if (haystack === undefined) {
+    haystack = [node.label, node.sub, node.searchText].filter(Boolean).join('\n').toLowerCase();
+    node._mmSearchHay = haystack;
+  }
   for (var i = 0; i < terms.length; i++) {
     if (haystack.indexOf(terms[i]) === -1) return false;
   }
@@ -3374,7 +4445,7 @@ function restoreSearchExpanded(data) {
 function focusMindMapNode(data, nodeId) {
   var node = getMmNode(data, nodeId);
   if (!node || node.hidden) return;
-  var containerEl = document.getElementById(data.containerId);
+  var containerEl = mindMapViewportEl(data);
   var svgEl = document.getElementById('mindmapSvg');
   var nodesLayer = document.getElementById('mindmapNodesLayer');
   if (!containerEl || !svgEl || !nodesLayer) return;
@@ -3453,8 +4524,13 @@ function applyMindMapSearch(data, opts) {
   var currentId = data.searchIndex >= 0 ? matches[data.searchIndex] : null;
   var matchMap = {};
   for (var k = 0; k < matches.length; k++) matchMap[matches[k]] = true;
+  // Карта совпадений хранится в данных: по ней карточки, созданные
+  // при прокрутке/зуме, сразу получают подсветку поиска.
+  data.searchMatchMap = matchMap;
 
   var searching = terms.length > 0;
+  var container = document.getElementById(data.containerId);
+  if (container) container.classList.toggle('mm-searching', searching);
   var visual = data.searchVisual || (data.searchVisual = {});
   var highlighted = data.searchHighlight || (data.searchHighlight = {});
   var refs = data.searchEls || (data.searchEls = {});
@@ -3469,10 +4545,10 @@ function applyMindMapSearch(data, opts) {
     var st = visual[nid] || (visual[nid] = {});
     var isMatchCls = searching && isMatch;
     var isCurrentCls = searching && nid === currentId;
-    var isDimCls = searching && !isMatch;
+    // Приглушение остальных карточек делает контейнерный класс
+    // .mm-searching — без записи класса в каждую из тысяч карточек.
     if (st.match !== isMatchCls) { el.classList.toggle('mm-search-match', isMatchCls); st.match = isMatchCls; }
     if (st.current !== isCurrentCls) { el.classList.toggle('mm-search-current', isCurrentCls); st.current = isCurrentCls; }
-    if (st.dim !== isDimCls) { el.classList.toggle('mm-search-dim', isDimCls); st.dim = isDimCls; }
 
     var needHighlight = searching && isMatch;
     if (needHighlight) {
@@ -3527,7 +4603,8 @@ function ensureCanvasBounds(data) {
   var nodesLayer = document.getElementById('mindmapNodesLayer');
   if (!svg || !data || !nodesLayer) return;
 
-  // Пересчитываем границы всех узлов и расширяем полотно при необходимости
+  // Полотно вычисляется в начальном мире: старый фиксированный размер
+  // 2000×2000 мог обрезать большие карты. Держим его с запасом по границам.
   var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (var i = 0; i < data.nodes.length; i++) {
     var nx = data.nodes[i].x;
@@ -3538,194 +4615,48 @@ function ensureCanvasBounds(data) {
     if (ny > maxY) maxY = ny;
   }
   var padding = 150;
-  var neededWidth = (maxX - minX) + padding * 2;
-  var neededHeight = (maxY - minY) + padding * 2;
-  var currentWidth = parseInt(svg.style.width);
-  var currentHeight = parseInt(svg.style.height);
-  if (neededWidth > currentWidth || neededHeight > currentHeight) {
-    var w = Math.max(currentWidth, neededWidth);
-    var h = Math.max(currentHeight, neededHeight);
-    svg.style.width = w + 'px';
-    svg.style.height = h + 'px';
-    nodesLayer.style.width = w + 'px';
-    nodesLayer.style.height = h + 'px';
-  }
+  var neededWidth = (maxX > 0 ? maxX : 0) - (minX < 0 ? minX : 0) + padding * 2;
+  var neededHeight = (maxY > 0 ? maxY : 0) - (minY < 0 ? minY : 0) + padding * 2;
+  var maxW = Math.max(2000, Math.ceil(neededWidth));
+  var maxH = Math.max(2000, Math.ceil(neededHeight));
+  var w = Math.max(parseInt(svg.style.width, 10) || 0, maxW);
+  var h = Math.max(parseInt(svg.style.height, 10) || 0, maxH);
+  if (svg.style.width !== w + 'px') svg.style.width = w + 'px';
+  if (svg.style.height !== h + 'px') svg.style.height = h + 'px';
+  if (nodesLayer.style.width !== w + 'px') nodesLayer.style.width = w + 'px';
+  if (nodesLayer.style.height !== h + 'px') nodesLayer.style.height = h + 'px';
 }
 
 // Показывает/прячет уже нарисованные связи по видимости их концов.
 // Позволяет сворачивать/разворачивать группы и искать без пересборки SVG.
+// Живой SVG-слой связей заменён canvas-сценой. Функции оставлены как
+// точки инвалидации, чтобы действия с картой не пересобирали DOM.
 function syncSvgVisibility(data) {
-  if (!data || !data.edgeEls) return;
-  var els = data.edgeEls;
-  for (var rid in els.rootLinks) {
-    var link = els.rootLinks[rid];
-    var rn = getMmNode(data, rid);
-    var show = !!(showRootLinks && rn && !rn.hidden);
-    var linkDisp = show ? '' : 'none';
-    if (link.style.display !== linkDisp) link.style.display = linkDisp;
-  }
-  for (var i = 0; i < (data.edges || []).length; i++) {
-    var entry = els.edges[i];
-    if (!entry || !entry.g) continue;
-    var ed = data.edges[i];
-    var a = ed && getMmNode(data, ed.from);
-    var b = ed && getMmNode(data, ed.to);
-    var edgeDisp = (a && b && !a.hidden && !b.hidden) ? '' : 'none';
-    if (entry.g.style.display !== edgeDisp) entry.g.style.display = edgeDisp;
-  }
+  invalidateScene(data);
 }
 
 function updateSvgLines(data) {
-  var svg = document.getElementById('mindmapSvg');
-  if (!svg || !data) return;
-  ensureCanvasBounds(data);
-  var payload = renderEdges(data, data.nodes, data.edges);
-  svg.innerHTML = payload;
-  cacheEdgeElements(data, svg);
-  syncSvgVisibility(data);
+  if (!data) return;
+  invalidateScene(data);
+  if (data.minimap) {
+    data.minimapBaseDirty = true;
+    data.minimapDirty = true;
+  }
   scheduleMinimapRefresh(data);
 }
 
-// Кэширует элементы связей, чтобы во время drag менять только их атрибуты.
-function cacheEdgeElements(data, svg) {
-  var els = { rootLinks: {}, edges: [], edgesByNode: {} };
-  var rootEls = svg.querySelectorAll('.mm-root-link');
-  for (var i = 0; i < rootEls.length; i++) {
-    els.rootLinks[rootEls[i].getAttribute('data-mm-root')] = rootEls[i];
-  }
+function cacheEdgeElements() {}
 
-  var groups = svg.querySelectorAll('.mm-edge');
-  for (var g = 0; g < groups.length; g++) {
-    var group = groups[g];
-    var idx = parseInt(group.getAttribute('data-edge-i'), 10);
-    if (!isFinite(idx)) continue;
-    var paths = group.querySelectorAll('path');
-    els.edges[idx] = {
-      g: group,
-      line: paths[0] || null,
-      hit: paths[1] || null,
-      handle: group.querySelector('circle')
-    };
-    var ed = data.edges && data.edges[idx];
-    if (!ed) continue;
-    (els.edgesByNode[ed.from] || (els.edgesByNode[ed.from] = [])).push(idx);
-    (els.edgesByNode[ed.to] || (els.edgesByNode[ed.to] = [])).push(idx);
-  }
-
-  data.edgeEls = els;
+function updateCustomEdge(data) {
+  invalidateScene(data);
 }
 
-// Переставляет линию «корень → блок» по актуальным границам обоих блоков.
-function applyRootLinkGeometry(data, link, root, target) {
-  if (!link || !root || !target) return;
-  var e = edgeAnchors(data, root, target);
-  link.setAttribute('x1', fmtNum(e.s.x));
-  link.setAttribute('y1', fmtNum(e.s.y));
-  link.setAttribute('x2', fmtNum(e.t.x));
-  link.setAttribute('y2', fmtNum(e.t.y));
+function updateEdgesForNodes(data) {
+  invalidateScene(data);
 }
 
-// Обновляет геометрию одной связи (включая ручку изгиба).
-function updateCustomEdge(data, idx) {
-  var ed = data && data.edges && data.edges[idx];
-  var entry = data && data.edgeEls && data.edgeEls.edges[idx];
-  if (!ed || !entry) return;
-  var a = getMmNode(data, ed.from);
-  var b = getMmNode(data, ed.to);
-  if (!a || !b) return;
-
-  var d = edgePathD(data, a, b, ed);
-  if (entry.lastD !== d) {
-    entry.lastD = d;
-    if (entry.line) entry.line.setAttribute('d', d);
-    if (entry.hit) entry.hit.setAttribute('d', d);
-  }
-
-  var bent = hasEdgeBend(ed);
-  if (bent) {
-    if (!entry.handle && entry.g) {
-      var circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-      circle.setAttribute('data-edge-hit', String(idx));
-      circle.setAttribute('r', '6');
-      circle.setAttribute('style', 'fill:var(--accent);pointer-events:all;cursor:grab');
-      entry.g.appendChild(circle);
-      entry.handle = circle;
-    }
-    if (entry.handle) {
-      var h = edgeHandle(data, a, b, ed);
-      entry.handle.setAttribute('cx', fmtNum(h.x));
-      entry.handle.setAttribute('cy', fmtNum(h.y));
-    }
-  } else if (entry.handle) {
-    entry.handle.remove();
-    entry.handle = null;
-  }
-}
-
-// Инкрементально сдвигает только те связи, которые касаются изменившихся блоков.
-function updateEdgesForNodes(data, ids, uniform) {
-  if (!data) return;
-  if (!data.edgeEls) {
-    var svg = document.getElementById('mindmapSvg');
-    if (!svg) return;
-    cacheEdgeElements(data, svg);
-  }
-  var els = data.edgeEls;
-  if (!els) return;
-  var root = getMmNode(data, 'root');
-
-  if (ids['root'] && showRootLinks && root) {
-    for (var rid in els.rootLinks) {
-      var rtarget = getMmNode(data, rid);
-      if (rtarget && !rtarget.hidden) applyRootLinkGeometry(data, els.rootLinks[rid], root, rtarget);
-    }
-  }
-
-  for (var nid in ids) {
-    var n = getMmNode(data, nid);
-    if (!n) continue;
-    var link = els.rootLinks[nid];
-    if (link && !n.hidden) applyRootLinkGeometry(data, link, root, n);
-    var list = els.edgesByNode[nid];
-    if (!list) continue;
-    for (var i = 0; i < list.length; i++) {
-      var idx = list[i];
-      var ed = data.edges && data.edges[idx];
-      if (!ed) continue;
-      var ea = getMmNode(data, ed.from);
-      var eb = getMmNode(data, ed.to);
-      // Скрытые связи не видны; их геометрия обновится при показе концов.
-      if (!ea || !eb || ea.hidden || eb.hidden) continue;
-      // Оба конца сдвинулись одинаково (перетаскивание группы) —
-      // относительная геометрия связи не изменилась.
-      if (uniform && uniform.ids && uniform.ids[ed.from] && uniform.ids[ed.to]) continue;
-      updateCustomEdge(data, idx);
-    }
-  }
-}
-
-// После смены размеров карточек пересчитывает все линии от корня и стрелки.
 function updateAllEdgeGeometry(data) {
-  if (!data) return;
-  if (!data.edgeEls) {
-    var svg = document.getElementById('mindmapSvg');
-    if (!svg) return;
-    cacheEdgeElements(data, svg);
-  }
-  var els = data.edgeEls;
-  if (!els) return;
-  var root = getMmNode(data, 'root');
-  for (var rid in els.rootLinks) {
-    var rtarget = getMmNode(data, rid);
-    if (rtarget && !rtarget.hidden) applyRootLinkGeometry(data, els.rootLinks[rid], root, rtarget);
-  }
-  for (var i = 0; i < (data.edges || []).length; i++) {
-    var ed = data.edges[i];
-    var ea = getMmNode(data, ed.from);
-    var eb = getMmNode(data, ed.to);
-    if (!ea || !eb || ea.hidden || eb.hidden) continue;
-    updateCustomEdge(data, i);
-  }
+  invalidateScene(data);
 }
 
 // Рисует рёбра «корень → узел» и произвольные связи между блоками
@@ -3850,48 +4781,63 @@ function clearEdgeBend(ed) {
 
 var MM_NODE_RADIUS = 15;
 
-// Точка выхода луча из центра блока на границу скруглённого прямоугольника.
-// В отличие от фиксированных сторон (верх/низ/лево/право), такая точка
-// непрерывно скользит по периметру карточки при изменении направления луча.
-function roundedRectBorderPoint(data, n, ux, uy) {
-  var size = nodeSize(data, n);
-  var hw = (size.w || 128) / 2;
-  var hh = (size.h || 44) / 2;
+// Расстояние от центра блока до границы скруглённого прямоугольника
+// вдоль единичного луча (ux, uy) — без создания объектов для горячего цикла.
+function rectBorderOffset(size, ux, uy) {
+  var s = size || MM_DEFAULT_NODE_SIZE;
+  var hw = (s.w || 128) / 2;
+  var hh = (s.h || 44) / 2;
   var r = Math.min(MM_NODE_RADIUS, hw, hh);
   var ax = Math.abs(ux);
   var ay = Math.abs(uy);
-  var t;
-
   if (ax <= 1e-9) {
-    t = hh / Math.max(ay, 1e-9);
-  } else if (ay <= 1e-9) {
-    t = hw / ax;
-  } else {
-    var tx = hw / ax;
-    if (ay * tx <= hh - r) {
-      t = tx;
-    } else {
-      var ty = hh / ay;
-      if (ax * ty <= hw - r) {
-        t = ty;
-      } else {
-        // Луч пересекает скруглённый угол: ищем дальнюю точку
-        // пересечения с окружностью угла.
-        var cx = hw - r;
-        var cy = hh - r;
-        var dot = ax * cx + ay * cy;
-        var c = cx * cx + cy * cy - r * r;
-        var disc = dot * dot - c;
-        t = disc >= 0 ? dot + Math.sqrt(disc) : Math.min(tx, ty);
-      }
-    }
+    return hh / Math.max(ay, 1e-9);
   }
+  if (ay <= 1e-9) {
+    return hw / ax;
+  }
+  var tx = hw / ax;
+  if (ay * tx <= hh - r) return tx;
+  var ty = hh / ay;
+  if (ax * ty <= hw - r) return ty;
+  // Луч пересекает скруглённый угол: ищем дальнюю точку пересечения
+  // с окружностью угла.
+  var cx = hw - r;
+  var cy = hh - r;
+  var dot = ax * cx + ay * cy;
+  var c = cx * cx + cy * cy - r * r;
+  var disc = dot * dot - c;
+  return disc >= 0 ? dot + Math.sqrt(disc) : Math.min(tx, ty);
+}
 
+// Точка выхода луча из центра блока на границу скруглённого прямоугольника.
+// В отличие от фиксированных сторон (верх/низ/лево/право), такая точка
+// непрерывно скользит по периметру карточки при изменении направления луча.
+function roundedRectBorderPoint(data, n, ux, uy, size) {
+  var s = size || nodeSize(data, n);
+  var t = rectBorderOffset(s, ux, uy);
   return { x: n.x + ux * t, y: n.y + uy * t };
 }
 
+// Точки стыка прямой связи «a → b» сразу дописываются числами в буфер:
+// x1, y1, x2, y2. Раньше на каждую линию создавалось четыре объекта.
+function pushCenterLine(out, a, b, sa, sb) {
+  var dx = b.x - a.x;
+  var dy = b.y - a.y;
+  var len = Math.sqrt(dx * dx + dy * dy);
+  var ux = 1;
+  var uy = 0;
+  if (len > EDGE_EPS) {
+    ux = dx / len;
+    uy = dy / len;
+  }
+  var ta = rectBorderOffset(sa, ux, uy);
+  var tb = rectBorderOffset(sb, -ux, -uy);
+  out.push(a.x + ux * ta, a.y + uy * ta, b.x - ux * tb, b.y - uy * tb);
+}
+
 // Точки стыка прямой связи: на линии центров блоков.
-function centerLineAnchors(data, a, b) {
+function centerLineAnchors(data, a, b, sa, sb) {
   var dx = b.x - a.x;
   var dy = b.y - a.y;
   var len = Math.sqrt(dx * dx + dy * dy);
@@ -3902,8 +4848,8 @@ function centerLineAnchors(data, a, b) {
     uy = dy / len;
   }
   return {
-    s: roundedRectBorderPoint(data, a, ux, uy),
-    t: roundedRectBorderPoint(data, b, -ux, -uy)
+    s: roundedRectBorderPoint(data, a, ux, uy, sa),
+    t: roundedRectBorderPoint(data, b, -ux, -uy, sb)
   };
 }
 
@@ -3922,10 +4868,7 @@ function legacyBendPoint(data, a, b, ed) {
 
 // Точки стыка изогнутой связи: луч из центра каждого блока идёт к ручке.
 // Сдвинули линию вправо — оба стыка плавно скользят по краям вправо.
-function edgeAnchors(data, a, b, ed) {
-  if (!ed || !hasEdgeBend(ed)) return centerLineAnchors(data, a, b);
-  var h = edgeWaypoint(data, a, b, ed);
-
+function edgeAnchorsAt(data, a, b, h, sa, sb) {
   var cdx = b.x - a.x;
   var cdy = b.y - a.y;
   var clen = Math.sqrt(cdx * cdx + cdy * cdy);
@@ -3945,9 +4888,15 @@ function edgeAnchors(data, a, b, ed) {
   var buy = blen > EDGE_EPS ? bdy / blen : -fuy;
 
   return {
-    s: roundedRectBorderPoint(data, a, aux, auy),
-    t: roundedRectBorderPoint(data, b, bux, buy)
+    s: roundedRectBorderPoint(data, a, aux, auy, sa),
+    t: roundedRectBorderPoint(data, b, bux, buy, sb)
   };
+}
+
+function edgeAnchors(data, a, b, ed, sa, sb) {
+  if (!ed || !hasEdgeBend(ed)) return centerLineAnchors(data, a, b, sa, sb);
+  var h = edgeWaypoint(data, a, b, ed);
+  return edgeAnchorsAt(data, a, b, h, sa, sb);
 }
 
 // Точка-ручка изогнутого ребра (через неё проходит кривая).
@@ -4036,6 +4985,46 @@ function bendPathD(s, h, t) {
   return d;
 }
 
+function traceBendPath(ctx, s, h, t) {
+  var chord = unitVector(s, t);
+  var toH = unitVector(s, h);
+  var fromH = unitVector(h, t);
+  var tMid = chord;
+  if (!tMid) {
+    if (toH) tMid = { x: -toH.y, y: toH.x };
+    else if (fromH) tMid = { x: -fromH.y, y: fromH.x };
+    else tMid = { x: 0, y: 0 };
+  }
+  var tStart = toH || tMid;
+  var tEnd = fromH || tMid;
+  var shLen = distBetween(s, h);
+  var htLen = distBetween(h, t);
+  var shExists = shLen > EDGE_EPS;
+  var htExists = htLen > EDGE_EPS;
+  if (!shExists && !htExists) {
+    ctx.lineTo(t.x, t.y);
+    return;
+  }
+  if (shExists) {
+    var k1 = shLen / 3;
+    ctx.bezierCurveTo(
+      s.x + tStart.x * k1, s.y + tStart.y * k1,
+      h.x - tMid.x * k1, h.y - tMid.y * k1,
+      h.x, h.y
+    );
+  } else {
+    ctx.lineTo(h.x, h.y);
+  }
+  if (htExists) {
+    var k2 = htLen / 3;
+    ctx.bezierCurveTo(
+      h.x + tMid.x * k2, h.y + tMid.y * k2,
+      t.x - tEnd.x * k2, t.y - tEnd.y * k2,
+      t.x, t.y
+    );
+  }
+}
+
 // Ближайшая точка отрезка S → T: с неё начинается изгиб прямой связи,
 // чтобы линия не прыгала в момент захвата.
 function closestPointOnSegment(p, a, b) {
@@ -4056,6 +5045,159 @@ function edgePathD(data, a, b, ed) {
     return d + ' L' + fmtNum(e.t.x) + ' ' + fmtNum(e.t.y);
   }
   return bendPathD(e.s, edgeWaypoint(data, a, b, ed), e.t);
+}
+
+// --------------------- Геометрический hit-test связей ---------------------
+// Canvas не создаёт DOM-узлов для линий, поэтому попадание по связи
+// считается по той же геометрии, которой она нарисована.
+
+function pointSegmentDistSq(px, py, ax, ay, bx, by) {
+  var dx = bx - ax, dy = by - ay;
+  var lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-9) {
+    var ex = px - ax, ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  var t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  var qx = ax + dx * t, qy = ay + dy * t;
+  var rx = px - qx, ry = py - qy;
+  return rx * rx + ry * ry;
+}
+
+function cubicPoints(p0, p1, p2, p3, steps, out) {
+  for (var i = 1; i <= steps; i++) {
+    var t = i / steps;
+    var u = 1 - t;
+    var a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    out.push({
+      x: a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+      y: a * p0.y + b * p1.y + c * p2.y + d * p3.y
+    });
+  }
+}
+
+function edgeHitPoints(data, a, b, ed, s, t) {
+  if (!hasEdgeBend(ed)) return [s, t];
+  var h = edgeWaypoint(data, a, b, ed);
+  var chord = unitVector(s, t);
+  var toH = unitVector(s, h);
+  var fromH = unitVector(h, t);
+  var tMid = chord;
+  if (!tMid) {
+    if (toH) tMid = { x: -toH.y, y: toH.x };
+    else if (fromH) tMid = { x: -fromH.y, y: fromH.x };
+    else tMid = { x: 0, y: 0 };
+  }
+  var tStart = toH || tMid;
+  var tEnd = fromH || tMid;
+  var shLen = distBetween(s, h);
+  var htLen = distBetween(h, t);
+  var pts = [s];
+  var cur = s;
+  if (shLen > EDGE_EPS) {
+    var k1 = shLen / 3;
+    var c1 = { x: s.x + tStart.x * k1, y: s.y + tStart.y * k1 };
+    var c2 = { x: h.x - tMid.x * k1, y: h.y - tMid.y * k1 };
+    cubicPoints(s, c1, c2, h, 10, pts);
+    cur = h;
+  } else {
+    pts.push(h);
+    cur = h;
+  }
+  if (htLen > EDGE_EPS) {
+    var k2 = htLen / 3;
+    var c3 = { x: h.x + tMid.x * k2, y: h.y + tMid.y * k2 };
+    var c4 = { x: t.x - tEnd.x * k2, y: t.y - tEnd.y * k2 };
+    cubicPoints(h, c3, c4, t, 10, pts);
+  }
+  return pts;
+}
+
+// Индекс габаритов связей: hit-test наводится только на ближайшие линии,
+// а не перебирает все связи карты на каждом кадре движения мыши.
+function ensureEdgeHitIndex(data) {
+  if (!data) return null;
+  if (!data.edgeHitIndex) {
+    data.edgeHitIndex = createSpatialGrid(256);
+    data.edgeHitDirty = true;
+  }
+  if (data.edgeHitDirty === false) return data.edgeHitIndex;
+  var grid = data.edgeHitIndex;
+  grid.clear();
+  // Смежность «блок → связи» позволяет при перетаскивании точечно
+  // обновлять только затронутые записи индекса.
+  var adj = {};
+  var edges = data.edges || [];
+  for (var i = 0; i < edges.length; i++) {
+    var ed = edges[i];
+    if (!ed) continue;
+    var a = getMmNode(data, ed.from);
+    var b = getMmNode(data, ed.to);
+    if (!a || !b || a.hidden || b.hidden) continue;
+    grid.insert(String(i), sceneEdgeBox(data, a, b, ed));
+    if (ed.from === ed.to) continue;
+    if (!adj[ed.from]) adj[ed.from] = [];
+    if (!adj[ed.to]) adj[ed.to] = [];
+    adj[ed.from].push(i);
+    adj[ed.to].push(i);
+  }
+  data.edgeAdj = adj;
+  data.edgeHitDirty = false;
+  return grid;
+}
+
+// Точечное обновление габаритов одной связи в уже построенном индексе.
+function updateEdgeHitEntry(data, idx) {
+  if (!data || !data.edgeHitIndex || data.edgeHitDirty !== false) return;
+  var key = String(idx);
+  var ed = data.edges && data.edges[idx];
+  if (!ed) { data.edgeHitIndex.remove(key); return; }
+  var a = getMmNode(data, ed.from);
+  var b = getMmNode(data, ed.to);
+  if (!a || !b || a.hidden || b.hidden) {
+    data.edgeHitIndex.remove(key);
+    return;
+  }
+  data.edgeHitIndex.update(key, sceneEdgeBox(data, a, b, ed));
+}
+
+// Возвращает индекс ближайшей видимой связи под мировой точкой или -1.
+function hitTestEdge(data, wx, wy, tolerance) {
+  var edges = data && data.edges;
+  if (!edges || !edges.length) return -1;
+  var tol = tolerance > 0 ? tolerance : 10;
+  var best = -1;
+  var bestSq = tol * tol;
+  var grid = ensureEdgeHitIndex(data);
+  var candidates = null;
+  if (grid) {
+    var buf = data.edgeHitQueryBuf || (data.edgeHitQueryBuf = []);
+    candidates = grid.queryRect(wx - tol, wy - tol, wx + tol, wy + tol, buf);
+  }
+  var count = candidates ? candidates.length : edges.length;
+  for (var c = 0; c < count; c++) {
+    var i = candidates ? parseInt(candidates[c], 10) : c;
+    if (!isFinite(i)) continue;
+    var ed = edges[i];
+    if (!ed) continue;
+    var a = getMmNode(data, ed.from);
+    var b = getMmNode(data, ed.to);
+    if (!a || !b || a.hidden || b.hidden) continue;
+    var anchors = edgeAnchors(data, a, b, ed);
+    var pts = edgeHitPoints(data, a, b, ed, anchors.s, anchors.t);
+    var minSq = Infinity;
+    for (var p = 0; p < pts.length - 1; p++) {
+      var d = pointSegmentDistSq(wx, wy, pts[p].x, pts[p].y, pts[p + 1].x, pts[p + 1].y);
+      if (d < minSq) minSq = d;
+    }
+    // При равном расстоянии выигрывает связь, нарисованная позже (выше).
+    if (minSq <= bestSq) {
+      bestSq = minSq;
+      best = i;
+    }
+  }
+  return best;
 }
 
 // ===================== Действия с картой (меню «…») =====================
@@ -4562,7 +5704,15 @@ async function exportMindMap(kind) {
       return;
     }
 
-    var built = buildMindMapExportSVG(data);
+    // Экспорту нужны computed-стили каждой карточки: временно создаём
+    // все видимые карточки, строим SVG и возвращаем виртуальный набор.
+    var exportAllRestore = renderAllMindNodes(data);
+    var built;
+    try {
+      built = buildMindMapExportSVG(data);
+    } finally {
+      if (exportAllRestore) exportAllRestore();
+    }
     if (kind === 'svg') {
       var svgBlob = new Blob([built.svg], { type: 'image/svg+xml;charset=utf-8' });
       var savedSvg = await saveMindMapExport(svgBlob, exportFileName(data, 'svg'), t('mindmap:export.svgDescription'), 'svg', 'image/svg+xml');
