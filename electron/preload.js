@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('nexhub', {
   downloadUpdate: () => ipcRenderer.invoke('nexhub:update:download'),
   installUpdate: () => ipcRenderer.invoke('nexhub:update:install'),
   openReleases: () => ipcRenderer.invoke('nexhub:update:openReleases'),
+  getUpdateSettings: () => ipcRenderer.invoke('nexhub:update:settings'),
+  updateUpdateSettings: (patch) => ipcRenderer.invoke('nexhub:update:set-settings', patch),
+  dismissWhatsNew: () => ipcRenderer.invoke('nexhub:update:dismiss-whats-new'),
   setZoomFactor: (factor) => webFrame.setZoomFactor(factor),
   lang: {
     getState: () => ipcRenderer.invoke('nexhub:lang:state'),

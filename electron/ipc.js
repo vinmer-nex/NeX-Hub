@@ -205,6 +205,9 @@ function registerIpc(paths) {
   ipcMain.handle('nexhub:update:download', () => updater.download());
   ipcMain.handle('nexhub:update:install', () => updater.install());
   ipcMain.handle('nexhub:update:openReleases', () => updater.openReleases());
+  ipcMain.handle('nexhub:update:settings', () => updater.getSettings());
+  ipcMain.handle('nexhub:update:set-settings', (e, patch) => updater.updateSettings(patch));
+  ipcMain.handle('nexhub:update:dismiss-whats-new', () => updater.dismissWhatsNew());
 }
 
 module.exports = { registerIpc };

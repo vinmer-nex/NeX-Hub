@@ -12,7 +12,7 @@ import {
 import security from '../security.js';
 import { openModal } from './modal.js';
 import { getApiPresence } from '../api-presence.js';
-import { renderAboutUpdateBlock } from './update.js';
+import { renderUpdateSettings, bindUpdateSettingsEvents } from './update.js';
 import {
   getNotificationSettings, updateNotificationSettings,
   getNotificationHistory, clearNotificationHistory
@@ -46,6 +46,7 @@ const SECTIONS = [
   { id: 'integrations', group: 'tools', labelKey: 'settings:sections.integrations.label', descKey: 'settings:sections.integrations.desc', icon: 'code' },
   { id: 'git', group: 'tools', labelKey: 'settings:sections.git.label', descKey: 'settings:sections.git.desc', icon: 'git-commit' },
   { id: 'data', group: 'system', labelKey: 'settings:sections.data.label', descKey: 'settings:sections.data.desc', icon: 'database' },
+  { id: 'updates', group: 'system', labelKey: 'settings:sections.updates.label', descKey: 'settings:sections.updates.desc', icon: 'refresh' },
   { id: 'about', group: 'system', labelKey: 'settings:sections.about.label', descKey: 'settings:sections.about.desc', icon: 'info' }
 ];
 
@@ -475,6 +476,7 @@ function renderSection(id) {
   else if (id === 'integrations') body = renderIntegrations();
   else if (id === 'git') body = renderGitSettings();
   else if (id === 'data') body = renderData();
+  else if (id === 'updates') body = renderUpdateSettings();
   else if (id === 'about') body = renderAbout();
   else body = renderDevPlaceholder();
 
@@ -1799,7 +1801,6 @@ function renderAbout() {
   html += '<div class="about-tagline">' + escapeHTML(t('settings:about.tagline')) + '</div>';
   html += '<div class="about-version">' + escapeHTML(t('settings:about.version')) + ' <span id="aboutVersion">…</span></div>';
   html += '</div></div>';
-  html += renderAboutUpdateBlock();
   html += '</div>';
 
   html += setGroup(
@@ -3338,6 +3339,8 @@ function bindSectionEvents(tab) {
   } else if (tab === 'data') {
     bindDataEvents();
     loadDataDir();
+  } else if (tab === 'updates') {
+    bindUpdateSettingsEvents();
   } else if (tab === 'about') {
     loadVersion();
   }

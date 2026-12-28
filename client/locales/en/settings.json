@@ -77,6 +77,7 @@
   "search.keywords.git": { "message": "git commit author name email" },
   "search.keywords.data": { "message": "data export import storage folder backup" },
   "search.keywords.about": { "message": "about version update releases" },
+  "search.keywords.updates": { "message": "updates update version release notes auto check install quit" },
   "sections.profile.label": {
     "message": "Profile"
   },
@@ -148,6 +149,12 @@
   },
   "sections.about.desc": {
     "message": "Version, links and updates"
+  },
+  "sections.updates.label": {
+    "message": "Updates"
+  },
+  "sections.updates.desc": {
+    "message": "Automatic checks, installation and release notes"
   },
   "profile.userFallback": {
     "message": "User"
@@ -830,6 +837,39 @@
   },
   "data.importFailed": {
     "message": "Import error: {message}"
+  },
+  "updates.releaseNotes": {
+    "message": "Release notes"
+  },
+  "updates.releaseNotesDesc": {
+    "message": "Show “What’s new” pop-ups after updates"
+  },
+  "updates.autoCheck": {
+    "message": "Check for updates automatically"
+  },
+  "updates.autoCheckDesc": {
+    "message": "Check when NeX Hub starts and every 10 minutes while running"
+  },
+  "updates.installOnQuit": {
+    "message": "Install updates on quit"
+  },
+  "updates.installOnQuitDesc": {
+    "message": "Automatically install downloaded updates when you quit NeX Hub"
+  },
+  "updates.checkTitle": {
+    "message": "Check for updates"
+  },
+  "updates.checkDesc": {
+    "message": "Check for updates manually and install them if available"
+  },
+  "updates.checkNow": {
+    "message": "Check now"
+  },
+  "updates.checkingButton": {
+    "message": "Checking…"
+  },
+  "updates.downloadingButton": {
+    "message": "Downloading…"
   },
   "about.tagline": {
     "message": "Local offline project manager"

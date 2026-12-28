@@ -6,6 +6,7 @@ import { highlightText } from '../utils/format.js';
 import { initHoverTooltips } from '../utils/hover-tooltip.js';
 import { isProjectPinned, isProjectFavorite } from '../utils/pins.js';
 import { renderNotificationButton, bindNotificationButton } from '../notifications.js';
+import { renderUpdateButton } from './update.js';
 import { t, format, has } from '../i18n/runtime.mjs';
 import { getErrorMessage } from '../utils/errors.mjs';
 
@@ -100,6 +101,7 @@ export function renderProjectList() {
     html += '</div>';
     html += '<div class="toolbar-right">';
     html += '<span id="projectsCount" style="font-size:12px;color:var(--text-tertiary)">' + escapeHTML(projectsCountLabel(projects.length)) + '</span>';
+    html += renderUpdateButton();
     html += renderNotificationButton();
     if (!store.showTrash && !store.showArchive) {
       html += '<button class="btn-icon" id="btnSaveFile" data-hover-tip="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '" aria-label="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '">' + svgIcon('save') + '</button>';
@@ -819,6 +821,7 @@ function renderEmptyState() {
   var html = '';
   html += '<div class="empty-state">';
   html += '<div class="empty-top-actions">';
+  html += renderUpdateButton();
   html += renderNotificationButton();
   html += '<button class="btn-icon empty-save" id="btnSaveFile" data-hover-tip="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '" aria-label="' + escapeHTML(t('projects:toolbar.saveTooltip')) + '">' + svgIcon('save') + '</button>';
   if (store.hasPin) {

@@ -6237,41 +6237,89 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .uploaded-file-row { content-visibility: auto; contain-intrinsic-size: auto 40px; }
 
 /* ============================= Обновления ============================= */
-.update-banner-root:empty { display: none; }
-.update-banner-root {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  width: 100%;
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 12px 26px 0;
+.update-indicator-btn { position: relative; }
+.update-indicator-btn.has-update { color: var(--accent); border-color: var(--accent); }
+.update-indicator-btn.has-update:hover { background: var(--accent-light); color: var(--accent-hover); }
+.update-indicator-btn.is-ready { background: var(--accent-light); }
+.update-indicator-btn.has-error { color: var(--red); border-color: var(--red); }
+.update-indicator-btn.is-busy .icon-svg { animation: update-pulse 1s ease-in-out infinite; }
+@keyframes update-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .4; }
 }
-.update-banner {
+
+.update-panel {
+  position: fixed;
+  top: 64px;
+  right: 24px;
+  left: auto;
+  bottom: auto;
+  z-index: 120;
+  width: 360px;
+  max-height: min(580px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+.update-panel-head {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  gap: 10px;
+  padding: 12px 10px 10px 12px;
+  border-bottom: 1px solid var(--border);
 }
-.update-banner-icon {
-  flex: 0 0 auto;
+.update-panel-icon {
+  flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--accent-light);
   color: var(--accent);
 }
-.update-banner-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.update-banner-title { font-size: 13px; font-weight: 680; letter-spacing: -.01em; }
-.update-banner-sub { font-size: 12px; color: var(--text-secondary); }
-.update-banner-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
+.update-panel-heading { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.update-panel-title { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
+.update-panel-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.update-panel-close { flex: none; }
+.update-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+.update-panel-body .update-status { margin: 0 0 10px; font-size: 12.5px; }
+.update-panel-body .update-status.error { color: var(--red); }
+.update-panel-body .update-actions { gap: 8px; margin-bottom: 10px; }
+.update-panel-hint { margin: 0 0 10px; font-size: 11.5px; line-height: 1.45; color: var(--text-tertiary); }
+.update-panel-body .update-progress { margin: 0 0 10px; }
+.update-panel-body .update-checked { margin: 10px 0 0; }
+.update-panel-foot { flex: none; border-top: 1px solid var(--border); padding: 8px 10px; }
+.update-panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background var(--transition), color var(--transition);
+}
+.update-panel-link:hover { background: var(--surface-3); color: var(--text-primary); }
 
 .update-progress { flex: 0 1 230px; min-width: 140px; }
 .update-progress-track {
@@ -6296,6 +6344,76 @@ body.density-spacious .kanban-cards { gap: 12px; }
   color: var(--text-secondary);
 }
 
+/* Что нового */
+.whats-new-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.update-panel-notes { margin-top: 10px; }
+.whats-new-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.whats-new-head-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-light);
+  color: var(--accent);
+}
+.whats-new-head-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.whats-new-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+.whats-new-version { font-size: 11px; font-weight: 600; color: var(--text-tertiary); }
+.whats-new-release-name { padding: 8px 12px 0; font-size: 11.5px; font-weight: 600; color: var(--accent); }
+.whats-new-notes {
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.whats-new-modal-block .whats-new-notes { max-height: min(46vh, 360px); }
+.whats-new-heading { font-size: 12.5px; font-weight: 700; color: var(--text); margin: 10px 0 5px; }
+.whats-new-heading:first-child { margin-top: 0; }
+.whats-new-paragraph { margin: 0 0 7px; }
+.whats-new-paragraph:last-child { margin-bottom: 0; }
+.whats-new-list { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.whats-new-list:last-child { margin-bottom: 0; }
+.whats-new-item { display: flex; gap: 8px; align-items: flex-start; }
+.whats-new-item-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
+.whats-new-notes strong { color: var(--text); font-weight: 650; }
+.whats-new-notes code {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--text);
+}
+.whats-new-empty { margin: 0; color: var(--text-tertiary); font-size: 12px; }
+.whats-new-modal-body { min-height: 0; }
+
+/* Вкладка настроек «Обновления» */
+.update-settings-card { margin-bottom: 12px; }
+.update-check-row .set-row-control .btn { white-space: nowrap; }
+.update-settings-status {
+  margin: 0 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-tertiary);
+}
+
 .update-status { font-size: 12.5px; color: var(--text-secondary); margin: 3px 0 12px; }
 .update-status.error { color: var(--red); }
 .update-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -6315,9 +6433,7 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .update-checked { font-size: 11.5px; color: var(--text-tertiary, var(--text-secondary)); margin: 10px 0 0; }
 
 @media (max-width: 720px) {
-  .update-banner-root { padding: 10px 14px 0; }
-  .update-banner { flex-wrap: wrap; }
-  .update-progress { flex: 1 1 100%; order: 3; }
+  .update-panel { max-width: calc(100vw - 16px); }
   .notif-panel { left: 8px; right: 8px; width: auto; top: 56px; bottom: auto; }
 }
 
@@ -8398,18 +8514,6 @@ body.density-spacious .kanban-cards { gap: 12px; }
 .about-hero-card { overflow: hidden; }
 .about-hero-card .about-hero { padding: 20px; }
 .about-logo { border-radius: var(--radius); overflow: hidden; }
-.about-hero-card .about-update {
-  border-top: 1px solid var(--border);
-  padding: 16px 20px;
-  background: var(--surface-2);
-}
-.about-update .update-status { margin: 0 0 12px; font-size: 12.5px; }
-.about-update .update-status.error { color: var(--red); }
-.about-update .update-actions { gap: 8px; align-items: center; }
-.about-update .update-checked { margin: 12px 0 0; font-size: 11.5px; color: var(--text-tertiary); }
-.about-update .update-notes { margin-top: 12px; }
-.about-update .update-progress { margin-top: 12px; }
-.about-update .settings-block-hint { margin: 10px 0 0; font-size: 12px; }
 .about-meta-cell {
   display: flex;
   flex-direction: column;
@@ -8455,5 +8559,4 @@ body.density-spacious .set-card .hotkey-row { padding: 16px 24px; }
   .about-meta-cell + .about-meta-cell { border-left: none; border-top: 1px solid var(--border); }
   .set-profile-row { padding: 16px; }
   .about-hero-card .about-hero { padding: 16px; }
-  .about-hero-card .about-update { padding: 14px 16px; }
 }

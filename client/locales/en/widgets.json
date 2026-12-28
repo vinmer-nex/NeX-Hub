@@ -32,6 +32,51 @@
   "update.blockLabel": {
     "message": "Updates"
   },
+  "update.button.label": {
+    "message": "Updates"
+  },
+  "update.button.available": {
+    "message": "Update available: {versionText}"
+  },
+  "update.button.downloading": {
+    "message": "Downloading update"
+  },
+  "update.button.downloaded": {
+    "message": "Update ready to install"
+  },
+  "update.button.checking": {
+    "message": "Checking for updates"
+  },
+  "update.button.error": {
+    "message": "Update error"
+  },
+  "update.panel.title": {
+    "message": "Updates"
+  },
+  "update.panel.current": {
+    "message": "Current version: {version}"
+  },
+  "update.panel.close": {
+    "message": "Close"
+  },
+  "update.panel.settings": {
+    "message": "Update settings"
+  },
+  "update.whatsNew.title": {
+    "message": "What’s new"
+  },
+  "update.whatsNew.empty": {
+    "message": "No release notes for this version."
+  },
+  "update.whatsNew.close": {
+    "message": "Got it"
+  },
+  "update.toast.downloaded": {
+    "message": "Update downloaded — restart the app to install."
+  },
+  "update.settings.saveFailed": {
+    "message": "Couldn’t save the update setting"
+  },
   "update.version": {
     "message": "Version {version}"
   },

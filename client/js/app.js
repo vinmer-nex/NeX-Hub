@@ -12,7 +12,7 @@ import { renderDashboard } from './components/dashboard.js';
 import { renderCalendar } from './components/calendar.js';
 import { renderKanban } from './components/kanban.js';
 import { renderSettings } from './components/settings.js';
-import { renderUpdateBanner, initUpdates } from './components/update.js';
+import { initUpdates } from './components/update.js';
 import { loadSvgIcons } from './icons.js';
 import { applyAppearance, getVisibleProjectTabs } from './appearance.js';
 import security from './security.js';
@@ -252,7 +252,6 @@ async function render() {
     <div class="app-shell">
       ${headerHTML}
       <main class="app-main">
-        ${renderUpdateBanner()}
         <div class="container">${contentHTML}</div>
       </main>
     </div>

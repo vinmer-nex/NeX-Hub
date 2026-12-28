@@ -6,12 +6,32 @@
 
 const { app, shell } = require('electron');
 const i18n = require('./i18n');
+const appSettings = require('./app-settings');
 const { updateErrorSpec, renderErrorSpec } = require('./lib/updater-errors');
 
 const RELEASES_URL = 'https://github.com/vinmer-nex/NeX-Hub/releases/latest';
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 const START_DELAY_MS = 8000;
 const PROGRESS_THROTTLE_MS = 250;
+
+const SETTING_KEYS = {
+  showReleaseNotes: 'updates_show_release_notes',
+  autoCheck: 'updates_auto_check',
+  installOnQuit: 'updates_install_on_quit'
+};
+
+const STORAGE_KEYS = {
+  lastRunVersion: 'updates_last_run_version',
+  pendingNotes: 'updates_pending_notes',
+  pendingVersion: 'updates_pending_version',
+  pendingName: 'updates_pending_name'
+};
+
+const DEFAULT_SETTINGS = {
+  showReleaseNotes: true,
+  autoCheck: true,
+  installOnQuit: true
+};
 
 let autoUpdater = null;
 let mainWindow = null;
@@ -35,7 +55,9 @@ const state = {
   bytesPerSecond: 0,
   portable: false,
   error: null,
-  checkedAt: null
+  checkedAt: null,
+  settings: Object.assign({}, DEFAULT_SETTINGS),
+  whatsNew: null
 };
 
 function isPortable() {
@@ -43,7 +65,10 @@ function isPortable() {
 }
 
 function snapshot() {
-  return Object.assign({}, state);
+  return Object.assign({}, state, {
+    settings: Object.assign({}, state.settings),
+    whatsNew: state.whatsNew ? Object.assign({}, state.whatsNew) : null
+  });
 }
 
 function sendToWindow(payload) {
@@ -64,6 +89,103 @@ function setState(patch, silent) {
   Object.assign(state, patch);
   if (!silent) sendToWindow(snapshot());
 }
+
+function sameVersion(a, b) {
+  return String(a || '').replace(/^v/i, '') === String(b || '').replace(/^v/i, '');
+}
+
+/* ============================= Настройки ============================= */
+
+function readSettings() {
+  return {
+    showReleaseNotes: appSettings.getBool(SETTING_KEYS.showReleaseNotes, DEFAULT_SETTINGS.showReleaseNotes),
+    autoCheck: appSettings.getBool(SETTING_KEYS.autoCheck, DEFAULT_SETTINGS.autoCheck),
+    installOnQuit: appSettings.getBool(SETTING_KEYS.installOnQuit, DEFAULT_SETTINGS.installOnQuit)
+  };
+}
+
+function getSettings() {
+  return Object.assign({}, state.settings);
+}
+
+function clearPending() {
+  appSettings.set(STORAGE_KEYS.pendingNotes, null);
+  appSettings.set(STORAGE_KEYS.pendingVersion, null);
+  appSettings.set(STORAGE_KEYS.pendingName, null);
+}
+
+function storePending(info) {
+  if (!info || !info.version) return;
+  const version = String(info.version);
+  const existingVersion = appSettings.get(STORAGE_KEYS.pendingVersion);
+  if (existingVersion && !sameVersion(existingVersion, version)) {
+    clearPending();
+  }
+  if (info.releaseNotes) appSettings.set(STORAGE_KEYS.pendingNotes, String(info.releaseNotes));
+  if (info.releaseName) appSettings.set(STORAGE_KEYS.pendingName, String(info.releaseName));
+  appSettings.set(STORAGE_KEYS.pendingVersion, version);
+}
+
+function bootstrapVersion() {
+  const current = app.getVersion();
+  state.currentVersion = current;
+  const last = appSettings.get(STORAGE_KEYS.lastRunVersion);
+  if (!last) {
+    appSettings.set(STORAGE_KEYS.lastRunVersion, current);
+    return;
+  }
+  if (sameVersion(last, current)) return;
+
+  // Версия сменилась — значит приложение обновилось. Последнюю версию
+  // запоминаем сразу, а примечания отдаём в renderer до закрытия окна.
+  appSettings.set(STORAGE_KEYS.lastRunVersion, current);
+
+  if (!state.settings.showReleaseNotes) {
+    clearPending();
+    return;
+  }
+
+  const pendingVersion = appSettings.get(STORAGE_KEYS.pendingVersion);
+  const matches = !pendingVersion || sameVersion(pendingVersion, current);
+  const notes = matches ? appSettings.get(STORAGE_KEYS.pendingNotes) : null;
+  const releaseName = matches ? appSettings.get(STORAGE_KEYS.pendingName) : null;
+
+  state.whatsNew = {
+    version: current,
+    releaseName: releaseName || null,
+    notes: notes || null
+  };
+}
+
+function updateSettings(patch) {
+  const input = patch || {};
+  if (input.showReleaseNotes !== undefined) {
+    appSettings.setBool(SETTING_KEYS.showReleaseNotes, !!input.showReleaseNotes);
+  }
+  if (input.autoCheck !== undefined) {
+    appSettings.setBool(SETTING_KEYS.autoCheck, !!input.autoCheck);
+  }
+  if (input.installOnQuit !== undefined) {
+    appSettings.setBool(SETTING_KEYS.installOnQuit, !!input.installOnQuit);
+  }
+  state.settings = readSettings();
+
+  if (autoUpdater) {
+    autoUpdater.autoInstallOnAppQuit = !!state.settings.installOnQuit;
+  }
+  schedule();
+  sendToWindow(snapshot());
+  return snapshot();
+}
+
+function dismissWhatsNew() {
+  state.whatsNew = null;
+  clearPending();
+  sendToWindow(snapshot());
+  return snapshot();
+}
+
+/* ============================= Ошибки и релизы ============================= */
 
 function normalizeNotes(info) {
   if (!info) return null;
@@ -92,6 +214,16 @@ function normalizeInfo(info) {
   };
 }
 
+function mergeInfo(previous, info) {
+  const next = normalizeInfo(info);
+  return {
+    version: next.version || previous.version,
+    releaseName: next.releaseName || previous.releaseName,
+    releaseDate: next.releaseDate || previous.releaseDate,
+    releaseNotes: next.releaseNotes || previous.releaseNotes
+  };
+}
+
 function describeError(err) {
   errorSpec = updateErrorSpec(err);
   return renderErrorSpec(errorSpec, i18n.t);
@@ -116,7 +248,7 @@ function registerLanguageListener() {
 
 function setupEvents() {
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = !!state.settings.installOnQuit;
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
   autoUpdater.logger = {
@@ -141,6 +273,8 @@ function setupEvents() {
       bytesPerSecond: 0,
       checkedAt: Date.now()
     }, normalized));
+
+    storePending(normalized);
 
     try {
       require('./notifications').pushUpdate(normalized);
@@ -176,11 +310,13 @@ function setupEvents() {
   });
 
   autoUpdater.on('update-downloaded', function(info) {
+    const merged = mergeInfo(state, info);
     setState(Object.assign({
       status: 'downloaded',
       percent: 100,
       error: null
-    }, normalizeInfo(info)));
+    }, merged));
+    storePending(merged);
   });
 
   autoUpdater.on('error', function(err) {
@@ -271,11 +407,27 @@ function openReleases() {
   return shell.openExternal(RELEASES_URL);
 }
 
+function stopSchedule() {
+  if (startTimer) {
+    clearTimeout(startTimer);
+    startTimer = null;
+  }
+  if (checkTimer) {
+    clearInterval(checkTimer);
+    checkTimer = null;
+  }
+}
+
 function schedule() {
+  stopSchedule();
   if (!app.isPackaged) return;
+  if (!state.settings.autoCheck) return;
   startTimer = setTimeout(function() {
+    startTimer = null;
     check();
-    checkTimer = setInterval(check, CHECK_INTERVAL_MS);
+    checkTimer = setInterval(function() {
+      if (state.settings.autoCheck) check();
+    }, CHECK_INTERVAL_MS);
     if (checkTimer.unref) checkTimer.unref();
   }, START_DELAY_MS);
   if (startTimer.unref) startTimer.unref();
@@ -291,8 +443,9 @@ function init(win) {
   initialized = true;
   mainWindow = win || null;
 
-  state.currentVersion = app.getVersion();
+  state.settings = readSettings();
   state.portable = isPortable();
+  bootstrapVersion();
 
   if (!app.isPackaged) {
     state.status = 'dev';
@@ -326,5 +479,8 @@ module.exports = {
   download,
   install,
   getState: snapshot,
+  getSettings,
+  updateSettings,
+  dismissWhatsNew,
   openReleases
 };

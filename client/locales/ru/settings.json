@@ -80,6 +80,7 @@
   "search.keywords.git": { "message": "git коммит commit автор author имя name email почта" },
   "search.keywords.data": { "message": "данные data экспорт export импорт import хранилище storage папка folder" },
   "search.keywords.about": { "message": "о нас about версия version обновление update" },
+  "search.keywords.updates": { "message": "обновления updates обновить update версия version примечания release notes авто auto проверка check установка install выход quit" },
   "sections.profile.label": {
     "message": "Профиль",
     "description": "Пункт бокового меню настроек: личные данные и аватар."
@@ -175,6 +176,14 @@
   "sections.about.desc": {
     "message": "Версия, ссылки и обновления",
     "description": "Краткое описание раздела «О нас»."
+  },
+  "sections.updates.label": {
+    "message": "Обновления",
+    "description": "Пункт бокового меню настроек: автоматические проверки и установка обновлений."
+  },
+  "sections.updates.desc": {
+    "message": "Автоматические проверки, установка и примечания к выпуску",
+    "description": "Краткое описание раздела «Обновления»."
   },
 
   "profile.userFallback": {
@@ -1093,6 +1102,51 @@
   "data.importFailed": {
     "message": "Ошибка импорта: {message}",
     "description": "Уведомление об ошибке импорта проектов. {message} — текст ошибки."
+  },
+
+  "updates.releaseNotes": {
+    "message": "Примечания к выпуску",
+    "description": "Заголовок переключателя на вкладке обновлений: показывать окна «Что нового»."
+  },
+  "updates.releaseNotesDesc": {
+    "message": "Показывать всплывающие окна «Что нового» после обновлений",
+    "description": "Описание переключателя примечаний к выпуску."
+  },
+  "updates.autoCheck": {
+    "message": "Проверять обновления автоматически",
+    "description": "Заголовок переключателя автоматической проверки обновлений."
+  },
+  "updates.autoCheckDesc": {
+    "message": "Проверять при запуске NeX Hub и каждые 10 минут во время работы",
+    "description": "Описание переключателя автоматической проверки обновлений."
+  },
+  "updates.installOnQuit": {
+    "message": "Устанавливать обновления при выходе",
+    "description": "Заголовок переключателя установки загруженных обновлений при выходе."
+  },
+  "updates.installOnQuitDesc": {
+    "message": "Автоматически устанавливать загруженные обновления при выходе из NeX Hub",
+    "description": "Описание переключателя установки обновлений при выходе."
+  },
+  "updates.checkTitle": {
+    "message": "Проверить обновления",
+    "description": "Заголовок строки ручной проверки обновлений на вкладке обновлений."
+  },
+  "updates.checkDesc": {
+    "message": "Проверить обновления вручную и установить, если доступны",
+    "description": "Описание строки ручной проверки обновлений."
+  },
+  "updates.checkNow": {
+    "message": "Проверить сейчас",
+    "description": "Кнопка ручной проверки обновлений на вкладке обновлений."
+  },
+  "updates.checkingButton": {
+    "message": "Проверка…",
+    "description": "Неактивная кнопка проверки обновлений во время проверки."
+  },
+  "updates.downloadingButton": {
+    "message": "Загрузка…",
+    "description": "Неактивная кнопка проверки обновлений во время загрузки."
   },
 
   "about.tagline": {
